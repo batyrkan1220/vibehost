@@ -321,3 +321,4 @@ h1{font-size:25px;line-height:31px}.wrap{padding-inline:max(16px,env(safe-area-i
 @media(prefers-reduced-motion:no-preference){.joined .link i{animation:fall 2.4s cubic-bezier(.45,.1,.55,.9) infinite}}@keyframes fall{0%{top:0;opacity:0}15%{opacity:1}65%{opacity:1}80%,to{top:78px;opacity:0}}
 @media(max-width:760px){.joined .link{height:64px}.joined .link b{top:20px}.joined .link b:last-child{top:46px}.joined .node{margin-bottom:20px}.joined .intro{margin-bottom:28px}.joined .intro p{margin-top:12px}@keyframes fall{0%{top:0;opacity:0}15%{opacity:1}65%{opacity:1}80%,to{top:50px;opacity:0}}}
 .joined .intro p{text-wrap:balance}#panel{scroll-margin-top:-172px}
+.hero-in h1 em{white-space:nowrap}.hero-in h1 em img{display:inline-block;width:.8em;height:.8em;margin-right:.14em;vertical-align:-.07em}
