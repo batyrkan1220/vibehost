@@ -1,6 +1,6 @@
 import { config } from "./config.js";
 import { plural } from "./util.js";
-import { claudeMark, html } from "./views.js";
+import { claudeMark, html, icon } from "./views.js";
 
 const B = config.brand;
 /** Бірінші рет келген адамға: не жасауға болады және ол үшін чатқа не жазу керек. Техникалық сөз жоқ.
@@ -46,15 +46,18 @@ const projects = () => html`<section id="examples" class="wrap band"><div class=
 <ul class="ideas">${pictures().map(([id, art]) => { const i = IDEAS.get(id)!, later = soon(i); return html`<li class="${later ? "later" : "ready"}"><a href="/connect?idea=${id}"><div class="i-pic"><svg viewBox="0 0 280 192" aria-hidden="true">${art}</svg></div><h3>${i.name}${i.server && html`<em>${later ? "Скоро" : "Про"}</em>`}</h3><p>${i.text}</p><div class="i-end"><span>${later ? "Скоро" : i.server ? "Тариф «Про»" : html`<code>${config.siteLabel(id)} · ${i.time}</code>`}</span>${arrow()}</div></a></li>`; })}</ul>
 <div class="launch"><div><h3>Запустите первый проект за 5 минут</h3><p>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</p></div><a class="btn" href="/signup?next=%2Fconnect">Начать бесплатно</a></div></section>`;
 
-/** Платформа панелі: кабинеттегі нақты бөліктер (күй, нұсқалар, логтар) дәл сол түрінде. Сандары мысал ретінде. */
-const VERSIONS: [string, string, string, boolean][] = [["Новая коллекция на главной", "v7", "2 мин назад", true], ["Добавлена страница доставки", "v6", "вчера", false], ["Первая версия сайта", "v5", "3 дня назад", false]];
-const LOG: [string, string, string, string?][] = [["14:02:11", "INFO", "Начинаем публикацию"], ["14:02:11", "INFO", "Файлы проверены"], ["14:02:12", "INFO", "Версия 7: 12 файлов, 84 КБ"], ["14:02:12", "OK", "Версия 7 опубликована"], ["14:02:40", "200", "GET /", "12 мс"], ["14:02:41", "200", "GET /css/style.css", "4 мс"], ["14:03:05", "200", "GET /dostavka.html", "9 мс"]];
-const control = () => html`<section id="panel" class="wrap band tint"><div class="intro"><h2>Каждый деплой под&nbsp;вашим&nbsp;контролем</h2><p>Статус, версии, логи и скорость ответа в одной панели. Что-то пошло не так? Вернитесь к прошлой версии одной кнопкой.</p></div>
-<figure class="pan"><figcaption class="sr">Панель проекта: статус, версии с откатом и логи</figcaption><div aria-hidden="true">
-<div class="pan-top"><div><b>Магазин одежды</b><span class="live mono">Live · 200 OK</span></div><code>${config.siteLabel("odezhda")}</code></div>
-<dl class="facts">${[["Версия", "v7"], ["Ответ, среднее", "12 мс"], ["Ошибки, 24 ч", "0"], ["HTTPS", "Включён"]].map(([k, x]) => html`<div><dt>${k}</dt><dd>${x}</dd></div>`)}</dl>
-<div class="pan-in"><div><h3>Версии</h3><ul>${VERSIONS.map(([t, n, at, on]) => html`<li><div><b>${t}</b><small><code>${n}</code>${at}</small></div>${on ? html`<span class="live">На сайте</span>` : html`<span class="pan-back">Откатить</span>`}</li>`)}</ul></div>
-<div><h3>Логи</h3><div class="term box"><ol>${LOG.map(([t, k, x, ms]) => html`<li class="${k === "OK" ? "ok" : ""}"><time>${t}</time><i>${k}</i><span>${x}</span>${ms && html`<small>${ms}</small>`}</li>`)}</ol></div></div></div></div></figure></section>`;
+/** Жоба картасы: бір жобаның бөліктері және олардың байланысы. Серверлік бөліктер сервисте қосылмаса «Скоро» тұрады, қосылғанда өзі ауысады.
+ *  Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен: телефонда жұмыс істейтіндері бірінші шығады. */
+const parts = (): [string, string, ReturnType<typeof html>, string, string][] => {
+  const own = (d: string) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+  return [
+    ["Сайт", "Static site", icon("static"), "Live", "r d"], ["Домен", "Адрес и HTTPS", own("M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"), "Live", "d"], ["Мониторинг", "Логи и версии", own("M3 12h4l3-8 4 16 3-8h4"), "Live", ""],
+    ["API", "Web service", icon("web"), "", "r d"], ["База данных", "Postgres", icon("postgres"), "", "r d"], ["Отчёты", "Cron job", icon("cron"), "", ""],
+    ["Telegram-бот", "Background worker", icon("worker"), "", "d"], ["Кэш", "Key Value", icon("keyvalue"), "", "d"], ["Внутренний API", "Private service", icon("private"), "", ""],
+  ];
+};
+const map = () => { const on = config.appsEnabled; return html`<section id="map" class="wrap band tint"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${on ? "Сайт, сервер, база данных и боты связаны между собой и управляются из одной панели." : "Сайт, домен и логи работают уже сейчас. Серверы, базы данных и боты подключим следующими."}</p></div>
+<div class="map"><ul>${parts().map(([name, kind, ic, st, lines]) => html`<li class="${st || on ? "up" : "next"} ${lines}"><i>${ic}</i><div><b>${name}</b><small>${kind}</small></div>${st || on ? html`<span class="live">${st || "Live"}</span>` : html`<em>Скоро</em>`}</li>`)}</ul></div></section>`; };
 
 const SELF = (): [string, string, string][] => [
   ...(config.serverInKz ? [["Сервер в Казахстане", "Сайт быстро открывается у местных посетителей: ответ не идёт из-за границы.", "M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.01M7.5 17h.01"] as [string, string, string]] : []),
@@ -70,4 +73,4 @@ const self = () => html`<section id="self" class="wrap band"><h2>Остальн�
 const access = () => { const tick = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`; return html`<section id="access" class="wrap band"><div class="safe"><h2>Главный здесь вы, а не Claude</h2>
 <ul><li>${tick}<b>Claude не может удалить проект</b><span>Это делаете только вы.</span></li><li>${tick}<b>Claude не видит ваши пароли</b><span>Они хранятся в зашифрованном виде.</span></li><li>${tick}<b>Claude можно отключить в любой момент</b><span>Одной кнопкой. Сайт продолжит работать.</span></li></ul></div></section>`; };
 
-export const showcase = () => html`${projects()}${control()}${self()}${access()}`;
+export const showcase = () => html`${projects()}${map()}${self()}${access()}`;
