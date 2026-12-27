@@ -49,9 +49,15 @@ web.use((req, res, next) => {
 });
 web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) { req.user = u; u.claude = await U.claudeState(u.id); } next(); });
 
+/** Мәзір беттері алдын ала жүктеледі (public/app.js), басқанда браузер жадынан бірден ашылады: баяу интернетте де күттірмейді.
+ *  Тек сол сұраудың жауабы сақталады. Vary: Cookie – шықса, басқа аккаунтпен кірсе не бірдеңе өзгертсе, ескі көшірме қолданылмайды. */
+const warmable = (req: Request) => !!req.user && req.get("x-warm") === "1" && Object.keys(req.query).every((k) => k === "tab") &&
+  (/^\/(dashboard|connect|plan|faq)$/.test(req.path) || (/^\/projects\/[^/]+$/.test(req.path) && ["", "visits", "services"].includes(s(req.query.tab))));
+
 const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { project?: V.ProjectNav; flash?: V.Flash; status?: number; bare?: boolean; description?: string } = {}) => {
   const code = s(req.query.ok);
   const flash = o.flash ?? (Object.hasOwn(OK, code) ? { kind: "ok" as const, text: OK[code]! } : undefined);
+  if (!o.status && !flash && warmable(req)) res.set("Cache-Control", "private, max-age=300").vary("Cookie");
   if (!o.status) res.set("Speculation-Rules", `"${config.origin}/assets/next.json"`);
   res.status(o.status ?? 200).send(V.layout({ title: `${title} | ${config.brand}`, at: req.at!, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.description && { description: o.description }) }));
 };

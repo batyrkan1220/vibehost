@@ -1,4 +1,30 @@
-for (const a of document.querySelectorAll(".side nav:not(.sub) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page");
+// Мәзір беттерін алдын ала жүктеу. Сервер тек X-Warm сұрауына сақтауға рұқсат береді, сондықтан басқанда бет желісіз ашылады.
+const warm = (() => {
+  const going = new Map(), key = (u) => { const x = new URL(u, location.href); return x.pathname + x.search; };
+  const read = () => { try { return JSON.parse(sessionStorage.warm || "{}"); } catch { return {}; } }, write = (o) => { try { sessionStorage.warm = JSON.stringify(o); } catch { /* жеке терезе */ } };
+  const first = read()[key(location.href)];
+  return {
+    going, key,
+    /** Осы бет сақталған көшірмеден ашылды ма, оның жасы неше мс? */
+    age: first && performance.getEntriesByType("navigation")[0]?.type === "navigate" ? Date.now() - first : 0,
+    fresh: (u) => Date.now() - (read()[key(u)] ?? 0) < 240_000,
+    forget: () => write({}),
+    /** Бірдеңе өзгерді: cookie ауысса, браузер бұрынғы көшірмелердің бәрін жарамсыз деп біледі (Vary: Cookie). */
+    drop: () => { write({}); document.cookie = `w=${Date.now().toString(36)};path=/;samesite=lax${location.protocol === "https:" ? ";secure" : ""}`; },
+    get(u, low) {
+      const k = key(u);
+      let p = going.get(k);
+      if (!p) going.set(k, p = fetch(k, { cache: "no-cache", headers: { "X-Warm": "1" }, ...(low && { priority: "low" }) }).then(async (r) => {
+        const text = await r.text(), o = read();
+        if (r.ok && !r.redirected && /max-age=[1-9]/.test(r.headers.get("cache-control") ?? "")) o[k] = Date.now(); else delete o[k];
+        write(o); return { r, text };
+      }).finally(() => going.delete(k)));
+      return p;
+    },
+  };
+})();
+const markMenu = () => { for (const a of document.querySelectorAll(".side nav:not(.sub) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); };
+markMenu();
 for (const cur of document.querySelectorAll(".side [aria-current]")) { const n = cur.closest("nav"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
@@ -53,6 +79,8 @@ const live = (() => {
   const seen = new Map(parts().map((el) => [el.dataset.part, el.innerHTML]));
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("main input:not([type=hidden],[type=search]), main textarea")].some((i) => i.value && i.value !== i.defaultValue);
   const here = () => location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1");
+  // Толық қайта ашу: сол адрестің өзі болса, міндетті түрде серверден (сақталған көшірмеден емес).
+  const again = () => { if (here() === location.pathname + location.search) location.reload(); else location.replace(here()); };
   let at = document.documentElement.dataset.t ?? 0;
   let es, timer, busy = false, dirty = false, last = 0, hold = 0, closing = false;
   const tag = (id, text) => {
@@ -73,17 +101,17 @@ const live = (() => {
       if (!parts().length) {
         if (!mark) return;
         const r = await fetch("/live"); if (r.status === 401) return location.reload();
-        const j = await r.json(); if (j.stamp !== mark.dataset.live && !typing()) location.replace(here());
+        const j = await r.json(); if (j.stamp !== mark.dataset.live && !typing()) again();
         return;
       }
-      const r = await fetch(here());
+      const { r, text } = await warm.get(here());
       if (r.redirected || r.status === 404) return location.replace(r.status === 404 ? "/dashboard" : r.url);
       if (!r.ok) return;
-      const doc = new DOMParser().parseFromString(await r.text(), "text/html"), next = new Map([...doc.querySelectorAll("[data-part]")].map((el) => [el.dataset.part, el.innerHTML]));
+      const doc = new DOMParser().parseFromString(text, "text/html"), next = new Map([...doc.querySelectorAll("[data-part]")].map((el) => [el.dataset.part, el.innerHTML]));
       at = doc.documentElement.dataset.t ?? 0;
       const now = parts();
       // Беттің құрылымы өзгерді (мысалы, алғашқы жоба пайда болды): бөліктеп емес, толық ашамыз.
-      if (next.size !== now.length || now.some((el) => !next.has(el.dataset.part))) { if (!typing()) location.replace(here()); return; }
+      if (next.size !== now.length || now.some((el) => !next.has(el.dataset.part))) { if (!typing()) again(); return; }
       for (const el of now) {
         const k = el.dataset.part, html = next.get(k);
         if (seen.get(k) === html) continue;
@@ -105,13 +133,14 @@ const live = (() => {
     es.onmessage = (e) => {
       const { p, s } = JSON.parse(e.data);
       if (s) { tag(p, s === "deploying" ? "Публикуется" : "Файлы обновляются"); hold = Date.now() + (s === "deploying" ? 1100 : 700); }
-      plan(); for (const f of subs) f();
+      warm.forget(); plan(); for (const f of subs) f();
     };
   };
   const stop = () => { es?.close(); es = undefined; say(false); };
   document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else connect(); });
   addEventListener("pagehide", () => { closing = true; stop(); });
   addEventListener("pageshow", (e) => { if (e.persisted) { closing = false; connect(); } });
+  api.now = () => plan(0);
   if (!document.hidden) connect();
   setInterval(() => { if (document.hidden) return; if (!es) connect(); if (!api.on || document.querySelector('[data-part="out"]')) plan(); }, 7000);
   return api;
@@ -129,6 +158,7 @@ for (const f of document.querySelectorAll("[data-import]")) {
     try {
       const r = await fetch(f.dataset.import, { method: "POST", body: zip, headers: { "Content-Type": "application/zip" } });
       const j = await r.json().catch(() => ({}));
+      warm.drop();
       if (!r.ok) throw new Error(j.error || "Не удалось загрузить архив. Попробуйте ещё раз.");
       status.textContent = `Загружено файлов: ${j.count}. ${j.skipped.length ? `Пропущены: ${j.skipped.join(", ")}${j.more ? ` и ещё ${j.more}` : ""}. ` : ""}`;
       const a = Object.assign(document.createElement("a"), { href: location.pathname, textContent: "Перейти к публикации" });
@@ -361,8 +391,45 @@ addEventListener("click", (e) => {
   if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || a.target || a.hasAttribute("download") || a.origin !== location.origin || /\/zip$|file=1|backup|\.dump/.test(a.href)) return;
   if (a.pathname + a.search !== location.pathname + location.search || !a.hash) go();
 });
-addEventListener("submit", (e) => { if (!e.defaultPrevented) go(); });
-addEventListener("pageshow", () => bar.classList.remove("on"));
+addEventListener("submit", (e) => { if (!e.defaultPrevented) { if (e.target.method === "post") warm.drop(); go(); } });
+addEventListener("pageshow", (e) => { bar.classList.remove("on"); if (e.persisted) markMenu(); });
+
+// Мәзір: басқан сәтте бөлім белгіленеді, көрші беттер бос уақытта алдын ала жүктеледі.
+if (document.querySelector(".side")) {
+  const links = [...document.querySelectorAll(".side nav:not(.sub) a:not([href='/admin']), .sub a")].filter((a) => { const t = new URLSearchParams(a.search).get("tab"); return !t || t === "visits" || t === "services"; }), here = warm.key(location.href);
+  addEventListener("click", (e) => {
+    const a = e.target.closest?.(".side nav a, .sub a");
+    if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || a.origin !== location.origin) return;
+    for (const x of a.closest("nav").querySelectorAll("a")) x === a ? x.setAttribute("aria-current", "page") : x.removeAttribute("aria-current");
+    // Бұл бет дәл қазір жүктеліп жатса, қайта сұрамай, соның келуін күтеміз.
+    const p = warm.going.get(warm.key(a.href));
+    if (p) { e.preventDefault(); Promise.race([p, new Promise((ok) => setTimeout(ok, 8000))]).catch(() => {}).then(() => { location.href = a.href; }); }
+  });
+  let running = false;
+  const fill = async () => {
+    if (running || document.hidden || navigator.connection?.saveData) return;
+    running = true;
+    const todo = links.map((a) => a.href).filter((h) => warm.key(h) !== here && !warm.fresh(h));
+    const next = async () => { for (let h; (h = todo.shift()); ) await warm.get(h, true).catch(() => { todo.length = 0; }); };
+    await Promise.all([next(), next()]);
+    running = false;
+  };
+  const begin = async () => {
+    // Көшірмеден ашылса, экрандағы дерек ескірмеуі үшін артынан үнсіз тексереміз.
+    if (warm.age > 3000) {
+      if (live.now) live.now();
+      else try {
+        const { r, text } = await warm.get(here), main = document.getElementById("main"), next = r.ok && new DOMParser().parseFromString(text, "text/html").getElementById("main");
+        if (r.redirected) return void location.reload();
+        if (next && next.innerHTML !== main.innerHTML && !main.contains(document.activeElement)) main.innerHTML = next.innerHTML;
+      } catch { /* байланыс жоқ */ }
+    }
+    fill();
+  };
+  if (document.readyState === "complete") setTimeout(begin); else addEventListener("load", () => setTimeout(begin));
+  for (const ev of ["visibilitychange", "touchstart"]) document.addEventListener(ev, () => setTimeout(fill, 300), { passive: true });
+  live.sub(() => setTimeout(fill, 2500));
+}
 
 // Кіру формалары: құпиясөзді көрсету, ұзындығы, Caps Lock, телефон пішімі.
 for (const input of document.querySelectorAll(".auth input[type=password],.stack input[type=password]")) {

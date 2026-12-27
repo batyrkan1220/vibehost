@@ -174,6 +174,13 @@ test("MCP: сайтты басынан аяғына дейін шығару", as
   assert.match((await call("list_projects")).text, /gul \| Гүл дүкені \| v3/);
 });
 
+test("мәзірді алдын ала жүктеу: тек сұрағанда, тек керек беттер сақталады", async () => {
+  const u = await signup(), cc = async (path: string, warm = true, cookie = u.cookie) => { const r = await raw(path, { headers: { cookie, ...(warm && { "x-warm": "1" }) } }); return `${r.headers["cache-control"]}|${/cookie/i.test(String(r.headers.vary))}`; };
+  for (const x of ["/dashboard", "/plan", "/connect", "/faq"]) { assert.equal(await cc(x), "private, max-age=300|true", x); assert.match(await cc(x, false), /^private, no-cache/, x); }
+  for (const x of ["/account", "/plan?ok=paid", "/plan?x=1"]) assert.match(await cc(x), /^private, no-cache/, x);
+  assert.match(await cc("/faq", true, ""), /^private, no-cache/, "кірмеген адамға сақталмайды");
+});
+
 test("бөтен жобаға қол жетпейді", async () => {
   const a = await signup(), b = await signup();
   await P.createProject(a.id, "private-a", "A");
