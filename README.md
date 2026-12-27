@@ -38,13 +38,18 @@ Claude арқылы сайт шығаратын қазақстандық хос�
 
 ### 2. Іске қосу
 
+Таза Ubuntu серверінде root болып бір команда:
+
 ```bash
-git clone https://github.com/batyrkan1220/vibehost.git
-cd vibehost
-cp .env.example .env
-openssl rand -hex 24   # шыққан мәтінді POSTGRES_PASSWORD-қа қойыңыз
-nano .env
-docker compose up -d --build
+curl -fsSL https://raw.githubusercontent.com/batyrkan1220/vibehost/main/deploy/install.sh | bash
+```
+
+Docker, брандмауэр, swap және кілттерді өзі қояды, `/opt/tapcloud` ішіне орнатады. Домен болмаса, уақытша `sslip.io` / `nip.io` адресімен ашылады. Кейін:
+
+```bash
+cd /opt/tapcloud
+bash deploy/install.sh tapcloud.dev tapcloud.site   # домендерді қосу
+bash deploy/install.sh update                       # жаңа нұсқаны қою
 ```
 
 ### 3. Өзіңізді админ ету
