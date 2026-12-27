@@ -9,6 +9,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as P from "./projects.js";
 import * as S from "./services.js";
+import { flushVisits, visits } from "./stats.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
@@ -48,6 +49,7 @@ const page = (req: Request, res: Response, title: string, body: ReturnType<typeo
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
+  saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
   removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
 };
@@ -123,8 +125,9 @@ web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
-  const [files, versions, domains, services, used, pending, events] = await Promise.all([P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
-  page(req, res, p.title, V.projectPage({ p, files, versions, domains, services, pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
+  if (req.query.tab === "visits") await flushVisits();
+  const [stats, files, versions, domains, services, used, pending, events] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
+  page(req, res, p.title, V.projectPage({ p, stats, files, versions, domains, services, pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
 });
 web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
@@ -168,7 +171,7 @@ act("resume", "done", (r) => S.setSuspended(uid(r), slugOf(r), svc(r), false));
 web.post("/projects/:slug/services/:name/delete", authed, form, async (req, res) => {
   if (s(req.body?.confirm).trim().toLowerCase() !== svc(req)) throw new UserError("Имя не совпало, сервис не удалён");
   await S.deleteService(uid(req), slugOf(req), svc(req));
-  res.redirect(303, `/projects/${slugOf(req)}?ok=done`);
+  res.redirect(303, `/projects/${slugOf(req)}?tab=services&ok=done`);
 });
 web.get("/projects/:slug/services/:name/backups/:file", authed, limit(10, 20), async (req, res) => {
   const x = await S.getService(await P.getProject(uid(req), slugOf(req)), svc(req));
@@ -176,6 +179,27 @@ web.get("/projects/:slug/services/:name/backups/:file", authed, limit(10, 20), a
   if (x.type !== "postgres" || !(await backupsOf(x.id)).includes(f)) throw new UserError("Копия не найдена");
   res.set("Content-Disposition", `attachment; filename="${x.name}-${f}"`).type("application/octet-stream");
   createReadStream(join(config.clientBackupsDir, x.id, f)).on("error", () => res.destroy()).pipe(res);
+});
+web.post("/projects/:slug/rename", authed, form, async (req, res) => { await P.updateProject(uid(req), slugOf(req), { title: s(req.body?.title) }); res.redirect(303, `/projects/${slugOf(req)}?tab=settings&ok=saved_name`); });
+web.post("/projects/:slug/pause", authed, form, async (req, res) => {
+  const on = req.body?.on === "1";
+  await P.updateProject(uid(req), slugOf(req), { paused: on, pausedText: s(req.body?.text) });
+  res.redirect(303, `/projects/${slugOf(req)}?tab=settings&ok=${on ? "paused" : "resumed"}`);
+});
+web.post("/projects/:slug/import", authed, limit(10, 10), async (req, res) => {
+  try {
+    const pl = U.plan(req.user!);
+    if (!pl.active) throw new UserError(pl.notice);
+    await P.getProject(uid(req), slugOf(req));
+    await new Promise<void>((ok, bad) => express.raw({ type: () => true, limit: config.maxProjectBytes })(req, res, (e?: any) => (e ? bad(e.type === "entity.too.large" ? new UserError("Архив слишком большой") : e) : ok())));
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new UserError("Файл пустой");
+    const { files, skipped } = P.readZip(req.body);
+    await P.writeFiles(uid(req), slugOf(req), files);
+    res.json({ count: files.length, skipped: skipped.slice(0, 20), more: Math.max(0, skipped.length - 20) });
+  } catch (e) {
+    if (!(e instanceof UserError)) throw e;
+    res.status(400).json({ error: e.message });
+  }
 });
 web.post("/projects/:slug/deploy", authed, paidOnly, async (req, res) => { await P.deploy(uid(req), slugOf(req), "", "panel"); res.redirect(303, `/projects/${slugOf(req)}?ok=deploy`); });
 web.post("/projects/:slug/rollback", authed, paidOnly, form, async (req, res) => {

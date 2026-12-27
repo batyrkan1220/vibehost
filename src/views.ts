@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Change, Deploy, Project } from "./projects.js";
+import type { Visits } from "./stats.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
 import { plan, type User } from "./users.js";
 import { fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
@@ -136,7 +137,7 @@ const liveMark = (stamp: string) => html`<i hidden data-live="${stamp}"></i>`;
 const by = (source: string) => (source === "claude" ? "через Claude" : source === "panel" ? "из панели" : "");
 const siteUrl = (p: { slug: string; domain?: string | null }) => (p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug));
 
-export const dashboard = (u: User, projects: (Project & { number: number | null; deployed_at: Date | null; domain: string | null })[], recent: { slug: string; title: string; number: number; note: string; source: string; created_at: Date; live: boolean }[], stamp: string) => {
+export const dashboard = (u: User, projects: (Project & { people: number; number: number | null; deployed_at: Date | null; domain: string | null })[], recent: { slug: string; title: string; number: number; note: string; source: string; created_at: Date; live: boolean }[], stamp: string) => {
   const on = u.claude?.state === "on";
   const full = projects.length >= config.maxProjects;
   return html`${liveMark(stamp)}${planBar(u)}<h1>${projects.length ? "Проекты" : `Здравствуйте, ${u.name.split(" ")[0]}!`}</h1>
@@ -145,7 +146,7 @@ ${!projects.length && html`<ol class="start">
 <li class="${on ? "done" : ""}"><div><b>${on ? "Claude подключён" : "Подключите Claude"}</b><p>${on ? "Этот шаг больше не понадобится." : "Нужно один раз. Займёт около минуты."}</p></div>${!on && html`<a class="btn" href="/connect">Подключить</a>`}</li>
 <li><div><b>Попросите Claude сделать сайт</b><p>Выберите пример, Claude откроется с готовым текстом и сам задаст вопросы.</p>${on && html`<div class="row">${IDEAS.slice(0, 4).map((x, n) => html`<a class="btn ${n ? "line" : ""}" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">${x.title}</a>`)}</div>`}</div></li>
 <li><div><b>Сайт появится здесь</b><p>Страница обновится сама, как только Claude его опубликует.</p></div></li></ol>`}
-${projects.length > 0 && html`<ul class="cards">${projects.map((p) => html`<li><b><a href="/projects/${p.slug}">${p.title}</a></b><small>${p.number ? html`<a href="${siteUrl(p)}" target="_blank" rel="noopener">${p.domain ?? config.siteLabel(p.slug)}</a>` : "Ещё не опубликован"}</small><div class="state">${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.number ? html`<span class="tag">Черновик</span>` : plan(u).active ? live : html`<span class="tag bad">Остановлен</span>`}${p.deployed_at && html`<small>Обновлён ${fmtWhen(p.deployed_at)}</small>`}</div></li>`)}${!full && html`<li class="add"><a href="${on ? askClaude(`Сделай новый сайт и опубликуй на ${B}. Сначала спроси, для чего он нужен.`) : "#new"}"${on ? html` target="_blank" rel="noopener"` : ""}>+ Новый сайт${on && " в Claude"}</a></li>`}</ul>`}
+${projects.length > 0 && html`<ul class="cards">${projects.map((p) => html`<li><b><a href="/projects/${p.slug}">${p.title}</a></b><small>${p.number ? html`<a href="${siteUrl(p)}" target="_blank" rel="noopener">${p.domain ?? config.siteLabel(p.slug)}</a>` : "Ещё не опубликован"}</small><div class="state">${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.number ? html`<span class="tag">Черновик</span>` : p.paused ? html`<span class="tag">Закрыт вами</span>` : plan(u).active ? live : html`<span class="tag bad">Остановлен</span>`}${p.deployed_at && html`<small>Сегодня ${plural(p.people, "посетитель", "посетителя", "посетителей")}</small>`}</div></li>`)}${!full && html`<li class="add"><a href="${on ? askClaude(`Сделай новый сайт и опубликуй на ${B}. Сначала спроси, для чего он нужен.`) : "#new"}"${on ? html` target="_blank" rel="noopener"` : ""}>+ Новый сайт${on && " в Claude"}</a></li>`}</ul>`}
 ${recent.length > 0 && html`<section class="recent"><h2>Последние публикации</h2><ul class="log-list">${recent.map((d) => html`<li><a href="/projects/${d.slug}/deploys/${d.number}"><span class="mark ${d.live ? "ok" : ""}"></span><span class="what"><b>${d.note || `Версия ${d.number}`}</b><small>${d.title}, версия ${d.number}${by(d.source) && `, ${by(d.source)}`}</small></span><time>${fmtWhen(d.created_at)}</time></a></li>`)}</ul></section>`}
 ${!full && html`<details class="new" id="new"><summary>Создать пустой проект</summary><p>Обычно Claude создаёт проект сам. Вручную это нужно, если хотите заранее загрузить фото.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
 };
@@ -206,7 +207,7 @@ export const approvePage = (u: User, id: string, client: string, host: string) =
 
 const EVENTS: Record<string, (d: string) => string> = {
   "проект создан": () => "Проект создан", "сайт опубликован": (d) => `Опубликована версия ${d.split(" v")[1]}`, "возврат к версии": (d) => `Сайт возвращён к версии ${d.split(" v")[1]}`,
-  "домен подключён": (d) => `Подключён домен ${d.split(": ")[1]}`, "сервис создан": (d) => `Создан сервис ${d.split("/")[1]}`, "сервис удалён": (d) => `Удалён сервис ${d.split("/")[1]}`, "сервис публикуется": (d) => `Публикация сервиса ${d.split("/")[1]}`,
+  "домен подключён": (d) => `Подключён домен ${d.split(": ")[1]}`, "сайт временно закрыт": () => "Сайт временно закрыт", "сайт открыт": () => "Сайт снова открыт", "сервис создан": (d) => `Создан сервис ${d.split("/")[1]}`, "сервис удалён": (d) => `Удалён сервис ${d.split("/")[1]}`, "сервис публикуется": (d) => `Публикация сервиса ${d.split("/")[1]}`,
 };
 const files_ = (n: number) => plural(n, "файл", "файла", "файлов");
 /** Қысқаша: 1 файл добавлен, 2 изменены. */
@@ -214,36 +215,56 @@ const summary = (d: Deploy) => !d.has_prev ? files_(d.files) : [d.added && `до
 const rollbackForm = (slug: string, n: number, cls = "line") => html`<form method="post" action="/projects/${slug}/rollback" data-confirm="Вернуть сайт к версии ${n}? Неопубликованные изменения пропадут."><input type="hidden" name="number" value="${n}"><button class="btn ${cls}">Вернуть эту версию</button></form>`;
 const isImage = (f: string) => /\.(jpe?g|png|webp|gif|svg|avif)$/i.test(f);
 
-export const projectPage = (o: { p: Project; files: { path: string; size: number }[]; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
+/** Статус, түрі, сервер орны, жаңарған уақыты: кез келген жоба мен сервиске ортақ жол. */
+const facts = (rows: [string, V][]) => html`<dl class="facts">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
+const RUNTIME = { node: "Node.js 22", python: "Python 3.13" } as const;
+const runtimeOf = (x: Service) => (x.runtime ? RUNTIME[x.runtime] : x.type === "postgres" ? "PostgreSQL 16" : "Valkey, совместим с Redis");
+
+const chart = (days: Visits["days"]) => {
+  const max = Math.max(4, ...days.map((d) => d.people)), day = (x: string) => `${x.slice(8)}.${x.slice(5, 7)}`;
+  return html`<figure class="chart"><svg viewBox="0 0 900 180" role="img" aria-label="Посетители по дням за 30 дней, максимум за день: ${Math.max(...days.map((d) => d.people))}"><path d="M0 159.5H900" stroke="#d7d7df"/>${days.map((d, i) => { const h = Math.round((d.people / max) * 145); return html`<rect x="${i * 30 + 4}" y="${159 - Math.max(h, d.people ? 3 : 0)}" width="22" height="${Math.max(h, d.people ? 3 : 0)}" fill="#463cd3"><title>${day(d.day)}: ${plural(d.people, "посетитель", "посетителя", "посетителей")}</title></rect>`; })}</svg><figcaption><span>${day(days[0]!.day)}</span><span>${day(days[14]!.day)}</span><span>сегодня</span></figcaption></figure>`;
+};
+
+export const projectPage = (o: { p: Project; stats: Visits; files: { path: string; size: number }[]; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
   const { p, files, versions, domains, services } = o;
   const base = `/projects/${p.slug}`;
   const total = files.reduce((a, f) => a + f.size, 0);
   const domain = domains.find((d) => d.verified_at)?.domain;
   const url = siteUrl({ slug: p.slug, domain: domain ?? null });
-  const tabs: [string, string][] = [["", "Публикации"], ["photos", "Фото"], ["files", "Файлы"], ...(config.sitesPathMode ? [] : [["domain", "Свой домен"] as [string, string]]), ["history", "История"], ["settings", "Настройки"]];
+  const tabs: [string, string][] = [["", "Публикации"], ["visits", "Посетители"], ["services", "Сервисы"], ["photos", "Фото"], ["files", "Файлы"], ...(config.sitesPathMode ? [] : [["domain", "Свой домен"] as [string, string]]), ["history", "История"], ["settings", "Настройки"]];
+  const state = p.blocked ? html`<span class="tag bad">Заблокирован</span>` : p.paused ? html`<span class="tag">Закрыт вами</span>` : !p.active_version_id && !services.some((x) => x.type === "web" && x.status === "live") ? html`<span class="tag">Черновик</span>` : o.active ? live : html`<span class="tag bad">Остановлен</span>`;
   const tab = tabs.some(([t]) => t === o.tab) ? o.tab : "";
   const ready = files.some((f) => f.path === "index.html");
   const body: Record<string, () => Html> = {
     "": () => html`${o.pending > 0 && ready && html`<div class="callout"><p><b>Есть неопубликованные изменения</b>, ${files_(o.pending)}. Посетители их пока не видят.</p><form method="post" action="${base}/deploy"><button class="btn">Опубликовать</button></form></div>`}
-${versions.length ? html`<ul class="log-list">${versions.map((v) => html`<li><a href="${base}/deploys/${v.number}"><span class="mark ${v.live ? "ok" : ""}"></span><span class="what"><b>${v.note || `Версия ${v.number}`}</b><small>Версия ${v.number}, ${summary(v)}${by(v.source) && `, ${by(v.source)}`}</small></span>${v.live && html`<span class="live">Сейчас на сайте</span>`}<time>${fmtWhen(v.created_at)}</time></a></li>`)}</ul><p><small>Хранятся последние ${config.keepVersions} версий. Откройте любую, чтобы увидеть изменения или вернуть её.</small></p>` : html`<div class="empty"><p>Сайт ещё не опубликован. Напишите в чате Claude:</p>${copyBox(`Сделай сайт в проекте ${p.slug} на ${B} и опубликуй его.`)}</div>`}
-${serviceMap(p, services, o.memory)}`,
+${versions.length ? html`<ul class="log-list">${versions.map((v) => html`<li><a href="${base}/deploys/${v.number}"><span class="mark ${v.live ? "ok" : ""}"></span><span class="what"><b>${v.note || `Версия ${v.number}`}</b><small>Версия ${v.number}, ${summary(v)}${by(v.source) && `, ${by(v.source)}`}</small></span>${v.live && html`<span class="live">Сейчас на сайте</span>`}<time>${fmtWhen(v.created_at)}</time></a></li>`)}</ul><p><small>Хранятся последние ${config.keepVersions} версий. Откройте любую, чтобы увидеть изменения или вернуть её.</small></p>` : html`<div class="empty"><p>Сайт ещё не опубликован. Напишите в чате Claude:</p>${copyBox(`Сделай сайт в проекте ${p.slug} на ${B} и опубликуй его.`)}<p>Уже есть готовый сайт? <a href="${base}?tab=files">Загрузите его архивом ZIP</a>.</p></div>`}`,
+    visits: () => {
+      const d = o.stats.days, sum = (n: number, k: "people" | "views") => d.slice(-n).reduce((a, x) => a + x[k], 0);
+      return html`<dl class="stats"><div><dt>Сегодня</dt><dd>${sum(1, "people")}</dd></div><div><dt>За 7 дней</dt><dd>${sum(7, "people")}</dd></div><div><dt>За 30 дней</dt><dd>${sum(30, "people")}</dd></div><div><dt>Просмотров за 30 дней</dt><dd>${sum(30, "views")}</dd></div></dl>
+${chart(d)}${o.stats.pages.length ? html`<h2>Что смотрят</h2><ul class="files">${o.stats.pages.map((x) => html`<li><span>${x.path === "index.html" ? "Главная страница" : x.path}</span><span>${plural(x.views, "просмотр", "просмотра", "просмотров")}</span></li>`)}</ul>` : html`<p>Пока никто не заходил. Отправьте ссылку на сайт клиентам.</p>`}
+<p><small>Один человек считается один раз в день. Поисковые роботы не учитываются. Страницы, которые отдаёт ваш серверный код, сюда не входят.</small></p>`;
+    },
+    services: () => servicesTab(p, services, o.memory, versions.find((v) => v.live)),
     photos: () => { const img = files.filter((f) => isImage(f.path)); return html`<p>Загрузите фото, затем напишите Claude: «Добавь новые фото на сайт».</p>
 <form class="upload" data-upload="${base}/upload" data-max="${config.maxFileBytes}"><label class="btn">Выбрать фото<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"></label><p role="status"></p></form>
 ${img.length ? html`<ul class="photos">${img.slice(0, 60).map((f) => html`<li><img src="${base}/photo?path=${encodeURIComponent(f.path)}" alt="" loading="lazy"><small>${f.path}<br>${fmtSize(f.size)}</small></li>`)}</ul>${img.length > 60 && html`<p><small>Показаны первые 60 из ${img.length}.</small></p>`}` : html`<p>Фотографий пока нет.</p>`}`; },
-    files: () => files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude.</p>`,
+    files: () => html`<form class="upload zip" data-import="${base}/import" data-max="${config.maxProjectBytes}"><label class="btn ${files.length ? "line" : ""}">Загрузить сайт архивом ZIP<input type="file" accept=".zip,application/zip"></label><p role="status">До ${fmtSize(config.maxProjectBytes)} и ${config.maxFiles} файлов. Файлы с такими же именами заменятся, на сайте они появятся после публикации.</p></form>
+${files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}`,
     domain: () => html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
 ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified_at ? html`<span class="live">Подтверждён</span>` : html`<span class="tag">Нужно подтвердить</span>`}</p>
 <p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_vibehost.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
 <div class="row">${!d.verified_at && html`<form method="post" action="${base}/domains/${d.id}/verify"><button class="btn">Проверить</button></form>`}<form method="post" action="${base}/domains/${d.id}/delete" data-confirm="Отключить ${d.domain} от сайта?"><button class="btn line">Отключить домен</button></form></div></div>`)}
 <form method="post" action="${base}/domains" class="inline">${field("Домен", "domain", html`required placeholder="myshop.kz" autocapitalize="none"`)}<button class="btn line">Добавить домен</button></form>`,
     history: () => html`<ul class="files">${o.events.map((e) => html`<li><span>${(EVENTS[e.action] ?? ((d: string) => `${e.action} ${d}`))(e.detail)}</span><time>${fmtWhen(e.created_at)}</time></li>`)}</ul>`,
-    settings: () => html`<h2>Проект</h2><p>Адрес: <b>${p.slug}</b><br>Создан ${fmtWhen(p.created_at)}</p>
+    settings: () => html`<h2>Название</h2><form method="post" action="${base}/rename" class="inline narrow">${field("Название проекта", "title", html`required maxlength="100" value="${p.title}"`)}<button class="btn line">Сохранить</button></form><p><small>Адрес сайта ${p.slug} не меняется. Проект создан ${fmtWhen(p.created_at)}.</small></p>
+<section class="block"><h2>Временно закрыть сайт</h2>${p.paused ? html`<p>Сейчас сайт закрыт. Посетители видят: «${p.paused_text || "Скоро откроемся снова."}»</p><form method="post" action="${base}/pause"><input type="hidden" name="on" value="0"><button class="btn">Открыть сайт</button></form>` : html`<p>Пригодится на выходные или пока нет товара. Файлы и версии сохранятся.</p><form method="post" action="${base}/pause" class="inline narrow"><input type="hidden" name="on" value="1">${field("Что увидят посетители", "text", html`maxlength="300" placeholder="Мы в отпуске до 5 января"`)}<button class="btn line">Закрыть сайт</button></form>`}</section>
 ${!p.blocked && html`<div class="danger-zone"><h2>Удалить проект</h2><p>Сайт и все его версии будут удалены навсегда. Для подтверждения введите <b>${p.slug}</b>.</p><form method="post" action="${base}/delete" class="inline">${field("Адрес проекта", "confirm", html`required autocomplete="off" autocapitalize="none"`)}<button class="btn danger">Удалить навсегда</button></form></div>`}`,
   };
   return html`${liveMark(o.stamp)}<p class="back"><a href="/dashboard">Все проекты</a></p>
-<div class="proj"><div><h1>${p.title}</h1><p>${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.active_version_id ? html`<span class="tag">Черновик</span>` : o.active ? live : html`<span class="tag bad">Остановлен</span>`}${p.active_version_id && html` <a href="${url}" target="_blank" rel="noopener">${domain ?? config.siteLabel(p.slug)}</a>`}</p></div>
+<div class="proj"><div><h1>${p.title}</h1><p>${p.active_version_id && html`<a href="${url}" target="_blank" rel="noopener">${domain ?? config.siteLabel(p.slug)}</a>`}</p></div>
 <div class="row">${p.active_version_id && html`<a class="btn" href="${url}" target="_blank" rel="noopener">Открыть сайт</a><button type="button" class="btn line" data-copy="${url}">Скопировать ссылку</button>`}<a class="btn line" href="${askClaude(`Открой мой проект ${p.slug} на ${B} и измени: `)}" target="_blank" rel="noopener">Изменить в Claude</a></div></div>
 ${p.blocked && html`<p class="flash err">Проект заблокирован за нарушение правил. Напишите в поддержку.</p>`}
+${facts([["Статус", state], ["Тип", ["Статический сайт", ...new Set(services.map((x) => (x.runtime ? RUNTIME[x.runtime] : TYPES[x.type].title)))].slice(p.active_version_id || !services.length ? 0 : 1).join(", ")], ["Где сервер", config.region], ["Обновлён", versions[0] ? fmtWhen(versions.find((v) => v.live)?.created_at ?? versions[0].created_at) : "Ещё не публиковался"]])}
 <nav class="tabs" aria-label="Разделы проекта">${tabs.map(([t, name]) => html`<a href="${base}${t && `?tab=${t}`}"${t === tab ? html` aria-current="page"` : ""}>${name}</a>`)}</nav>
 <div class="pane">${body[tab]!()}</div>`;
 };
@@ -263,17 +284,24 @@ const ICONS: Record<ServiceType | "static", string> = {
 };
 const icon = (t: ServiceType | "static") => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
-/** Жобаның құрамы: сырттан көрінетіні, ішкі код, деректер. */
-const serviceMap = (p: Project, services: Service[], m: { used: number; total: number }) => {
-  if (!config.appsEnabled) return null;
-  const card = (s: Service) => html`<li><a class="svc" href="/projects/${p.slug}/services/${s.name}">${icon(s.type)}<span><b>${s.name}</b><small>${TYPES[s.type].title}</small></span>${statusTag(s.status)}</a></li>`;
-  const col = (title: string, items: V[]) => items.length > 0 && html`<div><h3>${title}</h3><ul>${items}</ul></div>`;
-  const pick = (...t: ServiceType[]) => services.filter((s) => t.includes(s.type)).map(card);
-  const site = p.active_version_id ? [html`<li><a class="svc" href="${config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${icon("static")}<span><b>${p.slug}</b><small>Static site</small></span>${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : live}</a></li>`] : [];
-  return html`<section class="block"><h2>Сервисы</h2>${services.length > 0 && html`<div class="map">${col("Открыто в интернете", [...site, ...pick("web")])}${col("Работает внутри", pick("private", "worker", "cron"))}${col("Хранит данные", pick("postgres", "keyvalue"))}</div>`}
-${m.total === 0 ? html`<p>Серверный код, базы данных и боты подключаются отдельно. ${config.whatsapp ? html`<a href="${wa(`Здравствуйте! Хочу подключить серверный код и базу данных на ${B}.`)}">Написать в WhatsApp</a>` : "Напишите в поддержку."}</p>`
-    : html`<p>Память: занято ${m.used} из ${m.total} МБ.${!services.length && " Проще всего попросить Claude: «Добавь в проект базу данных и приём заказов»."}</p>
-<details><summary>Добавить сервис вручную</summary><form method="post" action="/projects/${p.slug}/services" class="stack" data-service><label>Тип<select name="type">${(Object.keys(TYPES) as ServiceType[]).map((t) => html`<option value="${t}">${TYPES[t].title}: ${TYPES[t].hint} (${TYPES[t].mb} МБ)</option>`)}</select></label>
+/** Клиентке қарапайым тілмен: бұл не үшін керек. */
+const PLAIN: Record<ServiceType, [string, string]> = {
+  web: ["Сервер", "Сайт с регистрацией, личным кабинетом, API. Node.js или Python."], postgres: ["База данных", "Хранит заказы, клиентов, товары. Каждый день делается копия."],
+  worker: ["Постоянная программа", "Например, Telegram-бот, который отвечает круглосуточно."], cron: ["Задача по расписанию", "Отчёт каждое утро, напоминание вечером."],
+  keyvalue: ["Быстрая память", "Ускоряет большие проекты, хранит временные данные."], private: ["Внутренний сервер", "Работает только внутри проекта, из интернета не виден."],
+};
+/** Жобаның бүкіл құрамы: сайт, серверлік код, деректер. */
+const servicesTab = (p: Project, services: Service[], m: { used: number; total: number }, d: Deploy | undefined) => {
+  const row = (href: string, ic: V, name: string, type: string, st: V, run: string, at: Date | null) => html`<tr><td><a class="name" href="${href}">${ic}<span><b>${name}</b><small>${type}</small></span></a></td><td>${st}</td><td>${run}</td><td>${config.region}</td><td>${at ? fmtWhen(at) : ""}</td></tr>`;
+  const open = config.appsEnabled && m.total > 0;
+  return html`<div class="scroll"><table class="grid"><thead><tr><th>Сервис</th><th>Статус</th><th>Среда</th><th>Где сервер</th><th>Обновлён</th></tr></thead><tbody>
+${row(`/projects/${p.slug}`, icon("static"), p.slug, "Сайт", d ? (p.paused ? html`<span class="tag">Закрыт вами</span>` : live) : html`<span class="tag">Не опубликован</span>`, "HTML, CSS, JavaScript", d?.created_at ?? null)}
+${services.map((x) => row(`/projects/${p.slug}/services/${x.name}`, icon(x.type), x.name, PLAIN[x.type][0], statusTag(x.status), runtimeOf(x), x.created_at))}</tbody></table></div>
+<section class="block"><h2>Что ещё можно добавить в проект</h2>${open ? html`<p>Память: занято ${m.used} из ${m.total} МБ. Проще всего попросить Claude: «Добавь в проект базу данных и приём заказов».</p>`
+    : config.appsEnabled ? html`<p>Для большого проекта подключаем по запросу. ${config.whatsapp ? html`<a href="${wa(`Здравствуйте! Хочу подключить серверный код и базу данных на ${B}. Проект: ${p.slug}`)}">Написать в WhatsApp</a>` : "Напишите в поддержку."}</p>`
+    : html`<p>Эти сервисы для больших проектов откроются позже. Сейчас работают сайты на HTML, CSS и JavaScript.</p>`}
+<ul class="kinds">${(Object.keys(PLAIN) as ServiceType[]).map((t) => html`<li>${icon(t)}<div><b>${PLAIN[t][0]}</b> <small>${TYPES[t].title}</small><p>${PLAIN[t][1]}</p></div><span class="tag ${open ? "go" : ""}">${open ? "Доступно" : config.appsEnabled ? "По запросу" : "Скоро"}</span></li>`)}</ul>
+${open && html`<details><summary>Добавить сервис вручную</summary><form method="post" action="/projects/${p.slug}/services" class="stack" data-service><label>Тип<select name="type">${(Object.keys(TYPES) as ServiceType[]).map((t) => html`<option value="${t}">${TYPES[t].title}: ${TYPES[t].hint} (${TYPES[t].mb} МБ)</option>`)}</select></label>
 ${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]" placeholder="api" autocapitalize="none"`)}
 <div data-for="web private worker cron"><label>Среда<select name="runtime"><option value="node">Node.js 22</option><option value="python">Python 3.13</option></select></label>${field("Команда запуска", "start", html`placeholder="node server.js" autocapitalize="none"`)}</div>
 <div data-for="cron">${field("Расписание", "schedule", html`placeholder="0 9 * * *"`, "Минута, час, день, месяц, день недели. Время Астаны")}</div><button class="btn">Создать сервис</button></form></details>`}</section>`;
@@ -286,7 +314,8 @@ export const servicePage = (p: Project, s: Service, d: { builds: Build[]; env: s
   const post = (path: string, label: string, cls = "line", ask?: string) => html`<form method="post" action="${base}/${path}"${ask ? html` data-confirm="${ask}"` : ""}><button class="btn ${cls}">${label}</button></form>`;
   const code = isCode(s.type);
   const busy = d.builds.some((b) => ["queued", "building", "starting"].includes(b.status));
-  return html`<p><a href="/projects/${p.slug}">${p.title}</a></p><div class="svc-head"><h1>${s.name}</h1>${statusTag(s.status)}</div><p>${TYPES[s.type].title}${s.runtime && `, ${s.runtime === "node" ? "Node.js 22" : "Python 3.13"}`}, ${TYPES[s.type].mb} МБ памяти</p>
+  return html`<p><a href="/projects/${p.slug}">${p.title}</a></p><div class="svc-head"><h1>${s.name}</h1></div>
+${facts([["Статус", statusTag(s.status)], ["Тип", `${PLAIN[s.type][0]} (${TYPES[s.type].title})`], ["Среда", runtimeOf(s)], ["Память", `${TYPES[s.type].mb} МБ`], ["Где сервер", config.region], ["Обновлён", fmtWhen(d.builds[0]?.created_at ?? s.created_at)]])}
 ${s.type === "web" && html`<p><a href="${serviceUrl(p.slug, s.name)}" target="_blank" rel="noopener">${s.name}--${p.slug}.${config.sitesDomain}</a></p>`}
 ${s.type === "private" && html`<p>Другие сервисы проекта открывают его по адресу <code>http://${s.name}:${PORT}</code></p>`}
 ${s.detail && html`<pre class="log small">${s.detail}</pre>`}
@@ -333,7 +362,7 @@ export const termsPage = () => html`<article class="text"><h1>Условия и�
 <h2>О Claude</h2><p>Claude разрабатывает компания Anthropic. Сервис с ней не связан, на Claude действуют отдельные условия.</p></article>`;
 
 export const privacyPage = () => html`<article class="text"><h1>Конфиденциальность</h1>
-<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз и зашифрованные переменные"};</li><li>отметки об оплате и журнал действий.</li></ul>
+<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз и зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем.</li></ul>
 <h2>Зачем</h2><p>Чтобы оказывать услугу, учитывать оплату, помогать вам и защищать сервис. Мы не продаём данные и не передаём их для рекламы.</p>
 <h2>Claude</h2><p>Если вы подключите Claude, файлы проектов будут передаваться в чат вашего аккаунта Claude. Содержание чатов мы не видим и пароль от Claude не спрашиваем.</p>
 <h2>Удаление</h2><p>Удалить все данные можно на странице аккаунта. Из резервных копий они исчезнут в течение 14 дней.</p></article>`;

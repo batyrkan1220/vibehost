@@ -5,13 +5,14 @@ import { config } from "./config.js";
 import { one } from "./db.js";
 import { ext, MIME } from "./projects.js";
 import { PORT } from "./services.js";
+import { countVisit } from "./stats.js";
 import { notice } from "./views.js";
 
-interface Site { id: string; version: string | null; blocked: boolean; active: boolean; has_web: boolean; container: string | null; named: boolean }
+interface Site { id: string; version: string | null; blocked: boolean; active: boolean; has_web: boolean; container: string | null; named: boolean; paused: boolean; paused_text: string }
 
 /** $2 берілсе, сол атаулы web service, әйтпесе жобадағы ең бірінші ашылғаны. */
 const lookup = (where: string) => `
-  select p.id, p.active_version_id as version, p.blocked or u.blocked as blocked,
+  select p.id, p.paused, p.paused_text, p.active_version_id as version, p.blocked or u.blocked as blocked,
          greatest(u.trial_ends_at, u.paid_until) > now() as active,
          w.id is not null as has_web, w.container, $2::text is not null as named
   from projects p join users u on u.id = p.user_id
@@ -108,6 +109,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");
   if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
   if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
+  if (site.paused) return page(503, "Сайт временно закрыт", site.paused_text || "Скоро откроемся снова.");
   if (goesToService(site, sitePath)) {
     return site.container ? proxy(req, res, site.container) : page(503, "Сервис ещё не запущен", "Владелец его готовит. Загляните позже.");
   }
@@ -140,6 +142,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
     if (!f) return page(404, "Страница не найдена", "Её удалили или она переехала на другой адрес.");
   }
 
+  if (status === 200 && ext(name) === "html") countVisit(req, site.id, name);
   res.status(status).set({
     "Content-Type": MIME[ext(name)] ?? "application/octet-stream",
     ETag: `"${f.hash}"`,

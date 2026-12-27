@@ -1,3 +1,4 @@
+import { unzipSync } from "fflate";
 import { randomInt } from "node:crypto";
 import { Resolver } from "node:dns/promises";
 import { domainToASCII } from "node:url";
@@ -14,6 +15,8 @@ export interface Project {
   blocked: boolean;
   active_version_id: string | null;
   created_at: Date;
+  paused: boolean;
+  paused_text: string;
 }
 export interface FileInput {
   path: string;
@@ -73,8 +76,9 @@ export async function lockProject(userId: string, slug: string, c: PoolClient): 
 }
 
 export async function listProjects(userId: string) {
-  return q<Project & { number: number | null; deployed_at: Date | null; domain: string | null }>(
+  return q<Project & { people: number; number: number | null; deployed_at: Date | null; domain: string | null }>(
     `select p.*, v.number, v.created_at as deployed_at,
+       coalesce((select people from visit_days where project_id = p.id and day = (now() at time zone 'Asia/Almaty')::date), 0) as people,
        (select domain from domains d where d.project_id = p.id and verified_at is not null order by id limit 1) as domain
      from projects p left join versions v on v.id = p.active_version_id where p.user_id = $1 order by p.created_at desc`,
     [userId],
@@ -124,6 +128,57 @@ async function putFiles(p: Project, files: FileInput[], c: PoolClient): Promise<
 
 export async function writeFiles(userId: string, slug: string, files: FileInput[]): Promise<void> {
   await tx(async (c) => putFiles(await lockProject(userId, slug, c), files, c));
+}
+
+/** ZIP ішінен сайтқа керегін алады. Артық бума мен құпия файлдар (.env, .git, node_modules) алынбайды. */
+export function readZip(zip: Buffer): { files: FileInput[]; skipped: string[] } {
+  let total = 0, count = 0;
+  const junk = /(^|\/)(node_modules|__MACOSX|\.[^/]+)(\/|$)|(^|\/)(Thumbs\.db|desktop\.ini)$/i;
+  let raw: Record<string, Uint8Array>;
+  try {
+    raw = unzipSync(zip, { filter: (f) => {
+      if (f.name.endsWith("/") || junk.test(f.name)) return false;
+      total += f.originalSize; count++;
+      if (total > config.maxProjectBytes * 2 || count > config.maxFiles * 4) throw new UserError(`В архиве слишком много данных. Лимит проекта: ${config.maxFiles} файлов, ${fmtSize(config.maxProjectBytes)}`);
+      return true;
+    } });
+  } catch (e) {
+    throw e instanceof UserError ? e : new UserError("Не удалось открыть архив. Нужен обычный файл .zip без пароля");
+  }
+  let names = Object.keys(raw);
+  if (!names.length) throw new UserError("В архиве нет файлов");
+  // Бәрі бір буманың ішінде болса, сол буманы ашамыз; жиналған жоба болса, dist не build ішін аламыз.
+  let root = "";
+  const inside = () => names.map((n) => n.slice(root.length));
+  while (!inside().some((n) => !n.includes("/")) && new Set(inside().map((n) => n.split("/")[0])).size === 1 && inside()[0]!.split("/")[0] !== "services") root += inside()[0]!.split("/")[0] + "/";
+  const list = inside();
+  if (list.includes("package.json")) {
+    const built = ["dist/", "build/", "out/"].find((d) => list.includes(d + "index.html"));
+    if (built) root += built;
+    else if (!list.some((n) => n.startsWith("services/"))) throw new UserError("Это исходный код, его нужно собрать. Выполните npm run build и загрузите архив папки dist. Или попросите Claude сделать это");
+  }
+  const files: FileInput[] = [], skipped: string[] = [];
+  for (const n of names.filter((n) => n.startsWith(root))) {
+    const path = n.slice(root.length);
+    try { cleanPath(path); if (raw[n]!.length > config.maxFileBytes) throw new UserError("үлкен"); files.push({ path, data: Buffer.from(raw[n]!) }); } catch { skipped.push(path); }
+  }
+  if (!files.length) throw new UserError("В архиве нет файлов, которые можно открыть на сайте");
+  return { files, skipped };
+}
+
+export async function updateProject(userId: string, slug: string, c: { title?: string; paused?: boolean; pausedText?: string }): Promise<void> {
+  await tx(async (db) => {
+    const p = await lockProject(userId, slug, db);
+    if (c.title !== undefined) {
+      const title = c.title.trim().slice(0, 100);
+      if (!title) throw new UserError("Введите название");
+      await q("update projects set title = $1 where id = $2", [title, p.id], db);
+    }
+    if (c.paused !== undefined) {
+      await q("update projects set paused = $1, paused_text = $2 where id = $3", [c.paused, (c.pausedText ?? "").trim().slice(0, 300), p.id], db);
+      if (c.paused !== p.paused) await audit(userId, c.paused ? "сайт временно закрыт" : "сайт открыт", p.slug, db);
+    }
+  });
 }
 
 export async function editFile(userId: string, slug: string, path: string, oldText: string, newText: string): Promise<void> {

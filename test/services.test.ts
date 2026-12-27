@@ -143,7 +143,7 @@ test("панель беттері және админнің жад беруі", 
   assert.equal((await post("/projects/uix/services", { type: "cron", name: "job", runtime: "node", start: "node j.js", schedule: "0 9 * * *" }, cookie)).headers.location, "/projects/uix/services/job?ok=service");
   await post("/projects/uix/services", { type: "postgres", name: "db" }, cookie);
   await post("/projects/uix/services/job/env", { key: "TOKEN", value: "<құпия>" }, cookie);
-  for (const p of ["/projects/uix", "/projects/uix/services/job", "/projects/uix/services/db"]) {
+  for (const p of ["/projects/uix", "/projects/uix?tab=services", "/projects/uix/services/job", "/projects/uix/services/db"]) {
     const r = await raw(p, undefined, { headers: { cookie } });
     assert.equal(r.status, 200, p);
     assert.ok(!r.body.includes("құпия") && !/undefined|\[object/.test(r.body), p);

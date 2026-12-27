@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
+import { strToU8, zipSync } from "fflate";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -334,7 +335,7 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   for (const n of ["9", "x", "99999999999999"]) assert.equal((await get("/projects/kab/deploys/" + n)).status, 400);
   await post("/projects/kab/rollback", { number: "1" }, u.cookie);
   assert.match((await get("/projects/kab?tab=history")).body, /Сайт возвращён к версии 1/);
-  for (const t of ["photos", "files", "domain", "settings", "жоқ"]) assert.equal((await get("/projects/kab?tab=" + encodeURIComponent(t))).status, 200, t);
+  for (const t of ["photos", "files", "visits", "services", "domain", "settings", "жоқ"]) assert.equal((await get("/projects/kab?tab=" + encodeURIComponent(t))).status, 200, t);
   assert.equal((await get("/projects/kab/photo?path=index.html")).status, 400);
   const b = await signup();
   for (const x of ["/projects/kab/deploys/1", "/projects/kab/photo?path=a.png"]) assert.equal((await raw(x, { headers: { cookie: b.cookie } })).status, 400);
@@ -345,4 +346,39 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   assert.match((await get("/dashboard")).body, /подключите Claude ещё раз/);
   assert.equal((await raw("/live")).status, 401);
   assert.ok(tokens.access_token);
+});
+
+test("ZIP арқылы дайын сайт, атын өзгерту, уақытша жабу, кірушілер саны", async () => {
+  const u = await signup();
+  await P.createProject(u.id, "zipsait", "Ескі");
+  const zip = (o: Record<string, string>) => Buffer.from(zipSync(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, strToU8(v)]))));
+  const imp = (body: Buffer, cookie = u.cookie) => raw("/projects/zipsait/import", { method: "POST", headers: { origin: base, cookie, "content-type": "application/zip" }, body });
+  const ok = await imp(zip({ "my-site/index.html": "<h1>zip</h1>", "my-site/css/a.css": "a", "my-site/.env": "SECRET=1", "my-site/node_modules/x/i.js": "x", "__MACOSX/a": "x", "my-site/run.exe": "MZ" }));
+  assert.equal(ok.status, 200, ok.body);
+  assert.deepEqual(JSON.parse(ok.body), { count: 2, skipped: ["run.exe"], more: 0 });
+  const pid = (await one("select id from projects where slug='zipsait'")).id;
+  assert.deepEqual((await P.listFiles(pid)).map((f) => f.path), ["css/a.css", "index.html"]);
+  assert.match((await imp(zip({ "app/package.json": "{}", "app/src/main.tsx": "x" }))).body, /npm run build/);
+  assert.equal(JSON.parse((await imp(zip({ "app/package.json": "{}", "app/dist/index.html": "<h1>dist</h1>", "app/src/a.js": "x" }))).body).count, 1);
+  assert.equal((await imp(Buffer.from("zip емес"))).status, 400);
+  assert.equal((await imp(zip({ "../../evil.html": "x", "a/../../b.html": "x" }))).status, 400);
+  assert.equal((await imp(zip({ "index.html": "x" }), (await signup()).cookie)).status, 400, "бөтен жобаға жүктелмейді");
+  assert.equal((await imp(zip(Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`${i}.txt`, "0".repeat(900_000)]))))).status, 400, "қысылған бомба ашылмайды");
+  await P.deploy(u.id, "zipsait");
+  const ua = { "user-agent": "Mozilla/5.0 (iPhone)" };
+  for (const h of [ua, ua, { "user-agent": "Mozilla/5.0 (Android)" }, { "user-agent": "Googlebot/2.1" }]) assert.match((await site("zipsait", "/", h)).body, /dist/);
+  await site("zipsait", "/css/a.css", ua); await site("zipsait", "/joq", ua);
+  const v = (await raw("/projects/zipsait?tab=visits", { headers: { cookie: u.cookie } })).body;
+  assert.match(v, /<dt>Сегодня<\/dt><dd>2<\/dd>/); assert.match(v, /30 дней<\/dt><dd>3<\/dd>/); assert.match(v, /Главная страница/);
+  await site("zipsait", "/", ua);
+  assert.match((await raw("/projects/zipsait?tab=visits", { headers: { cookie: u.cookie } })).body, /<dt>Сегодня<\/dt><dd>2<\/dd>/, "бір адам күніне бір рет саналады");
+  await post("/projects/zipsait/rename", { title: "Жаңа <i>" }, u.cookie);
+  assert.ok((await raw("/dashboard", { headers: { cookie: u.cookie } })).body.includes("Жаңа &#60;i&#62;"));
+  await post("/projects/zipsait/pause", { on: "1", text: "Демалыс <b>" }, u.cookie);
+  const closed = await site("zipsait");
+  assert.equal(closed.status, 503); assert.ok(closed.body.includes("Демалыс &#60;b&#62;"));
+  await post("/projects/zipsait/pause", { on: "0" }, u.cookie);
+  assert.equal((await site("zipsait")).status, 200);
+  const page = (await raw("/projects/zipsait", { headers: { cookie: u.cookie } })).body;
+  assert.match(page, /Где сервер<\/dt><dd>Казахстан/); assert.match(page, /Статический сайт/);
 });

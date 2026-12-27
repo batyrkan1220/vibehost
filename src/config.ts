@@ -49,6 +49,8 @@ export const config = {
   /** Адрестің адамға көрсетілетін түрі */
   siteLabel: (slug: string) => (sitesPathMode ? `${sitesDomain}/${slug}` : `${slug}.${sitesDomain}`),
   serverInKz: process.env.SERVER_IN_KZ !== "false",
+  /** Клиентке көрсетілетін орын: сервер қай жерде тұр */
+  region: process.env.SERVER_REGION || (process.env.SERVER_IN_KZ !== "false" ? "Казахстан" : "Не указан"),
   /** Алдындағы желі клиент IP-ін бөлек тақырыппен берсе (Cloudflare: cf-connecting-ip) */
   clientIpHeader: (process.env.CLIENT_IP_HEADER || "").toLowerCase(),
   adminEmail: (process.env.ADMIN_EMAIL || "").trim().toLowerCase(),

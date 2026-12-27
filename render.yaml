@@ -29,6 +29,7 @@ projects:
               - { key: SITES_DOMAIN, value: tapbase-sites.onrender.com }
               - { key: SITES_PATH_MODE, value: "true" }
               - { key: SERVER_IN_KZ, value: "false" }
+              - { key: SERVER_REGION, value: "Франкфурт, Германия" }
               - { key: CLIENT_IP_HEADER, value: cf-connecting-ip }
           # Клиент сайттары бөлек мекенжайда: олардың коды платформа аккаунттарына жете алмауы керек
           - type: web

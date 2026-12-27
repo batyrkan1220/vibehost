@@ -86,3 +86,24 @@ if (mark) {
     if (j && j.stamp !== mark.dataset.live && !typing()) location.replace(location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1"));
   }, 5000);
 }
+
+// Дайын сайтты ZIP архивімен жүктеу.
+for (const f of document.querySelectorAll("[data-import]")) {
+  const input = f.querySelector("input"), status = f.querySelector("p");
+  input.addEventListener("change", async () => {
+    const zip = input.files[0];
+    if (!zip) return;
+    if (zip.size > Number(f.dataset.max)) { status.textContent = "Архив слишком большой."; input.value = ""; return; }
+    status.textContent = "Загружаем архив. Не закрывайте страницу.";
+    input.disabled = true;
+    try {
+      const r = await fetch(f.dataset.import, { method: "POST", body: zip, headers: { "Content-Type": "application/zip" } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Не удалось загрузить архив. Попробуйте ещё раз.");
+      status.textContent = `Загружено файлов: ${j.count}. ${j.skipped.length ? `Пропущены: ${j.skipped.join(", ")}${j.more ? ` и ещё ${j.more}` : ""}. ` : ""}`;
+      const a = Object.assign(document.createElement("a"), { href: location.pathname, textContent: "Перейти к публикации" });
+      status.append(a);
+    } catch (e) { status.textContent = e.message; }
+    input.value = ""; input.disabled = false;
+  });
+}

@@ -20,7 +20,7 @@ export function fmtWhen(d: Date, now = new Date()): string {
   return `${new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", ...(year && { year: "numeric" }) }).format(d)} в ${time}`;
 }
 export const fmtSize = (n: number) =>
-  n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : `${(n / 1024 / 1024).toFixed(1)} МБ`;
+  n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "").replace(".", ",")} МБ`;
 export const fmtKzt = (n: number) => `${String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0₸`;
 
 /** 1 день, 2 дня, 5 дней */
