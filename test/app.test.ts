@@ -419,8 +419,6 @@ test("тарифтер: шектеу, өтінім, төлем, қалған к�
   for (const x of ["4 990 ₸", "49 900 ₸", "9 990 ₸", "99 900 ₸", "19 990 ₸"]) assert.ok(pl.includes(x), x);
   assert.equal((await raw("/plan")).status, 303);
   for (const p of ["/", "/connect", "/terms"]) assert.doesNotMatch(await get(p), /₸|4990|9990/, p);
-  const ping = await raw("/ping"); assert.equal(ping.status, 204); assert.equal(ping.headers["cache-control"], "no-store");
-  assert.match(String((await raw("/")).headers["server-timing"]), /^app;dur=[\d.]+$/);
   assert.equal((await post("/plan", { plan: "business", months: "12" }, u.cookie)).headers.location, "/plan?ok=asked");
   assert.match(await get("/plan"), /Вы выбрали тариф <b>«Бизнес»<\/b> на год/);
   assert.match(await get("/admin", a.cookie), /Хочет «Бизнес» на год/);

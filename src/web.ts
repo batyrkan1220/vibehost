@@ -33,9 +33,6 @@ const safeNext = (v: unknown) => {
 function csp(res: Response, formAction = "'self'") {
   res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
 }
-/** Басты беттегі жылдамдық өлшемі: базасыз, сессиясыз, бос жауап. */
-web.get("/ping", (_req, res) => void res.set("Cache-Control", "no-store").status(204).end());
-web.use((_req, res, next) => { res.locals.at = performance.now(); next(); });
 web.use((req, res, next) => {
   csp(res);
   res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "Cache-Control": "no-store" });
@@ -69,7 +66,7 @@ const limit = (minutes: number, max: number, key?: (r: Request) => string) =>
 const stamp = async (u: U.User) => `${u.claude!.state}-${(await one<{ n: string }>("select coalesce(max(v.id),0)::text || '.' || count(distinct p.id) || '.' || coalesce(sum(p.active_version_id),0) as n from projects p left join versions v on v.project_id = p.id where p.user_id = $1", [u.id]))!.n}`;
 
 /* ---------- Ашық ---------- */
-web.get("/", (req, res) => { const body = V.landing(); res.set("Server-Timing", `app;dur=${(performance.now() - res.locals.at).toFixed(1)}`); page(req, res, "Облачная платформа для проектов, созданных с Claude", body, { bare: true, description: `Запуск проектов из чата Claude: адрес с https, версии, логи и статус работы. ${config.trialDays} дней бесплатно.` }); });
+web.get("/", (req, res) => page(req, res, "Облачная платформа для проектов, созданных с Claude", V.landing(), { bare: true, description: `Запуск проектов из чата Claude: адрес с https, версии, логи и статус работы. ${config.trialDays} дней бесплатно.` }));
 web.get("/terms", (req, res) => page(req, res, "Условия использования", V.termsPage()));
 web.get("/faq", (req, res) => page(req, res, "Вопросы и ответы", V.faqPage(req.user), { description: `Как опубликовать сайт из Claude на ${config.brand}, изменить его, вернуть версию и оплатить хостинг.` }));
 web.get("/privacy", (req, res) => page(req, res, "Конфиденциальность", V.privacyPage()));

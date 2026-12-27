@@ -292,58 +292,73 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   })();
 }
 
-// Жылдамдық өлшемі: беттің осы браузерде қалай жүктелгені және сервердің қазіргі жауабы. Ойдан алынған сан жоқ.
-const meter = document.getElementById("meter");
-if (meter && performance.getEntriesByType && "IntersectionObserver" in window) {
-  const el = (id) => document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const time = (ms) => (ms < 1000 ? `${ms < 10 ? ms.toFixed(1).replace(".", ",").replace(",0", "") : Math.round(ms)} мс` : `${(ms / 1000).toFixed(2).replace(".", ",")} с`);
-  const KIND = [[/\.css/, "Стили"], [/\.js/, "Код"], [/fonts\/.*cyrillic/, "Шрифт 1"], [/fonts\//, "Шрифт 2"], [/logo/, "Логотип"], [/claude\.png/, "Значок"], [/kz\.svg/, "Карта"]];
-  const files = () => {
-    const nav = performance.getEntriesByType("navigation")[0]; if (!nav || !nav.responseEnd) return null;
-    const all = Math.max(nav.loadEventStart || 0, nav.domContentLoadedEventEnd);
-    const res = performance.getEntriesByType("resource").filter((r) => r.name.includes("/assets/") && r.responseEnd <= all && KIND.some(([re]) => re.test(r.name)));
-    const row = (r, name) => ({ name, from: r.startTime, first: r.responseStart || r.responseEnd, end: r.responseEnd, bytes: r.transferSize, cached: r !== nav && !r.transferSize });
-    const rows = [row(nav, "Страница")];
-    for (const r of res.sort((a, b) => a.startTime - b.startTime)) { const name = KIND.find(([re]) => re.test(r.name))[1]; if (rows.length < 8 && !rows.some((x) => x.name === name)) rows.push(row(r, name)); }
-    return { rows, all, bytes: [nav, ...res].reduce((n, r) => n + (r.transferSize || 0), 0), cached: res.length > 0 && res.every((r) => !r.transferSize), app: nav.serverTiming?.find((t) => t.name === "app")?.duration };
+// Карта: қаладан сұраныс серверге барып қайтады да, сол қалада бет ашылады. Сервер елде болмаса, сызық жоқ, бет бірден ашылады.
+const kzLive = document.getElementById("kz-live");
+if (kzLive && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const map = kzLive.ownerSVGElement, NS = "http://www.w3.org/2000/svg", cities = [...map.querySelectorAll(".city")], race = document.getElementById("race");
+  const svg = (tag, at, into) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); into?.append(e); return e; };
+  let seen = false, last = 0, clock = 0; const jobs = new Set(), open = new Map();
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; if (seen) requestAnimationFrame((t) => { last = t; loop(t); }); }, { threshold: 0.05 }).observe(map.closest(".kz"));
+  const loop = (t) => { if (!seen) return; const dt = Math.min(50, t - last); last = t; clock += dt; for (const f of [...jobs]) f(dt); requestAnimationFrame(loop); };
+  const play = (ms, fn) => new Promise((ok) => { let t = 0; const f = (dt) => { t += dt; fn?.(Math.min(1, t / ms)); if (t >= ms) { jobs.delete(f); ok(); } }; jobs.add(f); });
+  const ease = (p) => p * p * (3 - 2 * p), pop = (p) => 1 - (1 - p) ** 3;
+  const hit = (g) => { g.classList.remove("hit"); g.getBoundingClientRect(); g.classList.add("hit"); };
+  // Үш түрлі бет: мәтін, дүкен, өтінім.
+  const PAGES = [
+    [["ink", 12, 26, 82, 12], ["soft", 12, 46, 126, 5], ["soft", 12, 56, 108, 5], ["soft", 12, 66, 118, 5], ["okk", 12, 80, 44, 13]],
+    [["ink", 12, 24, 58, 8], ["soft", 12, 40, 38, 34], ["soft", 56, 40, 38, 34], ["soft", 100, 40, 38, 34], ["ink", 12, 80, 26, 5], ["ink", 56, 80, 26, 5], ["ink", 100, 80, 26, 5]],
+    [["ink", 12, 26, 54, 12], ["soft", 12, 46, 50, 5], ["soft", 12, 56, 42, 5], ["bar", 84, 26, 54, 14], ["bar", 84, 45, 54, 14], ["bar", 84, 64, 54, 14], ["okk", 84, 83, 54, 11]],
+  ];
+  const at = (g) => { const c = g.querySelector("circle:last-of-type"); return [+c.getAttribute("cx"), +c.getAttribute("cy")]; };
+  const zoom = () => (map.clientWidth < 600 ? 2.1 : 1);
+  const spot = ([x, y]) => { const z = zoom(), w = 150 * z, h = 104 * z; const up = y - h - 16 > 0 && !(z === 1 && x < 400 && y < 250); return [Math.max(4, Math.min(996 - w, x - w / 2)), up ? y - h - 16 : y + 18, z, up]; };
+  const page = async (g, kind) => {
+    const c = at(g), [x, y, z, up] = spot(c), box = svg("g", { class: "pg" }, kzLive), px = (c[0] - x) / z;
+    svg("rect", { class: "sheet", width: 150, height: 104, rx: 4 }, box); svg("rect", { class: "bar", width: 150, height: 15, rx: 4 }, box);
+    svg("path", { class: "sheet", d: up ? `M${px - 7} 103l7 9 7-9z` : `M${px - 7} 1l7-9 7 9z` }, box);
+    for (const n of [0, 1, 2]) svg("circle", { class: "sheet", cx: 9 + n * 8, cy: 7.5, r: 2.4 }, box);
+    const parts = PAGES[kind].map(([cls, a, b, w, h]) => [svg("rect", { class: cls, x: a, y: b, width: 0, height: h }, box), w]);
+    const oy = up ? 104 : 0, set = (s) => box.setAttribute("transform", `translate(${x + px * z * (1 - s)} ${y + oy * z * (1 - s)}) scale(${z * s})`);
+    set(0.01); await play(260, (p) => set(Math.max(0.01, pop(p))));
+    await play(420, (p) => parts.forEach(([r, w], n) => r.setAttribute("width", w * pop(Math.max(0, Math.min(1, p * 1.8 - (n / parts.length) * 0.8))))));
+    await play(2300); box.style.opacity = 0; await play(420); box.remove();
   };
-  const draw = (d) => {
-    el("mt-app-box").hidden = d.app === undefined; if (d.app !== undefined) el("mt-app").textContent = time(Math.max(0.1, d.app));
-    el("mt-size").textContent = `${Math.max(1, Math.round(d.bytes / 1024))} КБ`; el("mt-size-note").textContent = d.cached ? "скачано, остальное уже было у вас" : "скачано на вашу сторону";
-    el("mt-rows").replaceChildren(...d.rows.map((r) => {
-      const li = document.createElement("li"), track = Object.assign(document.createElement("span"), { className: "mt-track" }), pct = (x) => `${(x / d.all) * 100}%`;
-      for (const [a, b] of [[r.from, r.first], [r.first, r.end]]) { const i = document.createElement("i"); i.style.left = pct(a); i.style.width = pct(b - a); track.append(i); }
-      li.append(Object.assign(document.createElement("span"), { textContent: r.name }), track, Object.assign(document.createElement("small"), { textContent: r.cached ? "из кэша" : time(r.end - r.from) }));
-      return li;
-    }));
-    const show = (p) => { el("mt-load").textContent = time(d.all * p); el("mt-rows").style.setProperty("--p", p); };
-    if (calm) return show(1);
-    const t0 = performance.now(), long = Math.min(2600, Math.max(1400, d.all * 2));
-    const tick = (now) => { const p = Math.min(1, Math.max(0, (now - t0) / long)); show(p); if (p < 1) requestAnimationFrame(tick); };
-    show(0); requestAnimationFrame(tick);
+  // Сұраныс сызықпен жүреді, артында ізі қалады.
+  const run = async (path, back, ms) => {
+    const len = path.getTotalLength(), g = svg("g", { class: "go" }, kzLive), z = Math.sqrt(zoom());
+    const tail = Array.from({ length: 9 }, (_, n) => svg("circle", { cx: -99, cy: -99, r: (6 - n * 0.5) * z, opacity: 1 - n * 0.11 }, g));
+    await play(ms, (p) => tail.forEach((c, n) => { const q = Math.max(0, ease(p) - n * 0.013), pt = path.getPointAtLength((back ? 1 - q : q) * len); c.setAttribute("cx", pt.x); c.setAttribute("cy", pt.y); }));
+    g.remove();
   };
-  const bars = [...el("mt-bars").children], again = el("mt-again");
-  const ping = async () => {
-    again.disabled = true; el("mt-note").textContent = "Отправляем запросы"; bars.forEach((b) => { b.className = ""; b.style.setProperty("--h", 0); });
-    const got = [], mid = () => [...got].sort((a, b) => a - b)[Math.floor(got.length / 2)];
-    await fetch("/ping", { cache: "no-store" }).catch(() => {}); // байланыс орнайды, есепке кірмейді
-    for (const b of bars) {
-      const t = performance.now();
-      try { const r = await fetch("/ping", { cache: "no-store" }); if (!r.ok) throw new Error(); got.push(performance.now() - t); b.dataset.ms = got.at(-1); } catch { b.className = "bad"; delete b.dataset.ms; }
-      const top = Math.max(1, ...got) * 1.15; bars.forEach((x) => x.dataset.ms && x.style.setProperty("--h", x.dataset.ms / top));
-      if (got.length) el("mt-ms").textContent = time(mid());
-      await new Promise((r) => setTimeout(r, 60));
+  let kind = 0;
+  const visit = async (g) => {
+    open.set(g, spot(at(g))); hit(g);
+    const path = map.querySelector(`.arc[data-n="${g.dataset.n}"]`);
+    if (path) { const ms = 380 + path.getTotalLength() * 0.75; await run(path, false, ms); hit(cities[0]); await run(path, true, ms); hit(g); } else await play(350);
+    await page(g, kind++ % 3); open.delete(g);
+  };
+  (async () => {
+    let queue = [];
+    for (;;) {
+      if (!queue.length) queue = cities.filter((g) => !g.classList.contains("hub")).sort(() => Math.random() - 0.5);
+      const z = zoom(), free = (g) => !open.has(g) && [...open.values()].every(([x, y]) => { const [a, b] = spot(at(g)); return Math.abs(a - x) > 160 * z || Math.abs(b - y) > 125 * z; });
+      const i = open.size < (z > 1 ? 2 : 4) ? queue.findIndex(free) : -1;
+      if (i >= 0) visit(queue.splice(i, 1)[0]);
+      await play(i >= 0 ? 750 : 200);
     }
-    el("mt-note").textContent = got.length ? `обычный ответ, запросов: ${got.length}` : "Нет связи с сервером. Проверьте интернет.";
-    bars.forEach((b) => delete b.dataset.ms); again.disabled = false;
-  };
-  again.addEventListener("click", ping);
-  const ready = () => setTimeout(() => {
-    const d = files(); if (!d) return;
-    meter.hidden = false;
-    new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); draw(d); ping(); } }, { threshold: 0.2 }).observe(meter);
-  }, 0);
-  document.readyState === "complete" ? ready() : addEventListener("load", ready);
+  })();
+  // Екі жол: дестелердің жылдамдығы бірдей, айырмасы тек қашықтықта.
+  if (race) (async () => {
+    const lanes = [...race.querySelectorAll("li")].map((li, n) => ({ lane: li.querySelector(".lane"), tab: li.querySelector(".tab"), word: li.querySelector("em"), way: n ? 760 : 760 * 0.226 })), trips = 4;
+    for (;;) {
+      await play(8600, (p) => { const t = p * 8600; for (const l of lanes) {
+        const k = Math.min(trips, t / (l.way * 2)), f = k % 1, done = k >= trips;
+        l.lane.style.setProperty("--x", f < 0.5 ? f * 2 : 2 - f * 2); l.lane.style.setProperty("--o", done ? 0 : 1);
+        l.tab.style.setProperty("--f", 1); l.tab.firstElementChild.style.setProperty("--f", done ? 1 : Math.floor(k) / trips);
+        l.word.textContent = done ? "Открыто" : "Загружается"; l.tab.classList.toggle("open", done);
+      } });
+    }
+  })();
 }
 
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
