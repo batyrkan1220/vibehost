@@ -1,5 +1,6 @@
 import { config } from "./config.js";
-import { claudeMark, html, icon } from "./views.js";
+import { plural } from "./util.js";
+import { html, icon } from "./views.js";
 
 const B = config.brand;
 /** Идеялар: қосылу бетіндегі дайын тапсырма осыдан шығады. ask – адамнан не сұрау керек, server – сервер мен база керек. */
@@ -22,7 +23,7 @@ export const soon = (i: Idea) => !!i.server && !config.appsEnabled;
 /** Платформа панелі: кабинеттегі нақты бөліктер (күй, нұсқалар, логтар) дәл сол түрінде. Сандары мысал ретінде. */
 const VERSIONS: [string, string, string, boolean][] = [["Новая коллекция на главной", "v7", "2 мин назад", true], ["Добавлена страница доставки", "v6", "вчера", false], ["Первая версия сайта", "v5", "3 дня назад", false]];
 const LOG: [string, string, string, string?][] = [["14:02:11", "INFO", "Начинаем публикацию"], ["14:02:11", "INFO", "Файлы проверены"], ["14:02:12", "INFO", "Версия 7: 12 файлов, 84 КБ"], ["14:02:12", "OK", "Версия 7 опубликована"], ["14:02:40", "200", "GET /", "12 мс"], ["14:02:41", "200", "GET /css/style.css", "4 мс"], ["14:03:05", "200", "GET /dostavka.html", "9 мс"]];
-const control = () => html`<section id="panel" class="wrap band tint joined"><div class="link" aria-hidden="true"><i></i><b></b><b></b></div><p class="node"><span class="live mono">${config.siteLabel("store")}</span></p><div class="intro"><h2>Каждый деплой под&nbsp;вашим&nbsp;контролем</h2><p>Статус, версии, логи и скорость ответа в одной панели. <span class="nw">Что-то</span> пошло не так? Вернитесь к прошлой версии одной кнопкой.</p></div>
+const control = () => html`<section id="panel" class="wrap band tint joined"><div class="link" aria-hidden="true"><i></i><b></b><b></b></div><p class="node"><span class="live mono">${config.siteLabel("store")}</span></p><div class="intro"><h2>Каждый деплой под&nbsp;вашим&nbsp;контролем</h2><p>Статус, версии, логи и скорость ответа в одной панели. <span class="nw">Что-то</span> пошло не так? Вернитесь к прошлой версии одной кнопкой.</p><p class="go-free"><a class="btn big" href="/signup?next=%2Fconnect">Начать бесплатно <span aria-hidden="true">→</span></a><small>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</small></p></div>
 <figure class="pan"><figcaption class="sr">Панель проекта: статус, версии с откатом и логи</figcaption><div aria-hidden="true">
 <div class="pan-top"><div><b>Store</b><span class="live mono">Live · 200 OK</span></div><code>${config.siteLabel("store")}</code></div>
 <dl class="facts">${[["Версия", "v7"], ["Ответ, среднее", "12 мс"], ["Ошибки, 24 ч", "0"], ["HTTPS", "Включён"]].map(([k, x]) => html`<div><dt>${k}</dt><dd>${x}</dd></div>`)}</dl>
