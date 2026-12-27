@@ -333,6 +333,28 @@ if (envAdd) {
 }
 
 
+// «Подключить Claude» батырмасынан серверге баратын сым. Екі ұшы да нақты орнынан өлшенеді, сондықтан кез келген экранда дәл тиеді.
+const wire = document.getElementById("wire");
+if (wire) {
+  const box = wire.parentElement, from = box.querySelector(".cta .with-c"), pic = box.querySelector(".server svg"), dots = [...wire.querySelectorAll("g")];
+  const draw = () => {
+    const o = box.getBoundingClientRect(), b = from.getBoundingClientRect(), s = pic.getBoundingClientRect(), k = s.width / 1470;
+    // Төртінші блоктың сол жақ қыры, суреттің өз өлшемімен.
+    const x = b.right - o.left, y = b.top + b.height / 2 - o.top, X = s.left - o.left + (452 - 236) * k, Y = s.top - o.top + (1052 - 236) * k, w = X - x;
+    const on = s.width > 0 && w > 50;
+    wire.classList.toggle("on", on);
+    if (!on) return;
+    const d = `M${x} ${y}C${x + w * 0.46} ${y} ${x + w * 0.42} ${Y} ${X} ${Y}`;
+    for (const p of wire.querySelectorAll("path")) p.setAttribute("d", d);
+    const g = wire.querySelector("linearGradient"); g.setAttribute("x1", x); g.setAttribute("x2", X); g.setAttribute("y1", 0); g.setAttribute("y2", 0);
+    const line = wire.querySelector(".w-line"), len = line.getTotalLength();
+    dots.forEach((c, n) => { const at = line.getPointAtLength(len * [0.1, 0.25, 0.42, 0.63, 0.84][n]); c.setAttribute("transform", `translate(${at.x} ${at.y})`); });
+  };
+  draw();
+  const eye = new ResizeObserver(draw); eye.observe(box); eye.observe(from); eye.observe(pic);
+  document.fonts?.ready.then(draw); addEventListener("load", draw, { once: true });
+}
+
 // Басты беттегі үш қадам: чат, іске қосу, дайын жоба. Көрінбегенде не «Пауза» кезінде тұрады.
 const stage = document.getElementById("stage");
 if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
