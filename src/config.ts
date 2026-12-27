@@ -28,6 +28,8 @@ export const config = {
   /** Серверлік код, база, кэш. Бір ғана қосқыш: COMPOSE_PROFILES=apps */
   appsEnabled,
   secretsKey,
+  /** Айнымалылар барлық тарифке ашық, бірақ шифрлау кілтінсіз сақталмайды. */
+  envEnabled: secretsKey.length >= 32,
   runnerUrl: process.env.RUNNER_URL || "http://runner:3001",
   /** Жаңа клиентке берілетін жад. 0 болса, админ қолмен қосады: майнерлерден қорғайды. */
   defaultComputeMb: Number(process.env.DEFAULT_COMPUTE_MB || 0),

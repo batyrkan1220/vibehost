@@ -355,7 +355,7 @@ ${chart(d)}${o.stats.pages.length ? html`<h2>Что смотрят</h2><ul class
 <p><small>Один человек считается один раз в день. Поисковые роботы не учитываются. Страницы, которые отдаёт ваш серверный код, сюда не входят.</small></p>`;
     },
     services: () => servicesTab(p, services, o.memory, versions.find((v) => v.live)),
-    env: () => envTab(p, services, o.env, o.edit, o.memory.total > 0),
+    env: () => envTab(p, services, o.env, o.edit),
     files: () => html`<form class="upload zip" data-import="${base}/import" data-max="${config.maxProjectBytes}"><label class="btn ${files.length ? "line" : ""}">Загрузить сайт архивом ZIP<input type="file" accept=".zip,application/zip"></label><p role="status">До ${fmtSize(config.maxProjectBytes)} и ${config.maxFiles} файлов. Файлы с такими же именами заменятся, на сайте они появятся после публикации.</p></form>
 ${files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}`,
     domain: () => config.sitesPathMode ? html`<p>Адрес вида myshop.kz вместо нашего. Купите домен у регистратора, например PS.kz, и отправьте заявку на тариф, мы поможем подключить.</p><div class="callout"><p><b>Входит в тарифы «Бизнес» и «Про».</b></p><a class="btn" href="/plan">Выбрать тариф</a></div>` : html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
@@ -419,22 +419,21 @@ ${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]"
 };
 
 /** Құпия мәндер бетке жазылмайды: көз белгісі басылғанда ғана сұралады. */
-const envTab = (p: Project, services: Service[], env: { key: string; updated_at: Date }[], edit: boolean, allowed: boolean) => {
-  const base = `/projects/${p.slug}`, open = config.appsEnabled && (allowed || env.length > 0);
-  if (!open) return html`<p>Здесь хранятся ключи и пароли для серверного кода: токен Telegram-бота, ключ оплаты, доступ к почте. Код читает их сам, посетители сайта их не видят.</p>
-<div class="callout"><p><b>Входит в тариф «Про».</b> Переменные нужны серверному коду и ботам.</p><a class="btn" href="/plan">Выбрать тариф</a></div>
-<p><small>Не пишите секретные ключи в файлы сайта: их может открыть любой посетитель.</small></p>`;
+const envTab = (p: Project, services: Service[], env: { key: string; updated_at: Date }[], edit: boolean) => {
+  const base = `/projects/${p.slug}`, code = services.some((x) => isCode(x.type));
+  if (!config.envEnabled) return html`<p>Переменные временно недоступны. Напишите в поддержку, мы их включим.</p>`;
   const auto: [string, string][] = [...(services.some((x) => x.type === "postgres") ? [["DATABASE_URL", "адрес базы данных"] as [string, string]] : []), ...(services.some((x) => x.type === "keyvalue") ? [["REDIS_URL", "адрес быстрой памяти"] as [string, string]] : []), ["APP_SECRET", "секрет для входа пользователей"], ["PUBLIC_URL", "адрес проекта"], ["PORT", "порт сервера"]];
   const blank = html`<div class="env-row"><label><span class="sr">Имя</span><input name="key" placeholder="BOT_TOKEN" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label><span class="sr">Значение</span><textarea name="value" rows="1" placeholder="Значение" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></label></div>`;
   const head = (third: string) => html`<div class="env-row env-head"><span>Имя</span><span>Значение</span>${third && html`<span>${third}</span>`}</div>`;
   const form = edit || !env.length;
-  return html`<div class="env-top"><div><p>Ключи и пароли для вашего кода, например токен бота. Они общие для всех сервисов проекта и хранятся зашифрованными. Claude видит только имена.</p></div>${!form && html`<div class="row"><a class="btn line" href="${base}/env" download>Скачать .env</a><a class="btn" href="${base}?tab=env&amp;edit=1">Изменить</a></div>`}</div>
+  return html`<div class="env-top"><div><p>${code ? "Ключи и пароли для вашего кода, например токен бота. Они общие для всех сервисов проекта и хранятся зашифрованными. Claude видит только имена." : "Ключи и пароли проекта: токен бота, ключ оплаты, доступ к почте. Хранятся зашифрованными, открыть их можно только из вашего аккаунта."}</p></div>${!form && html`<div class="row"><a class="btn line" href="${base}/env" download>Скачать .env</a><a class="btn" href="${base}?tab=env&amp;edit=1">Изменить</a></div>`}</div>
 ${form ? html`<form method="post" action="${base}/env" id="env-form">${env.length > 0 && html`<div class="env">${head("Удалить")}${env.map((e) => html`<div class="env-row"><label><span class="sr">Имя</span><input name="old_key" value="${e.key}" readonly></label><label><span class="sr">Новое значение ${e.key}</span><textarea name="old_value" rows="1" placeholder="Оставить как есть" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></label><label class="env-del"><input type="checkbox" name="remove" value="${e.key}"><span>Удалить</span></label></div>`)}</div><h3>Новые переменные</h3>`}
 <div class="env" id="env-new">${head("")}${blank}</div><p><button type="button" class="btn line" id="env-add" hidden>+ Ещё одна</button></p>
 <details><summary>Вставить сразу весь файл .env</summary><label>Каждая переменная с новой строки<textarea name="file" rows="6" placeholder="BOT_TOKEN=123:abc" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></label><p><small>Имена, которые ${B} задаёт сам, пропустим.</small></p></details>
-<div class="row env-save"><button class="btn">Сохранить</button>${env.length > 0 && html`<a class="btn line" href="${base}?tab=env">Отмена</a>`}</div><p><small>${services.some((x) => isCode(x.type)) ? "После сохранения сервисы проекта перезапустятся, это займёт несколько секунд." : "Серверного кода в проекте пока нет. Значения сохранятся и подключатся, когда он появится."}</small></p></form>`
+<div class="row env-save"><button class="btn">Сохранить</button>${env.length > 0 && html`<a class="btn line" href="${base}?tab=env">Отмена</a>`}</div><p><small>${code ? "После сохранения сервисы проекта перезапустятся, это займёт несколько секунд." : "Серверного кода в проекте пока нет. Значения сохранятся и подключатся, когда он появится."}</small></p></form>`
     : html`<div class="env" data-env="${base}/env/value">${head("")}${env.map((e) => html`<div class="env-row"><code>${e.key}</code><code class="val" data-hidden>••••••••••••</code><span class="env-act"><button type="button" class="ico" data-env-copy="${e.key}" aria-label="Скопировать ${e.key}" title="Скопировать">${line(COPY)}</button><button type="button" class="ico" data-env-show="${e.key}" aria-label="Показать ${e.key}" aria-pressed="false" title="Показать">${line(EYE)}</button></span></div>`)}</div><p class="sr" role="status" id="env-status"></p>`}
-<section class="block"><h2>${B} добавляет сам</h2><p>Эти имена уже доступны коду, вводить их не нужно.</p><ul class="files">${auto.map(([k, t]) => html`<li><code>${k}</code><span>${t}</span></li>`)}</ul></section>`;
+${!code && html`<p class="note">Обычный сайт (HTML, CSS, JavaScript) эти значения не читает: всё, что лежит в его файлах, видит любой посетитель. Переменные использует серверный код и боты, они входят в тариф «Про». <a href="/plan">Тарифы</a></p>`}
+${services.length > 0 && html`<section class="block"><h2>${B} добавляет сам</h2><p>Эти имена уже доступны коду, вводить их не нужно.</p><ul class="files">${auto.map(([k, t]) => html`<li><code>${k}</code><span>${t}</span></li>`)}</ul></section>`}`;
 };
 
 const BUILD: Record<string, string> = { queued: "В очереди", building: "Собирается", starting: "Запускается", live: "Опубликовано", failed: "Ошибка" };
@@ -493,7 +492,7 @@ export const termsPage = () => html`<article class="text"><h1>Условия и�
 <h2>О Claude</h2><p>Claude разрабатывает компания Anthropic. Сервис с ней не связан, на Claude действуют отдельные условия.</p></article>`;
 
 export const privacyPage = () => html`<article class="text"><h1>Конфиденциальность</h1>
-<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз и зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
+<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз"}${config.envEnabled && ", зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
 <h2>Где</h2><p>Данные хранятся на сервере: ${config.region}.</p>
 <h2>Зачем</h2><p>Чтобы оказывать услугу, учитывать оплату, помогать вам и защищать сервис. Мы не продаём данные и не передаём их для рекламы.</p>
 <h2>Claude</h2><p>Если вы подключите Claude, файлы проектов будут передаваться в чат вашего аккаунта Claude. Содержание чатов мы не видим и пароль от Claude не спрашиваем.</p>

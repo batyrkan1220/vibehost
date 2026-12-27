@@ -132,7 +132,7 @@ export const envFile = (env: Record<string, string>) => Object.entries(env).map(
 
 /** Барлық өзгерісті бірден сақтайды: сервистер бір-ақ рет қайта қосылады. Өзгерген атауларды қайтарады. */
 export async function saveEnv(userId: string, slug: string, i: { set: [string, string][]; remove: string[]; file: string }): Promise<string[]> {
-  needApps();
+  if (!config.envEnabled) throw new UserError("Переменные временно недоступны. Напишите в поддержку");
   const next = new Map<string, string>();
   // Дайын .env ішінде платформа өзі беретін атаулар жиі болады: оларды үнсіз өткіземіз.
   for (const [k, v] of Object.entries(parseEnv(i.file.replace(/\r\n?/g, "\n")))) if (v && !ENV_BLOCKED.test(k)) next.set(k, v);
