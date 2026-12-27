@@ -520,6 +520,19 @@ for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => { stop
 for (const label of ["vh.build", "vh.cron"]) for (const id of (await must(["ps", "-aq", "--filter", `label=${label}`])).split("\n").filter(Boolean)) await docker(["rm", "-f", id]);
 await q("update builds set status = 'queued' where status = 'building'");
 await q("update cron_runs set status = 'failed', log = 'Запуск прерван перезагрузкой сервера', finished_at = now() where status = 'running'");
+/* Платформа базасы ескі көшірмеден қалпына келтірілсе, нөмірлер кері шегінеді. Сонда жаңа қызмет бөтен клиенттің Docker-де қалған
+   томы мен желісіне түсіп кетер еді. Сондықтан нөмірлерді серверде бар ең үлкенінен бастаймыз. */
+async function skipUsedIds(): Promise<void> {
+  const top = (list: string, re: RegExp) => Math.max(0, ...list.split("\n").map((n) => Number(re.exec(n)?.[1] ?? 0)));
+  const service = Math.max(top(await must(["volume", "ls", "--format", "{{.Name}}"]), /^vh-data-(\d+)$/), top(await must(["ps", "-a", "--format", "{{.Names}}"]), /^vh-s(\d+)(?:-|$)/));
+  const project = top(await must(["network", "ls", "--format", "{{.Name}}"]), /^vh-p(\d+)$/);
+  for (const [table, used] of [["services", service], ["projects", project]] as const) {
+    const seq = (await one<{ s: string }>("select pg_get_serial_sequence($1, 'id') as s", [table]))!.s;
+    const last = Number((await one<{ last_value: string }>(`select last_value from ${seq}`))!.last_value);
+    if (used > last) { await q("select setval($1, $2)", [seq, used]); log("нөмірлер алға жылжыды", table, last, "->", used); }
+  }
+}
+await skipUsedIds();
 // Процестер жоғалмайды: үзілген қадам қайта басталады, аяқталғандары қайталанбайды.
 await q("update workflow_steps set status = 'waiting', attempt = greatest(attempt - 1, 0) where status = 'running'");
 await q("update workflow_runs set status = 'queued' where status = 'running'");

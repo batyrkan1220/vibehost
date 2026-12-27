@@ -98,9 +98,9 @@ docker exec -i vh-s<ID> pg_restore -U postgres --clean --if-exists -d app < back
 `./backups` ішінде 14 күн сақталады. Сервер істен шықса, олар да жоғалады, сондықтан басқа жерге көшіріп отырыңыз. Қалпына келтіру (бар деректі ауыстырады):
 
 ```bash
-docker compose stop app
+docker compose stop app gateway runner
 docker compose exec -T db pg_restore -U vibehost -d vibehost --clean --if-exists < backups/ФАЙЛ.dump
-docker compose start app
+docker compose up -d
 ```
 
 ## Адамдарға ашпас бұрын
