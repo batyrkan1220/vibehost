@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Change, Deploy, Project } from "./projects.js";
 import { limits, monthly, PAID, PLANS, priceFor, type PlanId } from "./plans.js";
+import { LOG_FILTERS, type LogFilter, type LogLine } from "./logs.js";
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
@@ -259,13 +260,19 @@ const chart = (days: Visits["days"]) => {
   return html`<figure class="chart"><svg viewBox="0 0 900 180" role="img" aria-label="Посетители по дням за 30 дней, максимум за день: ${Math.max(...days.map((d) => d.people))}"><path d="M0 159.5H900" stroke="#d7d7df"/>${days.map((d, i) => { const h = Math.round((d.people / max) * 145); return html`<rect x="${i * 30 + 4}" y="${159 - Math.max(h, d.people ? 3 : 0)}" width="22" height="${Math.max(h, d.people ? 3 : 0)}" fill="#463cd3"><title>${day(d.day)}: ${plural(d.people, "посетитель", "посетителя", "посетителей")}</title></rect>`; })}</svg><figcaption><span>${day(days[0]!.day)}</span><span>${day(days[14]!.day)}</span><span>сегодня</span></figcaption></figure>`;
 };
 
-export const projectPage = (o: { p: Project; stats: Visits; files: { path: string; size: number }[]; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
+const logTime = (d: Date) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(d);
+const logDay = (d: Date) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long" }).format(d);
+/** Сілтемені басуға болатын етеді. Мәтін бәрібір экрандалады. */
+const linkify = (t: string) => t.split(/(https?:\/\/[^\s«»]+)/).map((x, i) => (i % 2 ? html`<a href="${x}" target="_blank" rel="noopener">${x}</a>` : x));
+export const logLines = (rows: LogLine[]) => html`${rows.map((l) => html`<li class="${l.kind}" data-id="${l.id}" data-day="${logDay(l.at)}"><time datetime="${l.at.toISOString()}">${logTime(l.at)}</time><i aria-hidden="true">==&gt;</i><span>${linkify(l.text)}</span></li>`)}`;
+
+export const projectPage = (o: { p: Project; logs: LogLine[]; logFilter: LogFilter; stats: Visits; files: { path: string; size: number }[]; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
   const { p, files, versions, domains, services } = o;
   const base = `/projects/${p.slug}`;
   const total = files.reduce((a, f) => a + f.size, 0);
   const domain = domains.find((d) => d.verified_at)?.domain;
   const url = siteUrl({ slug: p.slug, domain: domain ?? null });
-  const tabs: [string, string][] = [["", "Публикации"], ["visits", "Посетители"], ["services", "Сервисы"], ["photos", "Фото"], ["files", "Файлы"], ...(config.sitesPathMode ? [] : [["domain", "Свой домен"] as [string, string]]), ["history", "История"], ["settings", "Настройки"]];
+  const tabs: [string, string][] = [["", "Публикации"], ["logs", "Логи"], ["visits", "Посетители"], ["services", "Сервисы"], ["photos", "Фото"], ["files", "Файлы"], ...(config.sitesPathMode ? [] : [["domain", "Свой домен"] as [string, string]]), ["settings", "Настройки"]];
   const state = p.blocked ? html`<span class="tag bad">Заблокирован</span>` : p.paused ? html`<span class="tag">Закрыт вами</span>` : !p.active_version_id && !services.some((x) => x.type === "web" && x.status === "live") ? html`<span class="tag">Черновик</span>` : o.active ? live : html`<span class="tag bad">Остановлен</span>`;
   const tab = tabs.some(([t]) => t === o.tab) ? o.tab : "";
   const ready = files.some((f) => f.path === "index.html");
@@ -289,12 +296,15 @@ ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified
 <p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_vibehost.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
 <div class="row">${!d.verified_at && html`<form method="post" action="${base}/domains/${d.id}/verify"><button class="btn">Проверить</button></form>`}<form method="post" action="${base}/domains/${d.id}/delete" data-confirm="Отключить ${d.domain} от сайта?"><button class="btn line">Отключить домен</button></form></div></div>`)}
 <form method="post" action="${base}/domains" class="inline">${field("Домен", "domain", html`required placeholder="myshop.kz" autocapitalize="none"`)}<button class="btn line">Добавить домен</button></form>`,
-    history: () => html`<ul class="files">${o.events.map((e) => html`<li><span>${(EVENTS[e.action] ?? ((d: string) => `${e.action} ${d}`))(e.detail)}</span><time>${fmtWhen(e.created_at)}</time></li>`)}</ul>`,
+    logs: () => html`<div class="log-bar"><form method="get" action="${base}"><input type="hidden" name="tab" value="logs"><label class="sr" for="show">Что показать</label><select id="show" name="show">${(Object.keys(LOG_FILTERS) as LogFilter[]).map((k) => html`<option value="${k}"${k === o.logFilter ? html` selected` : ""}>${LOG_FILTERS[k]}</option>`)}</select><noscript><button class="btn line">Показать</button></noscript></form><label class="sr" for="log-q">Поиск в логах</label><input id="log-q" type="search" placeholder="Поиск в логах" autocomplete="off"><span class="dot" role="status">Обновляется</span></div>
+<div class="term"><ol id="logs" data-src="${base}/logs?show=${o.logFilter}">${logLines(o.logs)}</ol><p id="log-empty"${o.logs.length ? html` hidden` : ""}>Записей пока нет. Они появятся, когда Claude запишет файлы или кто-то откроет сайт.</p><button type="button" id="log-down" class="btn" hidden>К новым записям</button></div>
+<p><small>Время Астаны. Логи хранятся 7 дней.${services.some((x) => isCode(x.type)) && html` Вывод вашего серверного кода: ${services.filter((x) => isCode(x.type)).map((x, n) => html`${n > 0 && ", "}<a href="${base}/services/${x.name}">${x.name}</a>`)}.`}</small></p>
+<details><summary>Важные события за год</summary><ul class="files">${o.events.map((e) => html`<li><span>${(EVENTS[e.action] ?? ((d: string) => `${e.action} ${d}`))(e.detail)}</span><time>${fmtWhen(e.created_at)}</time></li>`)}</ul></details>`,
     settings: () => html`<h2>Название</h2><form method="post" action="${base}/rename" class="inline narrow">${field("Название проекта", "title", html`required maxlength="100" value="${p.title}"`)}<button class="btn line">Сохранить</button></form><p><small>Адрес сайта ${p.slug} не меняется. Проект создан ${fmtWhen(p.created_at)}.</small></p>
 <section class="block"><h2>Временно закрыть сайт</h2>${p.paused ? html`<p>Сейчас сайт закрыт. Посетители видят: «${p.paused_text || "Скоро откроемся снова."}»</p><form method="post" action="${base}/pause"><input type="hidden" name="on" value="0"><button class="btn">Открыть сайт</button></form>` : html`<p>Пригодится на выходные или пока нет товара. Файлы и версии сохранятся.</p><form method="post" action="${base}/pause" class="inline narrow"><input type="hidden" name="on" value="1">${field("Что увидят посетители", "text", html`maxlength="300" placeholder="Мы в отпуске до 5 января"`)}<button class="btn line">Закрыть сайт</button></form>`}</section>
 ${!p.blocked && html`<div class="danger-zone"><h2>Удалить проект</h2><p>Сайт и все его версии будут удалены навсегда. Для подтверждения введите <b>${p.slug}</b>.</p><form method="post" action="${base}/delete" class="inline">${field("Адрес проекта", "confirm", html`required autocomplete="off" autocapitalize="none"`)}<button class="btn danger">Удалить навсегда</button></form></div>`}`,
   };
-  return html`${liveMark(o.stamp)}<p class="back"><a href="/dashboard">Все проекты</a></p>
+  return html`${tab !== "logs" && liveMark(o.stamp)}<p class="back"><a href="/dashboard">Все проекты</a></p>
 <div class="proj"><div><h1>${p.title}</h1><p>${p.active_version_id && html`<a href="${url}" target="_blank" rel="noopener">${domain ?? config.siteLabel(p.slug)}</a>`}</p></div>
 <div class="row">${p.active_version_id && html`<a class="btn" href="${url}" target="_blank" rel="noopener">Открыть сайт</a><button type="button" class="btn line" data-copy="${url}">Скопировать ссылку</button>`}<a class="btn line" href="${askClaude(`Открой мой проект ${p.slug} на ${B} и измени: `)}" target="_blank" rel="noopener">Изменить в Claude</a></div></div>
 ${p.blocked && html`<p class="flash err">Проект заблокирован за нарушение правил. Напишите в поддержку.</p>`}
@@ -399,7 +409,7 @@ export const termsPage = () => html`<article class="text"><h1>Условия и�
 <h2>О Claude</h2><p>Claude разрабатывает компания Anthropic. Сервис с ней не связан, на Claude действуют отдельные условия.</p></article>`;
 
 export const privacyPage = () => html`<article class="text"><h1>Конфиденциальность</h1>
-<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз и зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем.</li></ul>
+<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз и зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
 <h2>Зачем</h2><p>Чтобы оказывать услугу, учитывать оплату, помогать вам и защищать сервис. Мы не продаём данные и не передаём их для рекламы.</p>
 <h2>Claude</h2><p>Если вы подключите Claude, файлы проектов будут передаваться в чат вашего аккаунта Claude. Содержание чатов мы не видим и пароль от Claude не спрашиваем.</p>
 <h2>Удаление</h2><p>Удалить все данные можно на странице аккаунта. Из резервных копий они исчезнут в течение 14 дней.</p></article>`;

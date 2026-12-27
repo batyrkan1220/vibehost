@@ -11,12 +11,14 @@ export async function cleanup(): Promise<void> {
   await q("delete from visit_marks where day < current_date - 2");
   await q("delete from visit_pages where day < current_date - 90");
   await q("delete from traffic where month < current_date - 400");
+  await q("delete from logs where at < now() - interval '7 days'");
+  await q("delete from logs l using (select id, row_number() over (partition by project_id order by id desc) as n from logs) x where x.id = l.id and x.n > 3000");
   await q("delete from audit where created_at < now() - interval '365 days'");
   await q("delete from blobs b where not exists (select 1 from draft_files d where d.hash = b.hash) and not exists (select 1 from version_files v where v.hash = b.hash) and not exists (select 1 from build_files f where f.hash = b.hash)");
 }
 export function startJobs(): NodeJS.Timeout {
   const run = () => void cleanup().catch((e) => console.error("Тазалау қатесі", e.message));
   run();
-  setInterval(() => void flushVisits().catch((e) => console.error("Санақ қатесі", e.message)), 15_000).unref();
+  setInterval(() => void flushVisits().catch((e) => console.error("Санақ қатесі", e.message)), 5_000).unref();
   return setInterval(run, 3600_000);
 }

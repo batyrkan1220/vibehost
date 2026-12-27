@@ -121,3 +121,48 @@ for (const f of document.querySelectorAll("[data-extras]")) {
   const sum = () => { e.amount.placeholder = String(Math.max(0, Math.round((((e.memory.value - d.mem) * d.pmem + (e.database.value - d.db) * d.pdb) * d.extras) / 30))); };
   e.memory.addEventListener("input", sum); e.database.addEventListener("input", sum); sum();
 }
+
+// Логи: жаңа жолдар өзі қосылады. Адам жоғары айналдырып оқып отырса, орнынан қозғамаймыз.
+const list = document.getElementById("logs");
+if (list) {
+  const search = document.getElementById("log-q"), down = document.getElementById("log-down"), empty = document.getElementById("log-empty"), state = document.querySelector(".log-bar .dot");
+  const bottom = () => { list.scrollTop = list.scrollHeight; down.hidden = true; };
+  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  const view = () => {
+    const w = search.value.trim().toLowerCase();
+    let day = "", shown = 0;
+    for (const d of list.querySelectorAll(".day")) d.remove();
+    for (const li of [...list.children]) {
+      li.hidden = !!w && !li.textContent.toLowerCase().includes(w);
+      li.style.display = li.hidden ? "none" : "";
+      if (li.hidden) continue;
+      shown++;
+      if (li.dataset.day !== day) { day = li.dataset.day; list.insertBefore(Object.assign(document.createElement("li"), { className: "day", textContent: day }), li); }
+    }
+    empty.hidden = shown > 0;
+    if (w && !shown) empty.textContent = "Ничего не найдено.";
+  };
+  let last = [...list.children].reduce((m, li) => Math.max(m, Number(li.dataset.id)), 0);
+  const load = async () => {
+    if (document.hidden) return;
+    const r = await fetch(`${list.dataset.src}&after=${last}`).catch(() => null);
+    state.classList.toggle("off", !r?.ok);
+    state.textContent = r?.ok ? "Обновляется" : "Нет связи, пробуем снова";
+    if (!r?.ok) return;
+    const { html } = await r.json();
+    if (!html) return;
+    const stay = !atEnd();
+    list.insertAdjacentHTML("beforeend", html);
+    last = [...list.querySelectorAll("[data-id]")].reduce((m, li) => Math.max(m, Number(li.dataset.id)), last);
+    for (const old of [...list.querySelectorAll("[data-id]")].slice(0, -1500)) old.remove();
+    view();
+    if (stay) down.hidden = false; else bottom();
+  };
+  search.addEventListener("input", () => { view(); bottom(); });
+  document.getElementById("show").addEventListener("change", (e) => e.target.form.submit());
+  down.addEventListener("click", bottom);
+  list.addEventListener("scroll", () => { if (atEnd()) down.hidden = true; });
+  view(); bottom();
+  document.fonts?.ready.then(bottom);
+  setInterval(load, 3000);
+}

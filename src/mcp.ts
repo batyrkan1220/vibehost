@@ -100,7 +100,7 @@ async function buildServer(user: User): Promise<McpServer> {
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
   }, (a) => run(async () => {
-    await P.writeFiles(uid, a.project, a.files.map((f) => ({ path: f.path, data: Buffer.from(f.content, f.encoding) })));
+    await P.writeFiles(uid, a.project, a.files.map((f) => ({ path: f.path, data: Buffer.from(f.content, f.encoding) })), "claude");
     return `Записано файлов: ${a.files.length} (${a.files.map((f) => f.path).join(", ")}). Когда всё готово, вызови deploy.`;
   }, true)());
 
@@ -109,7 +109,7 @@ async function buildServer(user: User): Promise<McpServer> {
     inputSchema: { project, path: z.string(), old_text: z.string().min(1), new_text: z.string() },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
   }, (a) => run(async () => {
-    await P.editFile(uid, a.project, a.path, a.old_text, a.new_text);
+    await P.editFile(uid, a.project, a.path, a.old_text, a.new_text, "claude");
     return `Файл "${a.path}" изменён. Чтобы правка появилась на сайте, вызови deploy.`;
   }, true)());
 
@@ -117,7 +117,7 @@ async function buildServer(user: User): Promise<McpServer> {
     title: "Удалить файлы", description: "Удаляет файлы из рабочей копии. С сайта они исчезнут после следующего deploy.",
     inputSchema: { project, paths: z.array(z.string()).min(1).max(200) },
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-  }, (a) => run(async () => `Удалено файлов: ${await P.deleteFiles(uid, a.project, a.paths)}.`, true)());
+  }, (a) => run(async () => `Удалено файлов: ${await P.deleteFiles(uid, a.project, a.paths, "claude")}.`, true)());
 
   s.registerTool("list_files", { title: "Список файлов", description: "Показывает файлы проекта и их размер, включая загруженные пользователем изображения.", inputSchema: { project }, annotations: ro }, (a) =>
     run(async () => {

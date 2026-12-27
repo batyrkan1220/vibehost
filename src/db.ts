@@ -245,6 +245,9 @@ const migrations: string[] = [
   alter table services add db_locked boolean not null default false;
   -- Жобаға емес, клиентке байланған: жобаны өшіріп қайта ашқанмен, шек жаңармайды.
   create table traffic (user_id bigint not null references users on delete cascade, month date not null, bytes bigint not null, primary key (user_id, month));`,
+  `create table logs (id bigint generated always as identity primary key, project_id bigint not null references projects on delete cascade, at timestamptz not null default now(), kind text not null, text text not null);
+  create index on logs (project_id, id);
+  insert into logs (project_id, at, kind, text) select project_id, created_at, 'ok', 'Опубликована версия ' || number || case when note = '' then '' else ': ' || note end from versions order by created_at;`,
 ];
 
 export async function migrate(): Promise<void> {

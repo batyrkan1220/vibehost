@@ -17,6 +17,6 @@ app.use((e: any, _req: express.Request, res: express.Response, _n: express.NextF
 });
 const server = app.listen(3000, () => console.log("gateway іске қосылды"));
 // Санақ осы процестің жадында жиналады, сондықтан базаға да өзі жазады.
-setInterval(() => void flushVisits().catch((e) => console.error("Санақ қатесі", e.message)), 15_000).unref();
+setInterval(() => void flushVisits().catch((e) => console.error("Санақ қатесі", e.message)), 5_000).unref();
 server.on("upgrade", (req, socket, head) => void proxyUpgrade(req, socket, head).catch(() => socket.destroy()));
 for (const s of ["SIGTERM", "SIGINT"] as const) process.once(s, () => { server.close(() => void flushVisits().catch(() => {}).then(() => process.exit(0))); setTimeout(() => process.exit(0), 8000).unref(); });

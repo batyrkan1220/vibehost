@@ -334,7 +334,7 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   assert.match((await get("/projects/kab/deploys/1")).body, /Вернуть эту версию/);
   for (const n of ["9", "x", "99999999999999"]) assert.equal((await get("/projects/kab/deploys/" + n)).status, 400);
   await post("/projects/kab/rollback", { number: "1" }, u.cookie);
-  assert.match((await get("/projects/kab?tab=history")).body, /Сайт возвращён к версии 1/);
+  assert.match((await get("/projects/kab?tab=logs")).body, /Сайт возвращён к версии 1/);
   for (const t of ["photos", "files", "visits", "services", "domain", "settings", "жоқ"]) assert.equal((await get("/projects/kab?tab=" + encodeURIComponent(t))).status, 200, t);
   assert.equal((await get("/projects/kab/photo?path=index.html")).status, 400);
   const b = await signup();
@@ -460,4 +460,36 @@ test("ресурс шегі: орын, трафик, ескі нұсқалард
   assert.equal((await site("auyr2")).status, 503);
   countBytes("999999999", 5); await flushVisits();
   assert.equal((await raw("/projects/auyr2/trim", { method: "POST", headers: { origin: base, cookie: (await signup()).cookie } })).status, 400);
+});
+
+test("логи: нақты оқиғалар, қателер, сұраулар, тірі жаңару", async () => {
+  const u = await signup(), get = async (p: string) => (await raw(p, { headers: { cookie: u.cookie } }));
+  const { call } = await mcp(u.cookie);
+  await call("create_project", { slug: "logsait", title: "Лог <b>" });
+  assert.ok((await call("deploy", { project: "logsait" })).err);
+  await call("write_files", { project: "logsait", files: [{ path: "index.html", content: "<h1>1</h1>" }, { path: "a.css", content: "a" }] });
+  await call("edit_file", { project: "logsait", path: "index.html", old_text: "жоқ", new_text: "x" });
+  await call("deploy", { project: "logsait", note: "Бірінші" });
+  const { one: get1 } = await import("../src/db.js"), id = (await get1("select id from projects where slug = 'logsait'")).id;
+  const { readLogs, lastLogId } = await import("../src/logs.js"), { flushVisits } = await import("../src/stats.js");
+  const texts = async (f: "all" | "work" | "req" | "error" = "all") => (await readLogs(id, f)).map((l) => `${l.kind} ${l.text}`);
+  const t = await texts();
+  assert.deepEqual(t.map((x) => x.split(" ")[0]), ["ok", "error", "info", "error", "info", "info", "info", "ok"], t.join("\n"));
+  assert.match(t[1]!, /Публикация не удалась: В корне нет файла index\.html/);
+  assert.match(t[2]!, /Claude: записано файлов: 2 \(11 Б\)\. index\.html, a\.css/);
+  assert.match(t[4]!, /«Бірінші»/); assert.match(t[7]!, /Сайт открыт: http/);
+  const page = (await get("/projects/logsait?tab=logs")).body;
+  assert.ok(page.includes("Проект «Лог &#60;b&#62;» создан") && !page.includes("Лог <b>"));
+  const after = await lastLogId(id);
+  await site("logsait", "/?token=qupia"); await site("logsait", "/a.css"); await site("logsait", "/<script>");
+  const j = JSON.parse((await get(`/projects/logsait/logs?after=${after}`)).body).html as string;
+  assert.match(j, /GET \/ 200 \d+ мс/); assert.match(j, /class="error"[^]*404 \d+ мс: такой страницы нет/); assert.ok(!j.includes("qupia") && !j.includes("a.css") && !j.includes("<script>"));
+  assert.equal((await texts("req")).length, 2); assert.equal((await texts("error")).length, 3); assert.equal((await texts("work")).length, 8);
+  for (let i = 0; i < 60; i++) await site("logsait");
+  await flushVisits();
+  assert.equal((await texts("req")).length, 2 + 41); assert.match((await texts("req")).at(-1)!, /И ещё запросов: 20/);
+  assert.equal((await get("/projects/logsait/logs?after=x")).status, 400);
+  assert.equal((await raw(`/projects/logsait/logs?after=0`, { headers: { cookie: (await signup()).cookie } })).status, 400);
+  await cleanup();
+  assert.ok((await texts()).length > 8);
 });

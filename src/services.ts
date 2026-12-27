@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { config } from "./config.js";
 import { parseCron } from "./cron.js";
+import { log } from "./logs.js";
 import { audit, one, q, tx } from "./db.js";
 import { lockProject, SERVICE_DIR, type Project } from "./projects.js";
 import { derive, seal } from "./secrets.js";
@@ -139,6 +140,7 @@ export async function deployService(userId: string, slug: string, name: string):
     if (!files.length) throw new UserError(`Нет файлов сервиса. Запишите код в папку ${dir}`);
     await q("delete from builds where service_id = $1 and number <= $2", [s.id, b.number - 20], c);
     await audit(userId, "сервис публикуется", `${p.slug}/${s.name} №${b.number}`, c);
+    await log(p.id, "info", `Сервис ${s.name}: сборка №${b.number} поставлена в очередь`, c);
     id = b.id;
   });
   return id;

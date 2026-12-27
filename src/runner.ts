@@ -9,6 +9,7 @@ import http from "node:http";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { pack } from "tar-stream";
+import { log as clientLog } from "./logs.js";
 import { dbState } from "./usage.js";
 import { config } from "./config.js";
 import { parseCron } from "./cron.js";
@@ -86,6 +87,7 @@ async function build(b: { id: string; service_id: string; number: number }, s: R
   let output = "";
   const fail = async (msg: string) => {
     await q("update builds set status = 'failed', log = $2, finished_at = now() where id = $1", [b.id, tail(`${output}\n${msg}`, 20_000)]);
+    await clientLog(s.project_id, "error", `Сервис ${s.name}: сборка не удалась. ${msg}`);
     await q("update services set status = case when container is null then 'failed' else status end, detail = $2 where id = $1", [s.id, msg]);
   };
   try {
@@ -195,7 +197,8 @@ async function roll(s: Row, key: string, old: Box[]): Promise<void> {
   if (ok) {
     await q("update services set container = $2, failed_key = null where id = $1", [s.id, name]);
     await setStatus(s.id, "live");
-    await q("update builds set status = 'live' where service_id = $1 and image = $2 and status = 'starting'", [s.id, s.image]);
+    const up = await q<{ number: number }>("update builds set status = 'live' where service_id = $1 and image = $2 and status = 'starting' returning number", [s.id, s.image]);
+    if (up[0]) await clientLog(s.project_id, "ok", `Сервис ${s.name}: сборка №${up[0].number} запущена и работает`);
     if (old.length) { await sleep(3000); await removeBoxes(old); }
     return log("іске қосылды", name);
   }
@@ -203,6 +206,7 @@ async function roll(s: Row, key: string, old: Box[]): Promise<void> {
   await docker(["rm", "-f", name]);
   const detail = tail(`${why}\n\n${logs}`);
   const b = await one("update builds set status = 'failed', log = log || $3 where service_id = $1 and image = $2 and status = 'starting' returning prev_image", [s.id, s.image, `\n\n${detail}`]);
+  if (b) await clientLog(s.project_id, "error", `Сервис ${s.name} не запустился. ${detail}`);
   // Жаңа нұсқа ашылмаса, ескісі жұмысын жалғастырады.
   if (b) await q("update services set image = $2, failed_key = null where id = $1", [s.id, b.prev_image]);
   else await q("update services set failed_key = $2 where id = $1", [s.id, key]);

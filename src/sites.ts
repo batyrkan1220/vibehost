@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { one } from "./db.js";
 import { ext, MIME } from "./projects.js";
 import { PORT } from "./services.js";
+import { logRequest } from "./logs.js";
 import { countBytes, countVisit } from "./stats.js";
 import type { PlanId } from "./plans.js";
 import { MB, thisMonth, trafficState } from "./usage.js";
@@ -35,6 +36,8 @@ async function find(host: string): Promise<Site | undefined> {
 /** Сұрау серверлік кодқа бара ма? Статикалық сайт бар болса, сервиске тек /api/ беріледі. */
 const goesToService = (s: Site, path: string) => s.named || (s.has_web && (!s.version || path === "/api" || path.startsWith("/api/")));
 
+/** Кодтың қасына қарапайым түсіндірме. */
+const WHY: Record<number, string> = { 400: "ошибка в адресе", 402: "срок хостинга закончился", 404: "такой страницы нет", 405: "сайт не принимает такие запросы", 451: "сайт заблокирован", 502: "ваш сервис не отвечает", 503: "сайт или файл временно закрыт" };
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
 const strip = (h: http.IncomingHttpHeaders) => Object.fromEntries(Object.entries(h).filter(([k]) => !HOP.has(k)));
 
@@ -111,6 +114,12 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   const site = await find(host);
   const page = (code: number, title: string, body: string) => void res.status(code).set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").type("html").send(notice(title, body));
   if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");
+  // Клиент журналына: беттер мен қателер ғана. Сұрақ белгісінен кейінгісі жазылмайды, онда жеке дерек болуы мүмкін.
+  const t0 = Date.now();
+  res.on("finish", () => {
+    const type = String(res.getHeader("content-type") ?? ""), code = res.statusCode;
+    if (code >= 400 || type.startsWith("text/html") || goesToService(site, sitePath)) logRequest(site.id, `${req.method} ${sitePath} ${code} ${Date.now() - t0} мс${code >= 400 ? `: ${WHY[code] ?? "ошибка в вашем коде"}` : ""}`, code >= 400);
+  });
   if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
   if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
   if (site.paused) return page(503, "Сайт временно закрыт", site.paused_text || "Скоро откроемся снова.");

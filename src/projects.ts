@@ -4,6 +4,7 @@ import { Resolver } from "node:dns/promises";
 import { domainToASCII } from "node:url";
 import type { PoolClient } from "pg";
 import { config } from "./config.js";
+import { log } from "./logs.js";
 import { limits, type PlanId } from "./plans.js";
 import { diskOf, MB } from "./usage.js";
 import { audit, one, pool, q, tx, type Db } from "./db.js";
@@ -105,6 +106,7 @@ export async function createProject(userId: string, slugIn: string, titleIn: str
     const p = await one<Project>("insert into projects (user_id, slug, title) values ($1,$2,$3) on conflict (slug) do nothing returning *", [userId, slug, title], c);
     if (!p) throw new UserError(`Адрес "${slug}" занят. Попробуйте, например, "${slug.slice(0, 35)}-${randomInt(10, 99)}"`);
     await audit(userId, "проект создан", slug, c);
+    await log(p!.id, "ok", `Проект «${p!.title}» создан`, c);
     return p;
   });
 }
@@ -138,9 +140,25 @@ async function putFiles(p: Project, files: FileInput[], c: PoolClient): Promise<
   if ((await diskOf(p.user_id, c)) > lim.diskMb * MB) throw new UserError(`Место на тарифе «${lim.name}» закончилось: ${fmtSize(lim.diskMb * MB)} вместе со старыми версиями. Очистите старые версии или смените тариф: ${config.origin}/plan`);
 }
 
-export async function writeFiles(userId: string, slug: string, files: FileInput[]): Promise<void> {
-  await tx(async (c) => putFiles(await lockProject(userId, slug, c), files, c));
+/** Клиентке көрінетін қатені журналға да жазады: tx кері қайтқандықтан, бөлек сұраумен. */
+async function logged<T>(userId: string, slug: string, what: string, fn: () => Promise<T>): Promise<T> {
+  try { return await fn(); } catch (e) {
+    if (e instanceof UserError) {
+      const p = await one<{ id: string }>("select id from projects where slug = $1 and user_id = $2", [slug.trim().toLowerCase(), userId]);
+      if (p) await log(p.id, "error", `${what}: ${e.message}`);
+    }
+    throw e;
+  }
 }
+const some = (paths: string[]) => paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` и ещё ${paths.length - 5}` : "");
+export type Via = "claude" | "panel" | "";
+const who = (v: Via) => (v === "claude" ? "Claude: " : v === "panel" ? "Панель: " : "");
+
+export const writeFiles = (userId: string, slug: string, files: FileInput[], via: Via = "") => logged(userId, slug, `${who(via)}файлы не записаны`, () => tx(async (c) => {
+  const p = await lockProject(userId, slug, c);
+  await putFiles(p, files, c);
+  await log(p.id, "info", `${who(via)}записано файлов: ${files.length} (${fmtSize(files.reduce((a, f) => a + f.data.length, 0))}). ${some(files.map((f) => f.path))}`, c);
+}));
 
 /** ZIP ішінен сайтқа керегін алады. Артық бума мен құпия файлдар (.env, .git, node_modules) алынбайды. */
 export function readZip(zip: Buffer): { files: FileInput[]; skipped: string[] } {
@@ -188,26 +206,32 @@ export async function updateProject(userId: string, slug: string, c: { title?: s
     }
     if (c.paused !== undefined) {
       await q("update projects set paused = $1, paused_text = $2 where id = $3", [c.paused, (c.pausedText ?? "").trim().slice(0, 300), p.id], db);
-      if (c.paused !== p.paused) await audit(userId, c.paused ? "сайт временно закрыт" : "сайт открыт", p.slug, db);
+      if (c.paused !== p.paused) {
+        await audit(userId, c.paused ? "сайт временно закрыт" : "сайт открыт", p.slug, db);
+        await log(p.id, c.paused ? "info" : "ok", c.paused ? "Сайт временно закрыт владельцем" : "Сайт снова открыт", db);
+      }
     }
   });
 }
 
-export async function editFile(userId: string, slug: string, path: string, oldText: string, newText: string): Promise<void> {
-  await tx(async (c) => {
+export async function editFile(userId: string, slug: string, path: string, oldText: string, newText: string, via: Via = ""): Promise<void> {
+  await logged(userId, slug, `${who(via)}${path} не изменён`, () => tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     const text = (await readDraft(p.id, path, c)).toString("utf8");
     const i = text.indexOf(oldText);
     if (i < 0) throw new UserError(`В файле "${path}" нет такого текста. Сначала прочитайте его через read_file`);
     if (text.indexOf(oldText, i + 1) >= 0) throw new UserError("Этот текст встречается в файле несколько раз. Передайте более длинный уникальный фрагмент");
     await putFiles(p, [{ path, data: Buffer.from(text.slice(0, i) + newText + text.slice(i + oldText.length)) }], c);
-  });
+    await log(p.id, "info", `${who(via)}изменён файл ${path}`, c);
+  }));
 }
 
-export async function deleteFiles(userId: string, slug: string, paths: string[]): Promise<number> {
+export async function deleteFiles(userId: string, slug: string, paths: string[], via: Via = ""): Promise<number> {
   return tx(async (c) => {
     const p = await lockProject(userId, slug, c);
-    return (await q("delete from draft_files where project_id = $1 and path = any($2) returning path", [p.id, paths], c)).length;
+    const r = await q<{ path: string }>("delete from draft_files where project_id = $1 and path = any($2) returning path", [p.id, paths], c);
+    if (r.length) await log(p.id, "info", `${who(via)}удалено файлов: ${r.length}. ${some(r.map((x) => x.path))}`, c);
+    return r.length;
   });
 }
 
@@ -220,22 +244,28 @@ export async function readDraft(projectId: string, path: string, db: Db = pool):
   return r.data;
 }
 
-export async function deploy(userId: string, slug: string, note = "", source: "claude" | "panel" | "" = ""): Promise<{ project: Project; number: number }> {
-  return tx(async (c) => {
+export async function deploy(userId: string, slug: string, note = "", source: Via = ""): Promise<{ project: Project; number: number }> {
+  return logged(userId, slug, "Публикация не удалась", () => tx(async (c) => {
     const p = await lockProject(userId, slug, c);
+    await log(p.id, "info", `${who(source)}начинаем публикацию${note.trim() ? ` «${note.trim().slice(0, 200)}»` : ""}`, c);
     if (!(await one("select 1 from draft_files where project_id = $1 and path = 'index.html'", [p.id], c))) {
       throw new UserError("В корне нет файла index.html. Сначала создайте его");
     }
+    await log(p.id, "info", "Проверяем файлы: главная страница index.html на месте", c);
     const v = await one(
       "insert into versions (project_id, number, note, source) select $1, coalesce(max(number),0)+1, $2, $3 from versions where project_id = $1 returning id, number",
       [p.id, note.trim().slice(0, 200), source], c,
     );
     await q("insert into version_files select $1, path, hash from draft_files where project_id = $2 and not starts_with(path, 'services/')", [v.id, p.id], c);
+    const d = (await one<Deploy>(`${DEPLOY} where v.id = $1`, [v.id], c))!;
+    await log(p.id, "info", `Создана версия ${v.number}: файлов ${d.files}, размер ${fmtSize(d.size)}`, c);
+    if (d.has_prev) await log(p.id, "info", `Изменения: добавлено ${d.added}, изменено ${d.changed}, удалено ${d.removed}`, c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await q("delete from versions where project_id = $1 and id <> $2 and number <= $3", [p.id, v.id, v.number - config.keepVersions], c);
     await audit(userId, "сайт опубликован", `${p.slug} v${v.number}`, c);
+    await log(p.id, "ok", `Версия ${v.number} опубликована. Сайт открыт: ${config.sitesUrl(p.slug)}`, c);
     return { project: p, number: v.number };
-  });
+  }));
 }
 
 export interface Deploy {
@@ -294,6 +324,7 @@ export async function rollback(userId: string, slug: string, number?: number): P
     await q("insert into draft_files select $1, path, hash from version_files where version_id = $2", [p.id, v.id], c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await audit(userId, "возврат к версии", `${p.slug} v${v.number}`, c);
+    await log(p.id, "ok", `Сайт возвращён к версии ${v.number}`, c);
     return { project: p, number: v.number };
   });
 }
@@ -347,6 +378,7 @@ export async function verifyDomain(userId: string, slug: string, id: string, loo
     await q("update domains set verified_at = null where domain = $1 and id <> $2", [d.domain, d.id], c);
     await q("update domains set verified_at = now() where id = $1", [d.id], c);
     await audit(userId, "домен подключён", `${p.slug}: ${d.domain}`, c);
+    await log(p.id, "ok", `Домен ${d.domain} подтверждён`, c);
   });
 }
 

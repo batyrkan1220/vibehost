@@ -8,6 +8,7 @@ import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as P from "./projects.js";
+import { LOG_FILTERS, readLogs, type LogFilter } from "./logs.js";
 import * as S from "./services.js";
 import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
@@ -127,9 +128,17 @@ web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
-  if (req.query.tab === "visits") await flushVisits();
+  if (["visits", "logs"].includes(s(req.query.tab))) await flushVisits();
+  const lf = logFilter(req);
   const [stats, files, versions, domains, services, used, pending, events] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
-  page(req, res, p.title, V.projectPage({ p, stats, files, versions, domains, services, pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
+  page(req, res, p.title, V.projectPage({ p, stats, logs: req.query.tab === "logs" ? await readLogs(p.id, lf) : [], logFilter: lf, files, versions, domains, services, pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
+});
+const logFilter = (req: Request): LogFilter => (Object.hasOwn(LOG_FILTERS, s(req.query.show)) ? (s(req.query.show) as LogFilter) : "all");
+web.get("/projects/:slug/logs", authed, limit(1, 90, (r) => "logs:" + uid(r)), async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), after = s(req.query.after);
+  if (!/^\d{1,18}$/.test(after)) return void res.status(400).json({ error: "after" });
+  await flushVisits();
+  res.json({ html: V.logLines(await readLogs(p.id, logFilter(req), after)).s });
 });
 web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
@@ -196,7 +205,7 @@ web.post("/projects/:slug/import", authed, limit(10, 10), async (req, res) => {
     await new Promise<void>((ok, bad) => express.raw({ type: () => true, limit: config.maxProjectBytes })(req, res, (e?: any) => (e ? bad(e.type === "entity.too.large" ? new UserError("Архив слишком большой") : e) : ok())));
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new UserError("Файл пустой");
     const { files, skipped } = P.readZip(req.body);
-    await P.writeFiles(uid(req), slugOf(req), files);
+    await P.writeFiles(uid(req), slugOf(req), files, "panel");
     res.json({ count: files.length, skipped: skipped.slice(0, 20), more: Math.max(0, skipped.length - 20) });
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
@@ -227,7 +236,7 @@ web.post("/projects/:slug/upload", authed, async (req, res) => {
     if (!Buffer.isBuffer(req.body) || !req.body.length) throw new UserError("Файл пустой");
     const base = original.slice(0, -type.length - 1).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "photo";
     const path = `images/${base}-${randomBytes(2).toString("hex")}.${type}`;
-    await P.writeFiles(uid(req), slugOf(req), [{ path, data: req.body }]);
+    await P.writeFiles(uid(req), slugOf(req), [{ path, data: req.body }], "panel");
     res.json({ path });
   } catch (e) {
     if (!(e instanceof UserError)) throw e;

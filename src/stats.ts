@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import type { Request } from "express";
 import { config } from "./config.js";
 import { q, tx } from "./db.js";
+import { flushLogs } from "./logs.js";
 import { thisMonth } from "./usage.js";
 
 const BOT = /bot|crawl|spider|slurp|preview|monitor|curl|wget|python|headless|lighthouse|facebookexternalhit|okhttp|axios|node-fetch|^$/i;
@@ -26,6 +27,7 @@ export function countVisit(req: Request, projectId: string, path: string): void 
 
 /** Жадтағы санды базаға жинап жазады: әр кірген адамға бөлек сұрау жібермейміз. */
 export async function flushVisits(): Promise<void> {
+  await flushLogs();
   if (bytes.size) {
     const b = [...bytes]; bytes = new Map();
     await q(`insert into traffic select x.id, $3::date, x.n from unnest($1::bigint[], $2::bigint[]) x(id, n) join users u on u.id = x.id order by 1
