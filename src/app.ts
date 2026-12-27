@@ -8,6 +8,7 @@ import { q } from "./db.js";
 import { handleMcp } from "./mcp.js";
 import { provider, SCOPE } from "./oauth.js";
 import { serveSite, tlsAllowed } from "./sites.js";
+import { asset } from "./views.js";
 import { web } from "./web.js";
 
 export function createApp() {
@@ -48,6 +49,11 @@ export function createApp() {
     handleMcp);
   platform.all("/mcp", (_q, res) => void res.status(405).set("Allow", "POST").end());
   platform.get("/favicon.ico", (_q, res) => res.sendFile(fileURLToPath(new URL("../public/favicon.ico", import.meta.url)), { maxAge: "1d" }));
+  // Мазмұнының таңбасы бар сілтеме өзгермейді, браузер оны қайта сұрамайды. Таңба сәйкес келмесе (жаңарту сәті), ұзақ сақтатпаймыз.
+  platform.use("/assets", (req, res, next) => {
+    if (req.path.startsWith("/fonts/") || req.originalUrl === asset(req.path.slice(1))) res.set("Cache-Control", "public, max-age=31536000, immutable");
+    next();
+  });
   platform.use("/assets", express.static(fileURLToPath(new URL("../public", import.meta.url)), { maxAge: "1h" }));
   platform.use(web);
 

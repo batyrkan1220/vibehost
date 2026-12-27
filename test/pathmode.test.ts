@@ -30,7 +30,7 @@ test("сайттар бір доменде жол арқылы ашылады", 
   assert.equal((await get("/a.css", { referer: "http://sites.test/gul/" })).loc, "/gul/a.css");
   assert.equal((await get("/a.css", { referer: "http://evil.test/gul/" })).loc, "http://localhost:3998");
   const home = await get("/", { host: "localhost:3998" });
-  assert.ok(!home.body.includes("в Казахстане"));
+  assert.ok(!home.body.includes("Сервер в Казахстане") && !home.body.includes("Франкфурт"));
 });
 
 test("Cloudflare артында бір адам екі рет кірсе, бір адам болып саналады", async () => {

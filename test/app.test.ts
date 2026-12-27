@@ -483,6 +483,21 @@ test("ресурс шегі: орын, трафик, ескі нұсқалард
   assert.equal((await raw("/projects/auyr2/trim", { method: "POST", headers: { origin: base, cookie: (await signup()).cookie } })).status, 400);
 });
 
+test("жылдамдық: файл жадтан беріледі, жаңа нұсқа бірден көрінеді", async () => {
+  const u = await signup(), { call } = await mcp(u.cookie);
+  await call("create_project", { slug: "tezsait", title: "Тез" });
+  await call("write_files", { project: "tezsait", files: [{ path: "index.html", content: "<h1>bir</h1>" }] }); await call("deploy", { project: "tezsait" });
+  assert.match((await site("tezsait")).body, /bir/); assert.equal((await site("tezsait", "/jana.html")).status, 404);
+  const pool = (await import("../src/db.js")).pool as any, real = pool.query; let reads = 0;
+  pool.query = function (...a: any[]) { if (String(a[0]?.text ?? a[0]).includes("version_files join blobs")) reads++; return real.apply(this, a); };
+  try { for (let i = 0; i < 5; i++) await site("tezsait"); } finally { pool.query = real; }
+  assert.equal(reads, 0, "базаға қайта бармайды");
+  await call("write_files", { project: "tezsait", files: [{ path: "index.html", content: "<h1>eki</h1>" }, { path: "jana.html", content: "x" }] }); await call("deploy", { project: "tezsait" });
+  assert.match((await site("tezsait")).body, /eki/); assert.equal((await site("tezsait", "/jana.html")).status, 200);
+  const css = /\/assets\/style\.css\?v=[0-9a-f]+/.exec((await raw("/")).body)![0];
+  assert.match((await raw(css)).headers["cache-control"]!, /immutable/); assert.doesNotMatch((await raw("/assets/style.css?v=eski")).headers["cache-control"]!, /immutable/);
+});
+
 test("логи: нақты оқиғалар, қателер, сұраулар, тірі жаңару", async () => {
   const u = await signup(), get = async (p: string) => (await raw(p, { headers: { cookie: u.cookie } }));
   const { call } = await mcp(u.cookie);

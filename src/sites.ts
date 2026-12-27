@@ -90,8 +90,25 @@ function refererSlug(req: Request): string | undefined {
   return u.hostname === config.sitesDomain ? /^\/([a-z0-9-]+)\//.exec(u.pathname)?.[1] : undefined;
 }
 
-const file = (version: string, path: string) =>
-  one<{ hash: string; data: Buffer }>("select hash, data from version_files join blobs using (hash) where version_id = $1 and path = $2", [version, path]);
+type SiteFile = { hash: string; data: Buffer };
+/** Жарияланған нұсқа ешқашан өзгермейді, сондықтан файлын жадта ұстай береміз. Ең көп ашылғаны қалады. */
+const cache = new Map<string, SiteFile | undefined>();
+const CACHE_MAX = 64 * MB, weigh = (f: SiteFile | undefined) => (f?.data.length ?? 0) + 300;
+let cached = 0;
+async function file(version: string, path: string): Promise<SiteFile | undefined> {
+  const key = `${version}:${path}`;
+  if (cache.has(key)) {
+    const hit = cache.get(key);
+    cache.delete(key); cache.set(key, hit);
+    return hit;
+  }
+  const f = await one<SiteFile>("select hash, data from version_files join blobs using (hash) where version_id = $1 and path = $2", [version, path]);
+  if (weigh(f) <= 4 * MB && !cache.has(key)) {
+    cache.set(key, f); cached += weigh(f);
+    for (const [k, old] of cache) { if (cached <= CACHE_MAX) break; cache.delete(k); cached -= weigh(old); }
+  }
+  return f;
+}
 
 export async function serveSite(req: Request, res: Response): Promise<void> {
   let host = req.hostname.toLowerCase();
@@ -162,7 +179,8 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   res.status(status).set({
     "Content-Type": MIME[ext(name)] ?? "application/octet-stream",
     ETag: `"${f.hash}"`,
-    "Cache-Control": "public, max-age=0, must-revalidate",
+    // Сурет пен қаріп сирек өзгереді: бетті ауыстырған сайын қайта сұралмайды.
+    "Cache-Control": status === 200 && /^(image|font)\//.test(MIME[ext(name)] ?? "") ? "public, max-age=300" : "public, max-age=0, must-revalidate",
     "X-Content-Type-Options": "nosniff",
     "Accept-Ranges": "bytes",
   });
