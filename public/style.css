@@ -150,7 +150,7 @@ main:has(>.hero){overflow:clip}
 .ideas .p,.ideas .w{fill:#fff}.ideas .s{fill:#f0f0f0}.ideas .d{fill:#cfcfcf}.ideas .k{fill:#0d0d0d}.ideas .g{fill:#1f9d63}.ideas :is(.o,.l,.y){fill:none;stroke:#0d0d0d;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}.ideas .l{stroke:#e6e6e6;stroke-width:1.5}.ideas .y{stroke:#fff;stroke-width:2.6}
 .ideas-end{display:flex;align-items:center;gap:14px 22px;margin:44px 0 0;max-width:none}.ideas-end small{font-size:15px;line-height:21px;color:var(--mid)}
 @media(max-width:900px){.ideas{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}.ideas a>svg{margin-bottom:11px}.ideas a{display:flex;flex-direction:column}.ideas h3{font-size:17px;line-height:22px;margin-bottom:3px;gap:3px 7px;flex-wrap:wrap}.ideas p{font-size:14.5px;line-height:19px}.ideas .go{display:none}.picked{flex-direction:column;align-items:stretch;padding:18px 16px;margin-bottom:24px}.picked .btn{text-align:center}.ideas-end{flex-direction:column;align-items:stretch;margin-top:30px}.ideas-end .btn{text-align:center}}
-@media(max-width:389px){.ideas h3{font-size:15.5px;gap:3px 6px}.ideas em{height:20px;padding:0 5px;font-size:11px}}
+@media(max-width:412px){.ideas h3{font-size:16px;gap:3px 6px}.ideas em{height:20px;padding:0 5px;font-size:11px}}
 .burger{display:none}
 /* ---------- Телефон мен планшет ---------- */
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}a,button,summary,label,input,select{touch-action:manipulation;-webkit-tap-highlight-color:#0001}
