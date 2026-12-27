@@ -8,7 +8,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as G from "./github.js";
 import * as P from "./projects.js";
-import { deployLogs, failedDeploys, health, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
+import { deployLogs, failedDeploys, fixPrompt, health, siteErrors, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
 import * as S from "./services.js";
 import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
@@ -156,6 +156,12 @@ web.get("/projects/:slug/logs", authed, limit(1, 90, (r) => "logs:" + uid(r)), a
   if (!/^\d{1,18}$/.test(after)) return void res.status(400).json({ error: "after" });
   await flushVisits();
   res.json({ html: V.logLines(await readLogs(p.id, logFilter(req), "7d", after)).s });
+});
+web.get("/projects/:slug/errors", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req));
+  await flushVisits();
+  const url = config.sitesUrl(p.slug);
+  page(req, res, "Ошибки", V.errorsPage(p, await siteErrors(p.id, p.active_version_id), (e) => fixPrompt({ slug: p.slug, brand: config.brand, url }, e)), { project: { slug: p.slug, title: p.title, tab: "logs", page: "Ошибки" } });
 });
 web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));

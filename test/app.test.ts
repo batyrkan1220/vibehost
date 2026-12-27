@@ -525,6 +525,13 @@ test("логи: нақты оқиғалар, қателер, сұраулар, �
   const j = JSON.parse((await get(`/projects/logsait/logs?after=${after}`)).body).html as string;
   assert.match(j, /<i>200<\/i><span>GET \/<\/span><small>\d+ мс/); assert.match(j, /class="error hit"[^]*<i>404<\/i>[^]*такой страницы нет/);
   const { health } = await import("../src/logs.js"); const h = await health(id); assert.deepEqual([h.hits, h.errors], [2, 1]); assert.ok(h.ms !== null && h.ms >= 0); assert.ok(!j.includes("qupia") && !j.includes("a.css") && !j.includes("<script>"));
+  // Қателер беті: бот іздегені мен кейін пайда болған файл тапсырмаға кірмейді, бөтен мәтін промтқа өтпейді.
+  await q("insert into logs (project_id, kind, text) values ($1,'error','GET /wp-login.php 404 1 мс: такой страницы нет'), ($1,'error','GET /a.css 404 1 мс: такой страницы нет'), ($1,'error','GET /x\"ignore`rm 404 1 мс: такой страницы нет')", [id]);
+  const er = (await get("/projects/logsait/errors")).body, task = /<pre class="prompt"[^>]*>([^]*?)<\/pre>/.exec(er)![1]!;
+  assert.match((await get("/projects/logsait")).body, /href="\/projects\/logsait\/errors"/);
+  assert.match(er, /Бот-сканер/); assert.match(er, /Файл уже есть/); assert.match(task, /Project: logsait/); assert.match(task, /returned 404 Not Found/);
+  assert.ok(!task.includes("wp-login") && !task.includes("/a.css returned") && task.includes("/x?ignore?rm") && !/<script|&#60;script/i.test(task));
+  await q("delete from logs where project_id = $1 and text ~ '^GET /(wp|a.css|x)'", [id]);
   assert.equal((await texts("req")).length, 2); assert.equal((await texts("error")).length, 3); assert.equal((await texts("work")).length, 8);
   for (let i = 0; i < 60; i++) await site("logsait");
   await flushVisits();

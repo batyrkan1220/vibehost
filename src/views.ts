@@ -5,7 +5,7 @@ import type { Change, Deploy, FileState, Project } from "./projects.js";
 import type { Account, App, Link, Status } from "./github.js";
 import type { listProjects } from "./projects.js";
 import { limits, monthly, PAID, PLANS, priceFor, type PlanId } from "./plans.js";
-import { type Health, LOG_FILTERS, LOG_RANGES, type LogRange, type LogFilter, type LogLine } from "./logs.js";
+import { type Health, type SiteError, LOG_FILTERS, LOG_RANGES, type LogRange, type LogFilter, type LogLine } from "./logs.js";
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
@@ -278,11 +278,6 @@ export const connectPage = (u: User | undefined, stamp: string) => {
   const c = u?.claude, on = c?.state === "on";
   return html`<div class="connect">${u && liveMark(stamp)}
 ${on ? html`<section class="linked"><div><h1>Claude подключён</h1><p>Всё готово. Пишите в обычном чате Claude, что сделать, и добавляйте «на ${B}». Подключать ещё раз не нужно.</p><p><small>Аккаунт ${u!.email}${c!.since && `. Подключён ${fmtWhen(c!.since)}`}</small></p></div><div class="row"><a class="btn big" href="https://claude.ai/new" target="_blank" rel="noopener">Открыть Claude</a><form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn big line">Отключить</button></form></div></section>` : guide(u)}
-<section><h2>Что можно попросить</h2><dl class="say-list">
-<div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
-<div><dt>«Верни как было вчера»</dt><dd>Вернёт одну из последних ${config.keepVersions} версий.</dd></div>
-<div><dt>«Какие у меня сайты?»</dt><dd>Покажет список со ссылками.</dd></div>
-${config.appsEnabled && html`<div><dt>«Сохраняй заказы в базу»</dt><dd>Добавит базу данных и серверный код, если они включены для вас.</dd></div>`}</dl></section>
 <p>Что-то не получается? <a href="/faq#claude">Ответы в FAQ</a></p>
 ${on && html`<details class="again"><summary>Подключить другой аккаунт Claude</summary>${guide(u)}</details>`}</div>`;
 };
@@ -381,7 +376,7 @@ ${!p.blocked && html`<div class="danger-zone"><h2>Удалить проект</h
   const now = versions.find((x) => x.live), l = o.load;
   return html`${tab !== "logs" && liveMark(o.stamp)}${blocked}<div class="pj-head${tab && " in"}"><div class="title"><div><h1>${p.title} ${state}</h1>${p.active_version_id && html`<p class="addr"><a href="${url}" target="_blank" rel="noopener">${domain ?? config.siteLabel(p.slug)}</a><button type="button" class="ico" data-copy="${url}" data-quiet aria-label="Скопировать ссылку" title="Скопировать ссылку">${line(COPY)}</button></p>`}</div>
 <div class="row">${p.active_version_id && html`<a class="btn line" href="${url}" target="_blank" rel="noopener">Открыть</a>`}<a class="btn" href="${askClaude(`Открой мой проект ${p.slug} на ${B} и измени: `)}" target="_blank" rel="noopener">Изменить в Claude</a></div></div>
-${facts([["Версия", now ? html`<code>v${now.number}</code>` : "нет"], ["Обновлён", now ? fmtWhen(now.created_at) : "не публиковался"], ["Тип", ["Static", ...new Set(services.map((x) => (x.runtime ? RUNTIME[x.runtime] : TYPES[x.type].title)))].slice(p.active_version_id || !services.length ? 0 : 1).join(", ")], config.serverInKz ? ["Регион", config.region] : ["Размер", now ? fmtSize(now.size) : "0 Б"], ["Запросы, 24 ч", String(l.hits)], ["Ошибки, 24 ч", l.errors ? html`<span class="bad">${l.errors}</span>` : "0"], ["Ответ, среднее", l.ms === null ? "нет данных" : `${l.ms} мс`], ["Посетители сегодня", String(o.stats.days.at(-1)?.people ?? 0)]])}</div>
+${facts([["Версия", now ? html`<code>v${now.number}</code>` : "нет"], ["Обновлён", now ? fmtWhen(now.created_at) : "не публиковался"], ["Тип", ["Static", ...new Set(services.map((x) => (x.runtime ? RUNTIME[x.runtime] : TYPES[x.type].title)))].slice(p.active_version_id || !services.length ? 0 : 1).join(", ")], config.serverInKz ? ["Регион", config.region] : ["Размер", now ? fmtSize(now.size) : "0 Б"], ["Запросы, 24 ч", String(l.hits)], ["Ошибки, 24 ч", l.errors + l.other ? html`<a class="bad" href="${base}/errors">${l.errors + l.other}</a>` : "0"], ["Ответ, среднее", l.ms === null ? "нет данных" : `${l.ms} мс`], ["Посетители сегодня", String(o.stats.days.at(-1)?.people ?? 0)]])}</div>
 ${projectTabs({ slug: p.slug, title: p.title, tab })}
 ${body[tab]!()}`;
 };
@@ -450,6 +445,17 @@ export const githubStatus = (slug: string, l: Link, s: Status): Html => {
 <div class="gh-two"><div><h3>Из GitHub</h3>${s.behind.length ? html`<p>Новое в репозитории: ${files_(s.behind.length)}</p>${names(s.behind, 5)}${!clash && html`<form method="post" action="${base}/pull"><label class="check"><input type="checkbox" name="deploy" value="1" checked><span>Сразу опубликовать</span></label><button class="btn">Забрать изменения</button></form>`}` : html`<p>${s.empty ? "Ветка пока пустая" : clash ? "Сначала разберите общие файлы" : "Всё забрано"}</p>`}</div>
 <div><h3>В GitHub</h3>${s.ahead.length ? html`<p>Не отправлено: ${files_(s.ahead.length)}</p>${names(s.ahead, 5)}${!clash && html`<form method="post" action="${base}/push"><label><span class="sr">Описание коммита</span><input name="message" maxlength="200" placeholder="Что изменилось" autocomplete="off"></label><button class="btn">Отправить (push)</button></form>`}` : html`<p>${clash ? "Сначала разберите общие файлы" : "Всё отправлено"}</p>`}</div></div>
 ${s.commits.length > 0 && html`<h3>Последние коммиты</h3><ul class="gh-log">${s.commits.map((c) => html`<li><a href="${c.url}" target="_blank" rel="noopener"><code>${c.sha.slice(0, 7)}</code></a><span>${c.message}</span><small>${c.author}, ${fmtWhen(c.at)}</small></li>`)}</ul>`}`;
+};
+const ERR: Record<number, string> = { 400: "Запрос составлен неверно", 401: "Нужен вход", 403: "Доступ закрыт", 404: "Страница или файл не найдены", 405: "Такой запрос не поддерживается", 413: "Слишком большой запрос", 429: "Слишком много запросов", 500: "Ошибка в серверном коде", 502: "Сервер не ответил", 503: "Сервер временно недоступен", 504: "Сервер отвечал слишком долго" };
+/** Қателердің түсінікті тізімі және оларды Claude-қа тапсыру. */
+export const errorsPage = (p: Project, errors: SiteError[], prompt: (e: SiteError[]) => string) => {
+  const todo = errors.filter((e) => !e.note), skip = errors.filter((e) => e.note), all = todo.length ? prompt(todo) : "";
+  const row = (e: SiteError) => html`<li><div><b>${e.status ? ERR[e.status] ?? `Ошибка ${e.status}` : e.text}</b>${e.status > 0 && html`<code>${e.path.slice(0, 160)}</code>`}<small>${e.status > 0 && `Код ${e.status}, `}${plural(e.count, "раз", "раза", "раз")}, последний ${fmtWhen(e.last)}${/favicon/i.test(e.path) ? ". Это значок сайта на вкладке браузера" : ""}</small></div>${e.note ? html`<span class="tag">${{ fixed: "Файл уже есть", bot: "Бот-сканер", off: "Сайт был остановлен" }[e.note]}</span>` : html`<a class="btn line" href="${askClaude(prompt([e]))}" target="_blank" rel="noopener">Исправить</a>`}</li>`;
+  return html`<div class="title"><div><h1>Ошибки за 24 часа</h1><p>${todo.length ? "Что не открылось у посетителей или не сработало в проекте." : "Исправлять нечего."}</p></div><div class="row"><a class="btn line" href="/projects/${p.slug}?tab=logs&amp;show=error&amp;range=24h">Все записи в логах</a></div></div>
+${todo.length > 0 && html`<ul class="errs">${todo.map(row)}</ul>
+<section class="fix"><h2>Передать Claude</h2><p>Готовая задача на английском: так Claude точнее понимает ошибки. Чат откроется с этим текстом, останется нажать «Отправить».</p><div class="row"><a class="btn" href="${askClaude(all)}" target="_blank" rel="noopener">${claudeMark(17)} Исправить всё в Claude</a><button type="button" class="btn line" data-copy="${all}">Скопировать текст</button></div><details><summary>Посмотреть текст</summary><pre class="prompt" lang="en">${all}</pre></details></section>`}
+${skip.length > 0 && html`<section class="block"><h2>Можно не трогать</h2><p>Файл появился позже, адрес перебирал бот или сайт был остановлен. Правка кода здесь не нужна.</p><ul class="errs">${skip.map(row)}</ul></section>`}
+${!errors.length && html`<div class="empty"><p>За последние сутки ошибок не было.</p></div>`}`;
 };
 /** Бір файлды көру және түзету. */
 export const filePage = (p: Project, path: string, f: { size: number; text: string | null; image: string | null }) => {
