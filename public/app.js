@@ -50,7 +50,7 @@ const live = (() => {
   const mark = document.querySelector("[data-live]"), parts = () => [...document.querySelectorAll("[data-part]")], logs = document.getElementById("logs");
   const subs = new Set(), api = { on: false, sub: (fn) => subs.add(fn) };
   if (!mark && !parts().length && !logs) return api;
-  const chip = document.getElementById("on-air"), seen = new Map(parts().map((el) => [el.dataset.part, el.innerHTML]));
+  const seen = new Map(parts().map((el) => [el.dataset.part, el.innerHTML]));
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("main input:not([type=hidden],[type=search]), main textarea")].some((i) => i.value && i.value !== i.defaultValue);
   const here = () => location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1");
   let es, timer, busy = false, dirty = false, last = 0, hold = 0, closing = false;
@@ -94,7 +94,7 @@ const live = (() => {
   };
   // Бір сәтте көп хабар келсе, бір-ақ рет жаңартамыз. «Публикуется» жазуы көзге көрініп үлгеруі керек.
   const plan = (ms = 150) => { if (document.hidden) { dirty = true; return; } clearTimeout(timer); timer = setTimeout(refresh, Math.max(ms, last + 900 - Date.now(), hold - Date.now())); };
-  const say = (on) => { api.on = on; if (chip) chip.hidden = !on; };
+  const say = (on) => { api.on = on; };
   const connect = () => {
     if (es || closing) return;
     es = new EventSource("/events");
@@ -182,7 +182,7 @@ if (list) {
   const pull = async () => {
     const r = await fetch(`${list.dataset.src}&after=${last}`).catch(() => null);
     state.classList.toggle("off", !r?.ok);
-    state.textContent = r?.ok ? "Live" : "Нет связи, пробуем снова";
+    state.textContent = r?.ok ? "Обновляется" : "Нет связи, пробуем снова";
     if (!r?.ok) return;
     const { html } = await r.json();
     if (!html) return;

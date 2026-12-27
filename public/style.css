@@ -267,8 +267,6 @@ body:has(.auth) :is(.head,.foot){display:none}main.page:has(.auth){max-width:non
 .errs{list-style:none;margin:0 0 24px;padding:0;border:1px solid var(--line);border-radius:6px}.errs li{display:flex;align-items:center;gap:16px;padding:13px 16px}.errs li+li{border-top:1px solid var(--line)}.errs li>div{flex:1;min-width:0}.errs b{display:block;font-weight:500}.errs code{display:block;overflow-wrap:anywhere;margin:2px 0}.errs small{color:var(--mid)}
 .fix{border:1px solid var(--line);border-radius:6px;padding:18px 20px;margin-bottom:26px}.fix h2{margin-top:0}.fix a.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px}.fix details{margin:14px 0 0}.prompt{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:14px;font:13px/20px var(--mono);max-height:420px;overflow:auto}
 @media(max-width:560px){.errs li{flex-wrap:wrap}.errs li>div{flex-basis:100%}.errs .btn{width:100%}.fix .row .btn{width:100%}}
-.on-air{display:inline-flex;align-items:center;gap:7px;margin-left:auto;margin-right:12px;font:500 13px/20px Onest,sans-serif;color:var(--green)}.on-air[hidden]{display:none}.on-air i{width:7px;height:7px;border-radius:50%;background:#17a05f}
 tr.fresh td{background:#eef8f2}
-@media(prefers-reduced-motion:no-preference){.on-air i{animation:air 2s ease-in-out infinite}.tag.run::before{background:none!important;border:1.5px solid #4a2bd640;border-top-color:#4a2bd6;box-sizing:border-box;width:10px;height:10px;animation:spin .7s linear infinite}tr.fresh td{background:none;animation:fresh 4s ease-out}}
-@keyframes air{50%{opacity:.35}}@keyframes fresh{from{background:#d9f2e4}}
-@media(max-width:860px){.shell:not(:has(.sub)) .on-air{margin-right:0}}
+@media(prefers-reduced-motion:no-preference){.tag.run::before{background:none!important;border:1.5px solid #4a2bd640;border-top-color:#4a2bd6;box-sizing:border-box;width:10px;height:10px;animation:spin .7s linear infinite}tr.fresh td{background:none;animation:fresh 4s ease-out}}
+@keyframes fresh{from{background:#d9f2e4}}
