@@ -153,15 +153,15 @@ export async function readDraft(projectId: string, path: string, db: Db = pool):
   return r.data;
 }
 
-export async function deploy(userId: string, slug: string, note = ""): Promise<{ project: Project; number: number }> {
+export async function deploy(userId: string, slug: string, note = "", source: "claude" | "panel" | "" = ""): Promise<{ project: Project; number: number }> {
   return tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     if (!(await one("select 1 from draft_files where project_id = $1 and path = 'index.html'", [p.id], c))) {
       throw new UserError("В корне нет файла index.html. Сначала создайте его");
     }
     const v = await one(
-      "insert into versions (project_id, number, note) select $1, coalesce(max(number),0)+1, $2 from versions where project_id = $1 returning id, number",
-      [p.id, note.trim().slice(0, 200)], c,
+      "insert into versions (project_id, number, note, source) select $1, coalesce(max(number),0)+1, $2, $3 from versions where project_id = $1 returning id, number",
+      [p.id, note.trim().slice(0, 200), source], c,
     );
     await q("insert into version_files select $1, path, hash from draft_files where project_id = $2 and not starts_with(path, 'services/')", [v.id, p.id], c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
@@ -171,8 +171,49 @@ export async function deploy(userId: string, slug: string, note = ""): Promise<{
   });
 }
 
-export const listVersions = (projectId: string) =>
-  q<{ id: string; number: number; note: string; created_at: Date }>("select id, number, note, created_at from versions where project_id = $1 order by number desc", [projectId]);
+export interface Deploy {
+  id: string; number: number; note: string; source: string; created_at: Date;
+  files: number; size: number; added: number; changed: number; removed: number; has_prev: boolean; live: boolean;
+}
+// Әр нұсқаны өзінен бұрын сақталған нұсқамен салыстырады.
+const DEPLOY = `select v.id, v.number, v.note, v.source, v.created_at, v.id = p.active_version_id as live, prev.id is not null as has_prev,
+    s.files, s.size, d.added, d.changed, d.removed
+  from versions v join projects p on p.id = v.project_id
+  left join lateral (select id from versions x where x.project_id = v.project_id and x.number < v.number order by number desc limit 1) prev on true
+  cross join lateral (select count(*)::int files, coalesce(sum(size),0)::int size from version_files join blobs using (hash) where version_id = v.id) s
+  cross join lateral (select count(*) filter (where o.path is null)::int added, count(*) filter (where n.path is null)::int removed, count(*) filter (where n.hash <> o.hash)::int changed
+    from (select path, hash from version_files where version_id = v.id) n full join (select path, hash from version_files where version_id = prev.id) o using (path)) d`;
+export const listVersions = (projectId: string) => q<Deploy>(`${DEPLOY} where v.project_id = $1 order by v.number desc`, [projectId]);
+
+export type Change = { path: string; kind: "added" | "changed" | "removed" };
+export async function getDeploy(projectId: string, number: number): Promise<Deploy & { changes: Change[] }> {
+  const v = await one<Deploy>(`${DEPLOY} where v.project_id = $1 and v.number = $2`, [projectId, number]);
+  if (!v) throw new UserError("Эта публикация не найдена. Хранятся только последние версии");
+  const changes = await q<Change>(
+    `select path, case when o.path is null then 'added' when n.path is null then 'removed' else 'changed' end as kind
+     from (select path, hash from version_files where version_id = $1) n
+     full join (select path, hash from version_files where version_id = (select id from versions where project_id = $2 and number < $3 order by number desc limit 1)) o using (path)
+     where n.hash is distinct from o.hash order by path limit 300`, [v.id, projectId, number]);
+  return { ...v, changes };
+}
+
+/** Барлық жоба бойынша соңғы жарияланымдар. */
+export const recentDeploys = (userId: string) =>
+  q<{ slug: string; title: string; number: number; note: string; source: string; created_at: Date; live: boolean }>(
+    `select p.slug, p.title, v.number, v.note, v.source, v.created_at, v.id = p.active_version_id as live
+     from versions v join projects p on p.id = v.project_id where p.user_id = $1 order by v.id desc limit 8`, [userId]);
+
+/** Жазылған, бірақ әлі жарияланбаған файлдар саны. */
+export const pendingFiles = async (p: Project): Promise<number> =>
+  (await one<{ n: number }>(
+    `select count(*)::int n from (select path, hash from draft_files where project_id = $1 and not starts_with(path, 'services/')) d
+     full join (select path, hash from version_files where version_id = $2) v using (path) where d.hash is distinct from v.hash`, [p.id, p.active_version_id]))!.n;
+
+/** Жоба тарихы. Аты бірдей ескі, өшірілген жобаның жазбалары араласпайды. */
+export const projectEvents = (p: Project) =>
+  q<{ action: string; detail: string; created_at: Date }>(
+    `select action, detail, created_at from audit where user_id = $1 and created_at >= $2
+     and (detail = $3 or starts_with(detail, $3 || ' ') or starts_with(detail, $3 || '/') or starts_with(detail, $3 || ':')) order by id desc limit 40`, [p.user_id, p.created_at, p.slug]);
 
 /** Сайтты да, жұмыс файлдарын да сол нұсқаға қайтарады: келесі түзету ескі қатені қайта шығармауы үшін. */
 export async function rollback(userId: string, slug: string, number?: number): Promise<{ project: Project; number: number }> {

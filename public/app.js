@@ -73,3 +73,16 @@ const openNew = () => { const d = document.getElementById("new"); if (d && locat
 addEventListener("hashchange", openNew);
 document.addEventListener("click", (e) => { if (e.target.closest('a[href$="#new"]')) setTimeout(openNew); });
 openNew();
+
+// Claude сайт шығарса не қосылса, ашық тұрған бет өзі жаңарады. Адам бірдеңе жазып отырса, күтеміз.
+const mark = document.querySelector("[data-live]");
+if (mark) {
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("input:not([type=hidden]), textarea")].some((i) => i.value && i.value !== i.defaultValue);
+  const timer = setInterval(async () => {
+    if (document.hidden) return;
+    const r = await fetch("/live").catch(() => null);
+    if (r?.status === 401) return clearInterval(timer);
+    const j = r?.ok ? await r.json().catch(() => null) : null;
+    if (j && j.stamp !== mark.dataset.live && !typing()) location.replace(location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1"));
+  }, 5000);
+}

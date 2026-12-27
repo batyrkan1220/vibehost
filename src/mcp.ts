@@ -138,7 +138,7 @@ async function buildServer(user: User): Promise<McpServer> {
     inputSchema: { project, note: z.string().optional().describe("Коротко, что изменилось") },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, (a) => run(async () => {
-    const r = await P.deploy(uid, a.project, a.note);
+    const r = await P.deploy(uid, a.project, a.note, "claude");
     return `Сайт опубликован (v${r.number}): ${config.sitesUrl(r.project.slug)}\nПри первом открытии выпускается сертификат, это может занять несколько секунд.`;
   }, true)());
 

@@ -20,7 +20,10 @@ export interface User {
   trial_ends_at: Date;
   paid_until: Date | null;
   created_at: Date;
+  claude?: ClaudeState;
 }
+/** on: қосулы, lost: бұрын қосылған, мерзімі біткен, off: қосылмаған не өзі ажыратқан. */
+export interface ClaudeState { state: "on" | "lost" | "off"; since: Date | null; seen: Date | null }
 
 export async function hashPassword(p: string): Promise<string> {
   const salt = randomBytes(16);
@@ -86,6 +89,15 @@ export async function endSession(req: Request, res: Response): Promise<void> {
   if (t) await q("delete from sessions where token_hash = $1", [sha256(t)]);
   res.clearCookie(cookieName, cookieOpts);
 }
+export async function claudeState(userId: string): Promise<ClaudeState> {
+  const r = (await one<{ live: boolean; seen: Date | null; since: Date | null; last: string | null }>(
+    `select exists(select 1 from oauth_tokens where user_id = $1 and kind = 'refresh' and expires_at > now()) as live,
+       (select max(created_at) from oauth_tokens where user_id = $1) as seen,
+       (select max(created_at) from audit where user_id = $1 and action = 'Claude подключён') as since,
+       (select action from audit where user_id = $1 and action in ('Claude подключён','Claude отключён') order by id desc limit 1) as last`, [userId]))!;
+  return { state: r.live ? "on" : r.last === "Claude подключён" ? "lost" : "off", since: r.since, seen: r.seen };
+}
+
 export async function sessionUser(req: Request): Promise<User | undefined> {
   const t = sessionToken(req);
   if (!t) return undefined;

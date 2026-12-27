@@ -260,7 +260,7 @@ test("сурет жүктеу, құпиясөзді қалпына келтір�
   assert.match(JSON.parse((await up("Гүл Photo.JPG", Buffer.from("jpg"))).body).path, /^images\/photo-[0-9a-f]{4}\.jpg$/);
   assert.equal((await up("a.html", Buffer.from("x"))).status, 400);
   assert.match((await up("a.png", Buffer.alloc(1048577))).body, /слишком больш/);
-  assert.ok((await raw("/projects/foto", { headers: { cookie: u.cookie } })).body.includes("images/photo-"));
+  assert.ok((await raw("/projects/foto?tab=photos", { headers: { cookie: u.cookie } })).body.includes("images/photo-"));
 
   const link = await U.createReset(u.id);
   const t = new URL(link).searchParams.get("token")!;
@@ -307,4 +307,42 @@ test("екі клиент қатар жұмыс істесе де, жобала�
   }
   for (const u of ["", "/zip"]) assert.equal((await raw(`/projects/aigul-shop${u}`, { headers: { cookie: b.cookie } })).status, 400);
   assert.match((await A.call("read_file", { ...p, path: "index.html" })).text, /AIGUL-SECRET/);
+});
+
+test("кабинет: қосылған соң шақыру жоғалады, жарияланым беті түсінікті", async () => {
+  const u = await signup(), get = async (p: string) => { const r = await raw(p, { headers: { cookie: u.cookie } }); return { ...r, body: r.body }; };
+  let d = (await get("/dashboard")).body;
+  assert.match(d, /Подключите Claude/); assert.match(d, /Подключить Claude<\/a>/);
+  const before = JSON.parse((await get("/live")).body).stamp;
+  const { call, tokens } = await mcp(u.cookie);
+  assert.notEqual(JSON.parse((await get("/live")).body).stamp, before, "бет өзі жаңаруы үшін белгі өзгереді");
+  for (const p of ["/dashboard", "/account"]) { d = (await get(p)).body; assert.doesNotMatch(d, /Подключить Claude|Подключите Claude/, p); assert.match(d, /class="dot">Подключён/); }
+  assert.match((await get("/connect")).body, /<h1>Claude подключён<\/h1>/);
+  await call("create_project", { slug: "kab", title: "Кабинет" });
+  await call("write_files", { project: "kab", files: [{ path: "index.html", content: "<h1>1</h1>" }, { path: "old.js", content: "1" }, { path: "a.css", content: "a" }] });
+  await call("deploy", { project: "kab", note: "Первая <b>" });
+  await call("write_files", { project: "kab", files: [{ path: "index.html", content: "<h1>2</h1>" }, { path: "new.js", content: "2" }] });
+  await call("delete_files", { project: "kab", paths: ["old.js"] });
+  let p = (await get("/projects/kab")).body;
+  assert.match(p, /Есть неопубликованные изменения<\/b>, 3 файла/); assert.ok(p.includes("Первая &#60;b&#62;"));
+  await call("deploy", { project: "kab", note: "Новая цена" });
+  p = (await get("/projects/kab")).body;
+  assert.doesNotMatch(p, /неопубликованные/); assert.match(p, /файлы: добавлено 1, изменено 1, удалено 1, через Claude/);
+  const v2 = (await get("/projects/kab/deploys/2")).body;
+  assert.match(v2, /\+ new\.js/); assert.match(v2, /~ index\.html/); assert.match(v2, /- old\.js/); assert.ok(!v2.includes("a.css"));
+  assert.match((await get("/projects/kab/deploys/1")).body, /Вернуть эту версию/);
+  for (const n of ["9", "x", "99999999999999"]) assert.equal((await get("/projects/kab/deploys/" + n)).status, 400);
+  await post("/projects/kab/rollback", { number: "1" }, u.cookie);
+  assert.match((await get("/projects/kab?tab=history")).body, /Сайт возвращён к версии 1/);
+  for (const t of ["photos", "files", "domain", "settings", "жоқ"]) assert.equal((await get("/projects/kab?tab=" + encodeURIComponent(t))).status, 200, t);
+  assert.equal((await get("/projects/kab/photo?path=index.html")).status, 400);
+  const b = await signup();
+  for (const x of ["/projects/kab/deploys/1", "/projects/kab/photo?path=a.png"]) assert.equal((await raw(x, { headers: { cookie: b.cookie } })).status, 400);
+  // Өзі ажыратса, қайта қосыл деп мазаламайды; мерзімі бітсе ғана айтады.
+  await post("/connect/revoke", {}, u.cookie);
+  assert.doesNotMatch((await get("/dashboard")).body, /подключите Claude ещё раз/);
+  await mcp(u.cookie); await q("update oauth_tokens set expires_at = now() - interval '1 day' where user_id = $1", [u.id]);
+  assert.match((await get("/dashboard")).body, /подключите Claude ещё раз/);
+  assert.equal((await raw("/live")).status, 401);
+  assert.ok(tokens.access_token);
 });

@@ -228,6 +228,9 @@ const migrations: string[] = [
   end $$;
   create trigger services_deleted after delete on services for each row execute function service_tombstone();
   `,
+  // Кім жариялады: claude, panel. Ескі жазбаларда бос.
+  `alter table versions add source text not null default '';
+  create index on audit (user_id, id);`,
 ];
 
 export async function migrate(): Promise<void> {

@@ -10,6 +10,15 @@ export const fmtDate = (d: Date) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", year: "numeric" }).format(d);
 export const fmtDateTime = (d: Date) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d);
+const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(d);
+/** сегодня в 07:38, вчера в 21:10, 5 декабря в 12:00 */
+export function fmtWhen(d: Date, now = new Date()): string {
+  const time = new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", hour: "2-digit", minute: "2-digit" }).format(d);
+  if (day(d) === day(now)) return `сегодня в ${time}`;
+  if (day(d) === day(new Date(now.getTime() - 86400_000))) return `вчера в ${time}`;
+  const year = day(d).slice(0, 4) !== day(now).slice(0, 4);
+  return `${new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", ...(year && { year: "numeric" }) }).format(d)} в ${time}`;
+}
 export const fmtSize = (n: number) =>
   n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : `${(n / 1024 / 1024).toFixed(1)} МБ`;
 export const fmtKzt = (n: number) => `${String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0₸`;

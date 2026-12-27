@@ -39,7 +39,7 @@ web.use((req, res, next) => {
   }
   next();
 });
-web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) req.user = u; next(); });
+web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) { req.user = u; u.claude = await U.claudeState(u.id); } next(); });
 
 const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { flash?: V.Flash; status?: number; bare?: boolean; description?: string } = {}) => {
   const code = s(req.query.ok);
@@ -56,7 +56,8 @@ const admin = (req: Request, res: Response, next: NextFunction) => (req.user?.is
 const limit = (minutes: number, max: number, key?: (r: Request) => string) =>
   rateLimit({ windowMs: minutes * 60_000, limit: max, standardHeaders: true, legacyHeaders: false, ...(key && { keyGenerator: key }),
     handler: (req, res) => page(req, res, "Подождите", V.errorPage("Слишком много попыток", "Подождите немного и попробуйте снова."), { status: 429 }) });
-const isConnected = async (id: string) => !!(await one("select 1 from oauth_tokens where user_id = $1 and kind = 'refresh' and expires_at > now() limit 1", [id]));
+/** Беттің күйі: Claude қосылса не жаңа нұсқа шықса өзгереді, сонда ашық тұрған бет өзі жаңарады. */
+const stamp = async (u: U.User) => `${u.claude!.state}-${(await one<{ n: string }>("select coalesce(max(v.id),0)::text || '.' || count(distinct p.id) || '.' || coalesce(sum(p.active_version_id),0) as n from projects p left join versions v on v.project_id = p.id where p.user_id = $1", [u.id]))!.n}`;
 
 /* ---------- Ашық ---------- */
 web.get("/", (req, res) => page(req, res, "Хостинг для сайтов, созданных в Claude", V.landing(), { bare: true, description: `Опишите сайт в чате с Claude, и он откроется в интернете. ${config.trialDays} дней бесплатно.` }));
@@ -100,8 +101,9 @@ web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.rese
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
 /* ---------- Claude қосу ---------- */
-web.get("/connect", async (req, res) => page(req, res, "Подключить Claude", V.connectPage(req.user, !!req.user && (await isConnected(req.user.id))), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
-web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); res.redirect(303, "/connect?ok=revoked"); });
+web.get("/connect", async (req, res) => page(req, res, req.user?.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : ""), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
+web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); await audit(req.user!.id, "Claude отключён"); res.redirect(303, "/connect?ok=revoked"); });
+web.get("/live", async (req, res) => { if (!req.user) return void res.status(401).end(); res.json({ stamp: await stamp(req.user) }); });
 web.get("/connect/approve", authed, async (req, res) => {
   const id = s(req.query.id);
   const r = await getAuthRequest(id);
@@ -117,12 +119,23 @@ const paidOnly = (req: Request, _res: Response, next: NextFunction) => { const p
 const slugOf = (req: Request) => s(req.params.slug);
 const uid = (req: Request) => req.user!.id;
 
-web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await isConnected(uid(req)))));
+web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await P.recentDeploys(uid(req)), await stamp(req.user!))));
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
-  const [files, versions, domains, services, used] = await Promise.all([P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req))]);
-  page(req, res, p.title, V.projectPage(p, files, versions, domains, services, { used, total: req.user!.compute_mb }));
+  const [files, versions, domains, services, used, pending, events] = await Promise.all([P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
+  page(req, res, p.title, V.projectPage({ p, files, versions, domains, services, pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
+});
+web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req));
+  const d = await P.getDeploy(p.id, /^\d{1,9}$/.test(s(req.params.number)) ? Number(req.params.number) : 0);
+  page(req, res, `${p.title}: версия ${d.number}`, V.deployPage(p, d));
+});
+// Панельдегі кіші сурет. Тек сурет беріледі, SVG ішіндегі код жұмыс істемейді.
+web.get("/projects/:slug/photo", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), path = s(req.query.path), type = P.MIME[P.ext(path)] ?? "";
+  if (!type.startsWith("image/")) throw new UserError("Это не изображение");
+  res.set({ "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "Cache-Control": "private, max-age=300" }).type(type).send(await P.readDraft(p.id, path));
 });
 
 /* ---------- Сервистер ---------- */
@@ -164,7 +177,7 @@ web.get("/projects/:slug/services/:name/backups/:file", authed, limit(10, 20), a
   res.set("Content-Disposition", `attachment; filename="${x.name}-${f}"`).type("application/octet-stream");
   createReadStream(join(config.clientBackupsDir, x.id, f)).on("error", () => res.destroy()).pipe(res);
 });
-web.post("/projects/:slug/deploy", authed, paidOnly, async (req, res) => { await P.deploy(uid(req), slugOf(req)); res.redirect(303, `/projects/${slugOf(req)}?ok=deploy`); });
+web.post("/projects/:slug/deploy", authed, paidOnly, async (req, res) => { await P.deploy(uid(req), slugOf(req), "", "panel"); res.redirect(303, `/projects/${slugOf(req)}?ok=deploy`); });
 web.post("/projects/:slug/rollback", authed, paidOnly, form, async (req, res) => {
   const n = Number(req.body?.number);
   if (!Number.isInteger(n)) throw new UserError("Версия не выбрана");
@@ -201,10 +214,10 @@ web.get("/projects/:slug/zip", authed, limit(10, 20), async (req, res) => {
   const zip = zipSync(files.length ? Object.fromEntries(files.map((f) => [f.path, new Uint8Array(f.data)])) : { "README.txt": strToU8("Проект пуст") }, { level: 1 });
   res.set("Content-Disposition", `attachment; filename="${p.slug}.zip"`).type("application/zip").send(Buffer.from(zip));
 });
-web.post("/projects/:slug/domains", authed, paidOnly, form, async (req, res) => { await P.addDomain(uid(req), slugOf(req), s(req.body?.domain)); res.redirect(303, `/projects/${slugOf(req)}?ok=domain`); });
+web.post("/projects/:slug/domains", authed, paidOnly, form, async (req, res) => { await P.addDomain(uid(req), slugOf(req), s(req.body?.domain)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=domain`); });
 const idParam = (v: unknown) => { if (!/^\d{1,18}$/.test(s(v))) throw new UserError("Запись не найдена"); return s(v); };
-web.post("/projects/:slug/domains/:id/verify", authed, limit(10, 20), async (req, res) => { await P.verifyDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?ok=verified`); });
-web.post("/projects/:slug/domains/:id/delete", authed, async (req, res) => { await P.removeDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?ok=removed`); });
+web.post("/projects/:slug/domains/:id/verify", authed, limit(10, 20), async (req, res) => { await P.verifyDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=verified`); });
+web.post("/projects/:slug/domains/:id/delete", authed, async (req, res) => { await P.removeDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=removed`); });
 
 web.get("/account", authed, (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!)));
 const needPassword = async (req: Request, value: unknown) => { if (!(await U.checkPassword(s(value).slice(0, 200), req.user!.password_hash))) throw new UserError("Неверный пароль"); };
