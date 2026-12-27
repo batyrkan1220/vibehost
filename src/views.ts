@@ -82,22 +82,20 @@ const live = html`<span class="live">Работает</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
 export const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
 /** Басты беттегі түсіндірме: чатқа жаздыңыз, платформа іске қосты, адамдар сілтемемен ашты. JS жоқ болса, дайын күйі тұрады. */
-const SCENES = [
-  { ask: "Сделай сайт кофейни с меню и опубликуй", files: ["Главная", "Меню", "Фото"], slug: "coffee" },
-  { ask: "Сделай онлайн-запись в барбершоп", files: ["Календарь", "Сервер", "База"], slug: "barber" },
-  { ask: "Сделай список заявок для менеджеров", files: ["Список", "Сервер", "База"], slug: "crm" },
+const ASK = { ask: "Создай мне сайт магазина одежды", files: ["Главная", "Каталог", "Корзина"], slug: "odezhda" };
+/** Киім суреттері: пішіні, қосымша сызығы. */
+const WEAR: [string, string, string, string][] = [
+  ["Футболка", "w1", "M23 9L7 18l6 13 6-3v28h26V28l6 3 6-13L41 9c-3 6-15 6-18 0z", "M23 9c3 9 15 9 18 0"],
+  ["Худи", "w2", "M22 13c0-10 20-10 20 0l11 7 6 32-8 2-5-20v23H18V34l-5 20-8-2 6-32z", "M22 13c3 9 17 9 20 0M24 42h16l3 9H21zM29 20v8M35 20v8"],
+  ["Брюки", "w3", "M18 7h28l5 50H37l-5-31-5 31H13z", "M18 13h28M32 13v13"],
 ];
-const MADE = [
-  html`<h4>Кофейня на углу</h4><ul class="m-menu"><li>Капучино<i></i>300 мл</li><li>Латте<i></i>400 мл</li><li>Раф<i></i>300 мл</li></ul><b class="m-btn" data-tap>Заказать</b><p class="m-ok">Заказ отправлен</p>`,
-  html`<h4>Запись на стрижку</h4><ul class="m-time"><li>10:00</li><li class="off">11:00</li><li>12:00</li><li data-tap>14:00</li><li class="off">15:00</li><li>16:00</li></ul><b class="m-btn">Записаться</b><p class="m-ok">Вы записаны на 14:00</p>`,
-  html`<h4>Заявки</h4><ul class="m-list"><li>Айгерим<em data-tap>Новая</em></li><li>Тимур<em>В работе</em></li><li>Ольга<em>Готово</em></li></ul><p class="m-ok">Менеджер взял заявку</p>`,
-];
-const stage = () => html`<figure class="how" id="stage" data-scenes="${JSON.stringify(SCENES.map((s) => ({ ...s, url: config.siteLabel(s.slug) })))}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
-<ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-me on" data-ask>${SCENES[0]!.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${SCENES[0]!.files.map((f) => html`<li class="on">${f}</li>`)}</ul></div></li>
+const wear = html`<div class="m-top"><h4>Гардероб</h4><span>Каталог</span><span>О нас</span></div><ul class="m-wear">${WEAR.map(([n, c, d, l]) => html`<li class="${c}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="${d}"/><path class="seam" d="${l}"/></svg><span>${n}</span></li>`)}</ul><b class="m-btn" data-tap>В корзину</b><p class="m-ok">Добавлено в корзину</p>`;
+const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" data-url="${config.siteLabel(ASK.slug)}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
+<ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-me on">${ASK.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${ASK.files.map((f) => html`<li class="on">${f}</li>`)}</ul></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
 <li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><ul>${["Файлы получены", "Адрес и https включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span data-url>${config.siteLabel(SCENES[0]!.slug)}</span></p>${MADE.map((m, n) => html`<div class="made"${n ? " hidden" : ""}>${m}</div>`)}</div></li></ol>
+<li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span>${config.siteLabel(ASK.slug)}</span></p><div class="made">${wear}</div></div></li></ol>
 <button type="button" id="st-pause" hidden>Пауза</button></figure>`;
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
