@@ -71,7 +71,7 @@ ${o.project && html`<nav class="sub" aria-label="Разделы проекта">
 
 /** Клиент домендерінде көрсетілетін дербес бет. */
 export const notice = (title: string, body: string) => "<!doctype html>" + html`<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;box-sizing:border-box;font:18px/1.5 system-ui,sans-serif;color:#000;background:#fff}h1{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 8px}p{margin:0;max-width:46ch}a{color:#463cd3}footer{margin-top:32px;font-size:15px}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;box-sizing:border-box;font:18px/1.5 system-ui,sans-serif;color:#000;background:#fff}h1{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 8px}p{margin:0;max-width:46ch}a{color:#0d0d0d}footer{margin-top:32px;font-size:15px}</style>
 <h1>${title}</h1><p>${body}</p><footer><a href="${config.origin}">${B}</a></footer></html>`.s;
 
 /* ---------- Ашық беттер ---------- */
@@ -91,7 +91,7 @@ const OFFER: [string, string, string, boolean][] = [
 /** Басты беттегі тірі схема: жобаның үлгісі. */
 const stage = () => {
   const node = (id: string, ic: V, name: string, sub: string, st: string, wires = "") => html`<li class="node" data-node="${id}">${wires.split(" ").filter(Boolean).map((w) => html`<i class="wire ${w}"></i>`)}<span class="nic">${ic}</span><div><b>${name}</b><small data-sub>${sub}</small></div><span class="live" data-st>${st}</span></li>`;
-  return html`<figure class="stage" id="stage"><svg class="land" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true"><path fill="#cfcbfa" d="M0 210L330 60Q400 28 470 60L1200 390V560H0z"/><path fill="#a39cf3" d="M0 330L640 170Q720 150 800 172L1200 290V560H0z"/><path fill="#7167e6" d="M0 420L250 350Q330 330 410 352L1200 470V560H0z"/><path fill="#463cd3" d="M0 520L760 420Q840 410 920 424L1200 480V560H0z"/></svg>
+  return html`<figure class="stage" id="stage"><svg class="land" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true"><path fill="#e6e6e6" d="M0 210L330 60Q400 28 470 60L1200 390V560H0z"/><path fill="#bdbdbd" d="M0 330L640 170Q720 150 800 172L1200 290V560H0z"/><path fill="#5c5c5c" d="M0 420L250 350Q330 330 410 352L1200 470V560H0z"/><path fill="#333333" d="M0 520L760 420Q840 410 920 424L1200 480V560H0z"/></svg>
 <div class="st-top"><p>katalog-2027</p><span>Пример проекта</span><button type="button" id="st-pause" class="btn line" hidden>Пауза</button></div>
 <ul class="nodes" aria-label="Claude пишет код, ${B} публикует его и держит сайт в работе">
 ${node("claude", claudeMark(22), "Claude", "Ваш чат", "Подключён", "h v")}
@@ -108,12 +108,30 @@ ${node("db", icon("postgres"), "База данных", "Postgres", "Работ�
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}: с адресом, версиями, логами и статусом работы.</p>
-<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="/connect">Подключить Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
+<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
 ${stage()}</section>
-<section id="how" class="wrap band"><h2>Как это работает</h2><ol class="flow">
-<li><b>Вы</b><h3>Ставите задачу</h3><p>Пишете в чате Claude обычными словами, на русском или казахском.</p></li>
-<li><b>${claudeMark(16)}Claude</b><h3>Пишет код и публикует</h3><p>Создаёт проект, записывает файлы, вносит правки и запускает публикацию.</p></li>
-<li><b>${B}</b><h3>Держит проект в работе</h3><p>Выдаёт адрес с https, хранит версии, пишет логи и показывает статус.</p></li></ol></section>
+<section id="how" class="wrap band"><h2>Пишете в чат. Проект работает.</h2><ol class="flow">
+<li><h3>Поставьте задачу</h3><p>Опишите в чате Claude, что нужно. Обычными словами, на русском или казахском.</p>
+<div class="shot chat" aria-hidden="true"><p>Сделай панель учёта заявок и опубликуй на ${B}</p><span>${claudeMark(16)}Создаю проект zayavki</span></div></li>
+<li><h3>Claude пишет код</h3><p>Он создаёт файлы, проверяет их и сам запускает публикацию. Терминал не нужен.</p>
+<pre class="shot con" aria-hidden="true"><b>create_project</b> zayavki
+<b>write_files</b>    index.html, app.js
+<b>deploy</b>         версия 1
+<i>Версия 1 опубликована</i></pre></li>
+<li><h3>${B} держит в работе</h3><p>Выдаёт адрес с https, хранит версии, пишет логи и показывает статус.</p>
+<div class="shot card3" aria-hidden="true"><p><b>zayavki</b>${live}</p><code>${config.siteLabel("zayavki")}</code><dl><div><dt>Версия</dt><dd>v1</dd></div><div><dt>Ответ</dt><dd>8 мс</dd></div><div><dt>Ошибки</dt><dd>0</dd></div></dl></div></li></ol></section>
+<section class="wrap band"><div class="cells">
+<div><h2>Вернуть прошлую версию можно одной кнопкой</h2><p>Хранятся последние ${config.keepVersions} версий. Неудачная правка не страшна.</p>
+<ul class="mini-rows" aria-hidden="true"><li><code>v14</code><span>Новая форма заявки</span><span class="live">На сайте</span></li><li><code>v13</code><span>Исправлен телефон</span><em>Вернуть</em></li><li><code>v12</code><span>Добавлен фильтр</span><em>Вернуть</em></li></ul></div>
+<div><h2>Логи идут в реальном времени</h2><p>Видно каждую публикацию, каждый запрос и причину каждой ошибки.</p>
+<pre class="con" aria-hidden="true">12:04:31 INFO  Начинаем публикацию
+12:04:32 <i>OK</i>    Версия 14 опубликована
+12:04:40 200   GET /
+12:04:52 <u>404</u>   GET /old  такой страницы нет</pre></div>
+<div><h2>Сервер, база и боты в одном проекте</h2><p>Код на Node.js или Python, Postgres, задачи по расписанию. Тариф «Про».</p>
+<ul class="mini-rows" aria-hidden="true">${(["web", "postgres", "worker", "cron"] as const).map((t) => html`<li>${icon(t)}<span>${PLAIN[t][0]}</span><code>${TYPES[t].title}</code></li>`)}</ul></div>
+<div><h2>Ключи и пароли хранятся отдельно от кода</h2><p>Значения зашифрованы. Claude видит только имена переменных.</p>
+<ul class="mini-rows" aria-hidden="true"><li><code>BOT_TOKEN</code><span class="dots">••••••••••••</span></li><li><code>PAY_KEY</code><span class="dots">••••••••••••</span></li><li><code>SMTP_PASSWORD</code><span class="dots">••••••••••••</span></li></ul></div></div></section>
 <section id="services" class="wrap band"><h2>Что можно запустить</h2><div class="scroll"><table class="grid"><thead><tr><th>Тип</th><th>Для чего</th><th>Среда</th><th>Тариф</th></tr></thead><tbody>${OFFER.map(([t, w, e, server]) => html`<tr><td><b>${t}</b></td><td>${w}</td><td><code>${e}</code></td><td>${server ? "Про" : "Любой"}</td></tr>`)}</tbody></table></div></section>
 <section id="specs" class="wrap band"><h2>Характеристики</h2><dl class="specs">
 <div><dt>Подключение</dt><dd>MCP, вход через OAuth 2.1</dd></div><div><dt>Регион</dt><dd>${config.region}</dd></div>
@@ -122,7 +140,7 @@ ${stage()}</section>
 <div><dt>Свой домен</dt><dd>На тарифах «Бизнес» и «Про»</dd></div><div><dt>Перенос</dt><dd>Загрузка и выгрузка архивом ZIP</dd></div></dl></section>
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
 ${GENERAL()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
-<section class="wrap band end"><h2>Разверните первый проект</h2><p>Подключение Claude делается один раз.</p><a class="btn big" href="/signup">Начать бесплатно</a></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
+<section class="end"><div class="wrap"><h2>Разверните первый проект сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a><a class="btn big ghost" href="/connect">Подключить Claude</a></p></div></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
 
 /** Басты бетте де, FAQ-та да тұратын сұрақтар. */
 const GENERAL = () => html`<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше платно: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
@@ -274,7 +292,7 @@ const guide = (u: User | undefined) => html`<section class="guide"><div class="g
 <li data-at="0"><b>Откройте «Плагины» в Claude</b><span>Пункт в меню слева или <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">claude.ai/customize/connectors</a></span></li>
 <li data-at="3"><b>Добавьте пользовательский коннектор</b><span>Назовите его ${B} и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></span></li>
 <li data-at="11.6"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
-<li data-at="16.3"><b>Напишите, какой сайт нужен</b><span>Claude сделает его и пришлёт ссылку</span></li></ol>
+<li data-at="16.3"><b>Напишите, что нужно создать</b><span>Claude сделает проект и пришлёт ссылку</span></li></ol>
 <p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a></p></div>
 <figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure></section>
 <p class="fine">Кнопка сразу выполнит шаги 1 и 2: останется проверить поля и нажать «Добавить». Окно Claude в видео показано схематично. Если у вас английский интерфейс, ищите Plugins, Add и Add custom connector.</p>`;
@@ -315,7 +333,7 @@ const runtimeOf = (x: Service) => (x.runtime ? RUNTIME[x.runtime] : x.type === "
 
 const chart = (days: Visits["days"]) => {
   const max = Math.max(4, ...days.map((d) => d.people)), day = (x: string) => `${x.slice(8)}.${x.slice(5, 7)}`;
-  return html`<figure class="chart"><svg viewBox="0 0 900 180" role="img" aria-label="Посетители по дням за 30 дней, максимум за день: ${Math.max(...days.map((d) => d.people))}"><path d="M0 159.5H900" stroke="#d7d7df"/>${days.map((d, i) => { const h = Math.round((d.people / max) * 145); return html`<rect x="${i * 30 + 4}" y="${159 - Math.max(h, d.people ? 3 : 0)}" width="22" height="${Math.max(h, d.people ? 3 : 0)}" fill="#463cd3"><title>${day(d.day)}: ${plural(d.people, "посетитель", "посетителя", "посетителей")}</title></rect>`; })}</svg><figcaption><span>${day(days[0]!.day)}</span><span>${day(days[14]!.day)}</span><span>сегодня</span></figcaption></figure>`;
+  return html`<figure class="chart"><svg viewBox="0 0 900 180" role="img" aria-label="Посетители по дням за 30 дней, максимум за день: ${Math.max(...days.map((d) => d.people))}"><path d="M0 159.5H900" stroke="#d7d7df"/>${days.map((d, i) => { const h = Math.round((d.people / max) * 145); return html`<rect x="${i * 30 + 4}" y="${159 - Math.max(h, d.people ? 3 : 0)}" width="22" height="${Math.max(h, d.people ? 3 : 0)}" fill="#0d0d0d"><title>${day(d.day)}: ${plural(d.people, "посетитель", "посетителя", "посетителей")}</title></rect>`; })}</svg><figcaption><span>${day(days[0]!.day)}</span><span>${day(days[14]!.day)}</span><span>сегодня</span></figcaption></figure>`;
 };
 
 const logTime = (d: Date) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(d);

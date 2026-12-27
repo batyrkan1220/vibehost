@@ -1,11 +1,11 @@
 """Нұсқаулық видеосын салады. Домен не атау өзгерсе, қайта іске қосыңыз:
-python3 tools/video/render.py --brand Tapbase --host tapbase.kz --site lavka.tapbase.site
+python3 tools/video/render.py --brand Tapbase --host tapbase.kz --site zayavki.tapbase.site
 Керегі: pip install playwright, Chrome және ffmpeg."""
 import argparse, asyncio, pathlib, subprocess, urllib.parse
 from playwright.async_api import async_playwright
 
 a = argparse.ArgumentParser()
-a.add_argument("--brand", default="Tapbase"); a.add_argument("--host", default="tapbase.onrender.com"); a.add_argument("--site", default="tapbase-sites.onrender.com/lavka")
+a.add_argument("--brand", default="Tapbase"); a.add_argument("--host", default="tapbase.onrender.com"); a.add_argument("--site", default="tapbase-sites.onrender.com/zayavki")
 a.add_argument("--stills", help="видео орнына осы секундтардағы кадрлар: 2,7,12"); a.add_argument("--chrome", default="/usr/bin/google-chrome")
 A = a.parse_args()
 here = pathlib.Path(__file__).resolve().parent
