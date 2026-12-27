@@ -93,12 +93,12 @@ const WEAR: [string, string, string, string][] = [
 ];
 const wear = html`<div class="m-top"><h4>Гардероб</h4><span>Каталог</span><span>О нас</span></div><ul class="m-wear">${WEAR.map(([n, c, d, l]) => html`<li class="${c}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="${d}"/><path class="seam" d="${l}"/></svg><span>${n}</span></li>`)}</ul><b class="m-btn" data-tap>В корзину</b><p class="m-ok">Добавлено в корзину</p>`;
 const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" data-url="${config.siteLabel(ASK.slug)}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
-<ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-me on">${ASK.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${ASK.files.map((f) => html`<li class="on">${f}</li>`)}</ul></div></li>
+<ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-hi">Что сделаем сегодня?</p><p class="h-me on">${ASK.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${ASK.files.map((f) => html`<li class="on">${f}</li>`)}</ul><p class="h-in"><span data-ph="Напишите, что нужно"></span><i></i></p></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><ul>${["Файлы получены", "Адрес и https включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
+<li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><img class="h-pic" src="${asset("server.webp")}" width="1000" height="1068" alt="" loading="lazy"><ul>${["Файлы получены", "Адрес и https включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span>${config.siteLabel(ASK.slug)}</span></p><div class="made">${wear}</div></div></li></ol>
-<button type="button" id="st-pause" hidden>Пауза</button></figure>`;
+<li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span>${config.siteLabel(ASK.slug)}</span></p><div class="made">${wear}</div><div class="skel"><i></i><i></i><i></i><i></i><i></i></div></div></li></ol>
+<div class="h-bar" aria-hidden="true"><i></i><i></i><i></i></div><button type="button" id="st-pause" hidden>Пауза</button></figure>`;
 export const landing = () => html`
 <section class="hero wrap"><div class="hero-in"><div><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>

@@ -184,22 +184,22 @@ if (envAdd) {
 const stage = document.getElementById("stage");
 if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   const $ = (s) => stage.querySelector(s), $$ = (s) => [...stage.querySelectorAll(s)], ask = stage.dataset.ask, link = stage.dataset.url;
-  const steps = $$("ol>li:not(.h-way)"), ways = $$(".h-way"), rows = $$(".h-srv li"), files = $$(".h-files li"), made = $(".made"), tap = $("[data-tap]"), url = $(".h-url span"), box = $(".h-site"), me = $(".h-me"), ai = $(".h-ai"), pause = $("#st-pause");
+  const small = matchMedia("(max-width:760px)"), segs = $$(".h-bar i"), chat = $(".h-chat"), draft = $(".h-in span"), steps = $$("ol>li:not(.h-way)"), ways = $$(".h-way"), rows = $$(".h-srv li"), files = $$(".h-files li"), made = $(".made"), tap = $("[data-tap]"), url = $(".h-url span"), box = $(".h-site"), me = $(".h-me"), ai = $(".h-ai"), pause = $("#st-pause");
   let seen = false, held = false;
   new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.1 }).observe(stage);
   pause.hidden = false;
   pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; });
   // Уақыт тек көрініс жүріп тұрғанда өтеді. fn 0-ден 1-ге дейінгі үлесін алады.
   const play = async (ms, fn) => { let t = 0, last = performance.now(); while (t < ms) { await new Promise(requestAnimationFrame); const now = performance.now(); if (!held && seen && !document.hidden) { t += Math.min(50, now - last); fn?.(Math.min(1, t / ms)); } last = now; } };
-  const step = (n) => steps.forEach((li, i) => (li.className = i < n ? "done" : i === n ? "now" : ""));
-  const send = async (w) => { w.classList.add("run"); await play(800, (p) => w.style.setProperty("--x", p * p * (3 - 2 * p))); w.classList.remove("run"); };
+  const step = (n) => [steps, segs].forEach((all) => all.forEach((x, i) => (x.className = i < n ? "done" : i === n ? "now" : "")));
+  const send = async (w) => { if (small.matches) return play(250); w.classList.add("run"); await play(800, (p) => w.style.setProperty("--x", p * p * (3 - 2 * p))); w.classList.remove("run"); };
   (async () => {
     for (;;) {
-      stage.classList.add("playing"); [me, ai, ...files, ...rows].forEach((x) => x.classList.remove("on", "go")); box.className = "h-box h-site"; made.classList.remove("said"); tap.classList.remove("hit"); me.textContent = "";
-      step(0); await play(350); me.classList.add("on");
-      await play(1500, (p) => (me.textContent = ask.slice(0, Math.ceil(p * ask.length))));
-      await play(450); ai.classList.add("on"); await play(350);
-      for (const f of files) { f.classList.add("on"); await play(200); }
+      stage.classList.add("playing"); [me, ai, ...files, ...rows].forEach((x) => x.classList.remove("on", "go")); box.className = "h-box h-site"; made.classList.remove("said"); tap.classList.remove("hit"); chat.className = "h-box h-chat"; draft.textContent = ""; me.textContent = ask;
+      step(0); await play(500);
+      await play(1500, (p) => (draft.textContent = ask.slice(0, Math.ceil(p * ask.length))));
+      await play(350); draft.textContent = ""; chat.classList.add("sent"); me.classList.add("on"); await play(550); ai.classList.add("on"); await play(350);
+      chat.classList.add("packed"); for (const f of files) { f.classList.add("on"); await play(200); }
       await play(400); await send(ways[0]); step(1);
       for (const r of rows) { r.classList.add("go"); await play(620); r.classList.remove("go"); r.classList.add("on"); }
       await play(300); await send(ways[1]); step(2); url.textContent = ""; box.classList.add("typed");
@@ -246,7 +246,7 @@ if (fx && cmds && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     again.hidden = true; put(true); const all = [...fx.querySelectorAll("[data-s]")]; all.forEach((li) => li.classList.remove("on"));
     AT.forEach((ms, s) => setTimeout(() => { all.forEach((li) => li.dataset.s == s && li.classList.add("on")); if (s === 7) put(false); if (s === 9) again.hidden = false; }, ms));
   };
-  fx.classList.add("play"); put(true); again.addEventListener("click", run); once(fx, run, 0.3);
+  fx.classList.add("play"); put(true); again.addEventListener("click", run); once(fx, run, 0.12);
   cmds.classList.add("wait"); once(cmds, () => cmds.classList.remove("wait"), 0.35);
 }
 
@@ -279,3 +279,15 @@ for (const box of document.querySelectorAll(".burger,.acct")) {
   addEventListener("click", (e) => { if (box.open && (e.target.closest("nav a,.acct-menu a") || !box.contains(e.target))) box.open = false; });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && box.open) { box.open = false; box.firstElementChild.focus(); } });
 }
+
+// Бет ауысқанда жоғарыда жүктелу сызығы: экран «қатып қалғандай» көрінбейді.
+const bar = Object.assign(document.createElement("div"), { className: "loading" });
+document.body.append(bar);
+let stop; const go = () => { bar.classList.add("on"); clearTimeout(stop); stop = setTimeout(() => bar.classList.remove("on"), 12000); };
+addEventListener("click", (e) => {
+  const a = e.target.closest?.("a[href]");
+  if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || a.target || a.hasAttribute("download") || a.origin !== location.origin || /\/zip$|file=1|backup|\.dump/.test(a.href)) return;
+  if (a.pathname + a.search !== location.pathname + location.search || !a.hash) go();
+});
+addEventListener("submit", (e) => { if (!e.defaultPrevented) go(); });
+addEventListener("pageshow", () => bar.classList.remove("on"));
