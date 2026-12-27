@@ -86,13 +86,6 @@ export async function tlsAllowed(host: string): Promise<boolean> {
   return host === config.sitesDomain || !!(await find(host));
 }
 
-function refererSlug(req: Request): string | undefined {
-  const r = req.headers.referer;
-  if (!config.sitesPathMode || !r || !URL.canParse(r)) return undefined;
-  const u = new URL(r);
-  return u.hostname === config.sitesDomain ? /^\/([a-z0-9-]+)\//.exec(u.pathname)?.[1] : undefined;
-}
-
 type SiteFile = { hash: string; data: Buffer };
 /** Жарияланған нұсқа ешқашан өзгермейді, сондықтан файлын жадта ұстай береміз. Ең көп ашылғаны қалады. */
 const cache = new Map<string, SiteFile | undefined>();
@@ -114,23 +107,8 @@ async function file(version: string, path: string): Promise<SiteFile | undefined
 }
 
 export async function serveSite(req: Request, res: Response): Promise<void> {
-  let host = req.hostname.toLowerCase();
-  let sitePath = req.path;
-  if (host === config.sitesDomain) {
-    const m = config.sitesPathMode ? /^\/([a-z0-9-]+)(\/.*)?$/.exec(req.path) : null;
-    if (!m) {
-      // Сайт коды "/css/a.css" деп жазса, қай сайттан сұралғанын Referer арқылы табамыз.
-      const from = refererSlug(req);
-      return void res.redirect(302, from ? `/${from}${req.url}` : config.origin);
-    }
-    if (!(await find(`${m[1]}.${config.sitesDomain}`))) {
-      const from = refererSlug(req);
-      if (from && from !== m[1]) return void res.redirect(302, `/${from}${req.url}`);
-    }
-    if (!m[2]) return void res.redirect(301, `/${m[1]}/`);
-    host = `${m[1]}.${config.sitesDomain}`;
-    sitePath = m[2];
-  }
+  const host = req.hostname.toLowerCase(), sitePath = req.path;
+  if (host === config.sitesDomain) return void res.redirect(302, config.origin);
   const site = await find(host);
   const page = (code: number, title: string, body: string) => void res.status(code).set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").type("html").send(notice(title, body));
   if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");

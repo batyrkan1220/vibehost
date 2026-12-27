@@ -17,12 +17,11 @@ const sitesDomain = req("SITES_DOMAIN").toLowerCase();
 /* Клиент сайттары платформаның өз доменінде тұруы мүмкін (аты.tapcloud.dev). Ол тек https-пен қауіпсіз:
    сессия cookie-і __Host- түрінде болады, оны көрші субдомен оқи да, ауыстыра да алмайды.
    Бөлек домен бәрібір сенімдірек: бір клиенттің алаяқ сайты платформаның өз доменін қара тізімге түсіре алмайды. */
-if (sitesDomain.endsWith("." + baseUrl.hostname) || (sitesDomain === baseUrl.hostname && (baseUrl.protocol !== "https:" || process.env.SITES_PATH_MODE === "true"))) {
+if (sitesDomain.endsWith("." + baseUrl.hostname) || (sitesDomain === baseUrl.hostname && baseUrl.protocol !== "https:")) {
   throw new Error("SITES_DOMAIN бөлек домен не платформаның https доменінің өзі болуы керек");
 }
 
-const sitesPathMode = process.env.SITES_PATH_MODE === "true";
-const appsEnabled = !sitesPathMode && (process.env.COMPOSE_PROFILES || "").split(",").includes("apps");
+const appsEnabled = (process.env.COMPOSE_PROFILES || "").split(",").includes("apps");
 const secretsKey = process.env.SECRETS_KEY || "";
 if (appsEnabled && secretsKey.length < 32) throw new Error("COMPOSE_PROFILES=apps үшін .env ішінде SECRETS_KEY керек (openssl rand -hex 32)");
 
@@ -48,19 +47,15 @@ export const config = {
   secure: baseUrl.protocol === "https:",
   mcpUrl: new URL("/mcp", baseUrl),
   sitesDomain,
-  /** Wildcard домен жоқ жерде (Render): сайттар sites-домен/slug/ түрінде ашылады. Тек сынаққа: клиенттер бір origin бөліседі. */
-  sitesPathMode,
   /** Адрестің адамға көрсетілетін түрі */
-  siteLabel: (slug: string) => (sitesPathMode ? `${sitesDomain}/${slug}` : `${slug}.${sitesDomain}`),
+  siteLabel: (slug: string) => `${slug}.${sitesDomain}`,
   serverInKz: process.env.SERVER_IN_KZ !== "false",
   /** Клиентке көрсетілетін орын: сервер қай жерде тұр */
   region: process.env.SERVER_REGION || (process.env.SERVER_IN_KZ !== "false" ? "Казахстан" : "Не указан"),
-  /** Алдындағы желі клиент IP-ін бөлек тақырыппен берсе (Cloudflare: cf-connecting-ip) */
-  clientIpHeader: (process.env.CLIENT_IP_HEADER || "").toLowerCase(),
   adminEmail: (process.env.ADMIN_EMAIL || "").trim().toLowerCase(),
   /** Тек жергілікті әзірлеу үшін: http://slug.localhost:3000 */
   sitesUrl: (slug: string) =>
-    sitesPathMode ? `${baseUrl.protocol}//${sitesDomain}${baseUrl.protocol === "https:" ? "" : `:${baseUrl.port || 80}`}/${slug}/` : baseUrl.protocol === "https:" ? `https://${slug}.${sitesDomain}` : `http://${slug}.${sitesDomain}:${baseUrl.port || 80}`,
+    baseUrl.protocol === "https:" ? `https://${slug}.${sitesDomain}` : `http://${slug}.${sitesDomain}:${baseUrl.port || 80}`,
   serverIp: process.env.SERVER_IP || "",
   whatsapp: (process.env.WHATSAPP_NUMBER || "").replace(/\D/g, ""),
   legalName: process.env.LEGAL_NAME || "",

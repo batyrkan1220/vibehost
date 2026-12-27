@@ -6,7 +6,7 @@ import { startLive, stopLive } from "./live.js";
 import { flushVisits } from "./stats.js";
 
 await migrate();
-// Shell жоқ ортада (Render) админ осылай тағайындалады. Алдымен тіркеліп, содан кейін ғана ADMIN_EMAIL қойыңыз.
+// Админ осылай да тағайындалады. Алдымен тіркеліп, содан кейін ғана ADMIN_EMAIL қойыңыз.
 if (config.adminEmail) await q("update users set is_admin = true where email = $1", [config.adminEmail]);
 const jobs = startJobs();
 void startLive();

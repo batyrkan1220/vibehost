@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import { FakeGitHub } from "./fake-github.js";
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:5432/vibehost_test";
-Object.assign(process.env, { BASE_URL: "http://localhost:3997", SITES_DOMAIN: "sites.test", SITES_PATH_MODE: "true", SECRETS_KEY: "k".repeat(40), GITHUB_API: "http://127.0.0.1:3996", GITHUB_WEB: "http://127.0.0.1:3996" });
+Object.assign(process.env, { BASE_URL: "http://localhost:3997", SITES_DOMAIN: "sites.test", SECRETS_KEY: "k".repeat(40), GITHUB_API: "http://127.0.0.1:3996", GITHUB_WEB: "http://127.0.0.1:3996" });
 const { pool, migrate, one } = await import("../src/db.js");
 const { createApp } = await import("../src/app.js");
 const G = await import("../src/github.js"), P = await import("../src/projects.js"), U = await import("../src/users.js");
