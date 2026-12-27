@@ -87,7 +87,7 @@ web.post("/signup", limit(60, 10), form, async (req, res) => {
     res.redirect(303, b.next ? safeNext(b.next) : "/connect");
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
-    page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone) }, s(b.next)), { status: 400, flash: { kind: "err", text: e.message } });
+    page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone) }, s(b.next), e.message), { status: 400 });
   }
 });
 web.get("/login", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Вход", V.loginPage("", s(req.query.next)))));
@@ -99,7 +99,7 @@ web.post("/login", limit(15, 30), form, limit(15, 10, (r) => "e:" + s(r.body?.em
     res.redirect(303, safeNext(b.next));
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
-    page(req, res, "Вход", V.loginPage(s(b.email), s(b.next)), { status: 400, flash: { kind: "err", text: e.message } });
+    page(req, res, "Вход", V.loginPage(s(b.email), s(b.next), e.message), { status: 400 });
   }
 });
 web.post("/logout", form, async (req, res) => { await U.endSession(req, res); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });

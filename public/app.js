@@ -291,3 +291,32 @@ addEventListener("click", (e) => {
 });
 addEventListener("submit", (e) => { if (!e.defaultPrevented) go(); });
 addEventListener("pageshow", () => bar.classList.remove("on"));
+
+// Кіру формалары: құпиясөзді көрсету, ұзындығы, Caps Lock, телефон пішімі.
+for (const input of document.querySelectorAll(".auth input[type=password],.stack input[type=password]")) {
+  const wrap = document.createElement("span"), eye = document.createElement("button"), hint = input.parentElement.querySelector("small"), base = hint?.textContent, fresh = input.autocomplete === "new-password";
+  wrap.className = "pw"; eye.type = "button"; eye.setAttribute("aria-label", "Показать пароль"); eye.setAttribute("aria-pressed", "false");
+  eye.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-6.500 10-6.500S22 12 22 12s-4 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z"/><path class="off" d="M4 4l16 16"/></svg>';
+  input.replaceWith(wrap); wrap.append(input, eye);
+  eye.addEventListener("click", () => { const on = input.type === "password"; input.type = on ? "text" : "password"; eye.setAttribute("aria-pressed", on); input.focus(); });
+  input.form.addEventListener("submit", () => { input.type = "password"; });
+  const note = hint || wrap.insertAdjacentElement("afterend", document.createElement("small"));
+  let caps = false;
+  const say = () => { const n = 8 - input.value.length, left = n === 1 ? "символ" : n < 5 ? "символа" : "символов"; note.className = caps ? "caps" : fresh && input.value && n <= 0 ? "good" : ""; note.textContent = caps ? "Включён Caps Lock" : !fresh || !input.value ? base || "" : n > 0 ? `Ещё ${n} ${left}` : "Длина подходит"; };
+  input.addEventListener("input", say);
+  input.addEventListener("keyup", (e) => { const on = !!e.getModifierState?.("CapsLock"); if (on !== caps) { caps = on; say(); } });
+  input.addEventListener("blur", () => { caps = false; say(); });
+}
+const tel = document.querySelector(".auth input[type=tel]");
+// Теріп жатқанда тек +7 не 8-ден басталса пішімдейміз. Кодсыз 701… нөмірін адам өрістен шыққанда ғана толықтырамыз, әйтпесе қате нөмір шығады.
+const phone = (done) => {
+  let d = tel.value.replace(/\D/g, ""); const plus = tel.value.trim()[0] === "+";
+  if (!plus && done && d.length === 10 && d[0] === "7") d = "7" + d;
+  else if (!plus && d[0] === "8") d = "7" + d.slice(1);
+  else if (!plus && !(done && d.length === 11 && d[0] === "7")) return;
+  if (d[0] !== "7" || d.length > 11) return;
+  tel.value = ["+7", d.slice(1, 4), d.slice(4, 7), d.slice(7, 9), d.slice(9, 11)].filter(Boolean).join(" ");
+};
+tel?.addEventListener("input", (e) => { if (tel.selectionStart === tel.value.length && e.inputType !== "deleteContentBackward") phone(false); });
+tel?.addEventListener("change", () => phone(true));
+if (matchMedia("(min-width:861px) and (hover:hover)").matches) [...document.querySelectorAll(".auth input:not([type=hidden],[type=checkbox])")].find((i) => !i.value)?.focus();
