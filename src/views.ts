@@ -147,8 +147,8 @@ const stage = () => {
 };
 const CSS_SIZE = (() => { const css = readFileSync(new URL("../public/style.css", import.meta.url)); return `${Math.round(css.length / 1024)} КБ → ${Math.round(gzipSync(css).length / 1024)} КБ`; })();
 export const landing = () => html`
-<section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>${config.serverInKz ? "Проекты из Claude на быстром сервере в Казахстане" : "Проекты из Claude, которые открываются быстро"}</h1>
-<p class="lead">Опишите проект в чате Claude. Он напишет код, а ${B} откроет его ${config.serverInKz ? "на сервере внутри страны" : "по своему адресу в интернете"}. Ваши клиенты не ждут загрузки.</p>
+<section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
+<p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
 ${stage()}</section>
 <section id="speed" class="wrap speed"><h2>Скорость и сервер</h2><ul class="fast"><li><b>Из памяти</b><p>Страницы и картинки не читаются с диска при каждом заходе.</p></li><li><b>${CSS_SIZE}</b><p>Файлы приходят сжатыми. Пример: стили этой страницы.</p></li><li><b>0 КБ</b><p>При втором заходе браузер не скачивает то, что не менялось.</p></li>${config.serverInKz ? html`<li><b>Казахстан</b><p>Сервер внутри страны. Запрос не ездит в Европу и обратно.</p></li>` : html`<li><b>Перезапуск</b><p>Если код упал, сервер сам запускает его снова.</p></li>`}</ul></section>
