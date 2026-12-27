@@ -81,61 +81,24 @@ export const notice = (title: string, body: string) => "<!doctype html>" + html`
 const live = html`<span class="live">Работает</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
 export const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
-/** Басты беттегі тірі көрініс: Claude код жазады, код серверге ұшады, сервер жанады, сұраулар келеді. JS жоқ болса, дайын күйі тұрады. */
-const SCENES: { file: string; unit: string; ask: string; code: string; run: string[]; hits: string[] }[] = [
-  { file: "server.js", unit: "api", ask: "Сделай сервер для заявок с базой данных", code: `import http from "node:http";
-import pg from "pg";
-
-const db = new pg.Pool({
-  connectionString: process.env.DATABASE_URL,
-});
-
-http.createServer(async (req, res) => {
-  const { rows } = await db.query(
-    "select * from orders order by id desc"
-  );
-  res.setHeader("content-type", "application/json");
-  res.end(JSON.stringify(rows));
-}).listen(process.env.PORT, "0.0.0.0");`, run: ["deploy_service api", "Среда: Node.js 22", "npm install", "Запускаем на порту 8080", "Сервис api работает"], hits: ["GET /api/orders", "POST /api/orders", "GET /api/orders"] },
-  { file: "report.py", unit: "cron", ask: "Каждое утро считай заявки за вчера", code: `import os
-import psycopg
-
-# запускается каждый день в 09:00
-with psycopg.connect(os.environ["DATABASE_URL"]) as db:
-    row = db.execute(
-        """
-        select count(*), sum(total)
-        from orders
-        where created_at >= current_date - 1
-        """
-    ).fetchone()
-
-print(f"Заявок: {row[0]}, сумма: {row[1]}")`, run: ["deploy_service report", "Среда: Python 3.13", "pip install -r requirements.txt", "Расписание: 0 9 * * *", "Задача report включена"], hits: ["Заявок: 48", "Следующий запуск 09:00"] },
-  { file: "index.html", unit: "site", ask: "Покажи заявки на странице", code: `<main>
-  <h1>Заявки</h1>
-  <ul id="list"></ul>
-</main>
-
-<script type="module">
-  const res = await fetch("/api/orders");
-  const orders = await res.json();
-
-  for (const o of orders) {
-    const li = document.createElement("li");
-    li.textContent = o.name + ", " + o.phone;
-    list.append(li);
-  }
-</script>`, run: ["deploy zayavki", "Проверяем файлы", "Создана версия 7", "Включаем https", "Версия 7 опубликована"], hits: ["GET /", "GET /api/orders", "GET /"] },
+/** Басты беттегі түсіндірме: чатқа жаздыңыз, платформа іске қосты, адамдар сілтемемен ашты. JS жоқ болса, дайын күйі тұрады. */
+const SCENES = [
+  { ask: "Сделай сайт кофейни с меню и опубликуй", files: ["Главная", "Меню", "Фото"], slug: "coffee" },
+  { ask: "Сделай онлайн-запись в барбершоп", files: ["Календарь", "Сервер", "База"], slug: "barber" },
+  { ask: "Сделай список заявок для менеджеров", files: ["Список", "Сервер", "База"], slug: "crm" },
 ];
-const stage = () => {
-  const s = SCENES[0]!, lamps = html`<span class="lamps">${Array.from({ length: 14 }, () => html`<i></i>`)}</span>`;
-  const unit = (id: string, name: string, env: string) => html`<li data-unit="${id}" class="lit"><b>${name}</b><small>${env}</small>${lamps}<em>работает</em></li>`;
-  return html`<figure class="live-code" id="stage" data-scenes="${JSON.stringify(SCENES)}"><figcaption class="sr">Пример: Claude пишет код, код отправляется на ${B}, сервер запускается и отвечает на запросы.</figcaption>
-<div class="lc-top"><ol class="lc-steps">${["Код", "Отправка", "Запуск", "Запросы"].map((t) => html`<li class="done">${t}</li>`)}</ol><button type="button" id="st-pause" hidden>Пауза</button></div>
-<div class="lc-body" aria-hidden="true"><div class="lc-ed"><p class="lc-ask">${claudeMark(18)}<span>${s.ask}</span></p><div class="lc-file"><span>${s.file}</span><small>Claude</small></div><pre>${s.code}</pre></div>
-<div class="lc-side"><div class="rack"><p><b>zayavki</b><span>Пример проекта</span></p><ul>${unit("site", "site", "HTML, CSS, JS")}${unit("api", "api", "Node.js 22")}${unit("cron", "report", "Python 3.13")}${unit("db", "db", "Postgres 16")}</ul></div>
-<div class="lc-term"><ol>${s.run.map((t, n) => html`<li class="${n === 0 ? "cmd" : n === s.run.length - 1 ? "ok" : ""}">${t}</li>`)}</ol></div></div></div><canvas aria-hidden="true"></canvas></figure>`;
-};
+const MADE = [
+  html`<h4>Кофейня на углу</h4><ul class="m-menu"><li>Капучино<i></i>300 мл</li><li>Латте<i></i>400 мл</li><li>Раф<i></i>300 мл</li></ul><b class="m-btn" data-tap>Заказать</b><p class="m-ok">Заказ отправлен</p>`,
+  html`<h4>Запись на стрижку</h4><ul class="m-time"><li>10:00</li><li class="off">11:00</li><li>12:00</li><li data-tap>14:00</li><li class="off">15:00</li><li>16:00</li></ul><b class="m-btn">Записаться</b><p class="m-ok">Вы записаны на 14:00</p>`,
+  html`<h4>Заявки</h4><ul class="m-list"><li>Айгерим<em data-tap>Новая</em></li><li>Тимур<em>В работе</em></li><li>Ольга<em>Готово</em></li></ul><p class="m-ok">Менеджер взял заявку</p>`,
+];
+const stage = () => html`<figure class="how" id="stage" data-scenes="${JSON.stringify(SCENES.map((s) => ({ ...s, url: config.siteLabel(s.slug) })))}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, люди открывают его по ссылке.</figcaption>
+<ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-me on" data-ask>${SCENES[0]!.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${SCENES[0]!.files.map((f) => html`<li class="on">${f}</li>`)}</ul></div></li>
+<li class="h-way" aria-hidden="true"><i></i></li>
+<li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><ul>${["Файлы получены", "Адрес и https включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
+<li class="h-way" aria-hidden="true"><i></i></li>
+<li class="done"><h2><i>3</i>Люди открывают по ссылке</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span data-url>${config.siteLabel(SCENES[0]!.slug)}</span></p>${MADE.map((m, n) => html`<div class="made"${n ? " hidden" : ""}>${m}</div>`)}</div></li></ol>
+<button type="button" id="st-pause" hidden>Пауза</button></figure>`;
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>

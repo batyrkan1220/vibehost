@@ -212,82 +212,33 @@ if (envAdd) {
 }
 
 
-// Басты беттегі тірі код: жазылады, әріптері серверге ұшады, сервер жанады, сұраулар келеді. Көрінбегенде не «Пауза» кезінде тұрады.
+// Басты беттегі үш қадам: чат, іске қосу, дайын жоба. Көрінбегенде не «Пауза» кезінде тұрады.
 const stage = document.getElementById("stage");
 if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const $ = (s) => stage.querySelector(s), scenes = JSON.parse(stage.dataset.scenes);
-  const pre = $("pre"), term = $(".lc-term ol"), steps = [...stage.querySelectorAll(".lc-steps li")], pause = $("#st-pause"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+  const $ = (s) => stage.querySelector(s), $$ = (s) => [...stage.querySelectorAll(s)], scenes = JSON.parse(stage.dataset.scenes);
+  const steps = $$("ol>li:not(.h-way)"), ways = $$(".h-way"), rows = $$(".h-srv li"), files = $$(".h-files li"), made = $$(".made"), box = $(".h-site"), me = $(".h-me"), ai = $(".h-ai"), pause = $("#st-pause");
   let seen = false, held = false;
-  const idle = () => held || !seen || document.hidden;
-  new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.15 }).observe(stage);
+  new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.1 }).observe(stage);
   pause.hidden = false;
-  pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; stage.classList.toggle("held", held); });
-  const frame = () => new Promise(requestAnimationFrame);
-  // Уақыт тек көрініс жүріп тұрғанда өтеді. fn берілсе, 0-ден 1-ге дейінгі үлесін алады.
-  const play = async (ms, fn) => { let t = 0, last = performance.now(); while (t < ms) { await frame(); const now = performance.now(); if (!idle()) { t += Math.min(50, now - last); fn?.(Math.min(1, t / ms)); } last = now; } };
-  const step = (n, ms) => steps.forEach((li, i) => { li.className = i < n ? "done" : ""; if (i === n) { li.style.setProperty("--t", `${ms}ms`); void li.offsetWidth; li.className = "now"; } });
-  const TOKEN = /(#(?!list)[^\n]*|\/\/[^\n]*)|("""[\s\S]*?"""|"[^"\n]*")|\b(import|from|const|new|async|await|for|of|with|as|print|def|return)\b|(<\/?[a-z][a-z0-9]*|>)|([{}()[\];,.=]+)/g;
-  const paint = (code) => {
-    const out = []; let at = 0;
-    for (const m of code.matchAll(TOKEN)) {
-      if (m.index > at) out.push(code.slice(at, m.index));
-      out.push(Object.assign(document.createElement("span"), { className: m[1] ? "c" : m[2] ? "s" : m[3] || m[4] ? "k" : "p", textContent: m[0] }));
-      at = m.index + m[0].length;
-    }
-    out.push(code.slice(at));
-    return out;
-  };
-  const caret = Object.assign(document.createElement("i"), { className: "caret" });
-  const line = (cls, text, right) => {
-    const li = document.createElement("li"); li.className = cls;
-    li.append(Object.assign(document.createElement("span"), { textContent: text })); if (right) li.append(Object.assign(document.createElement("small"), { textContent: right }));
-    term.append(li); while (term.children.length > 6) term.firstElementChild.remove(); return li;
-  };
-  const unit = (id) => $(`[data-unit="${id}"]`);
-  const lamp = (u, k) => [...u.querySelectorAll(".lamps i")].forEach((x, n, all) => x.classList.toggle("on", n < k * all.length));
-  // Код әріптерін экрандағы орнынан алып, сервер жолына ұшырамыз.
-  const fly = async (u, ms) => {
-    const box = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
-    canvas.width = box.width * dpr; canvas.height = box.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = `${getComputedStyle(pre).fontSize} "Plex Mono", monospace`; ctx.textBaseline = "middle";
-    const goal = u.querySelector(".lamps").getBoundingClientRect(), gx = goal.left - box.left + goal.width / 2, gy = goal.top - box.top + goal.height / 2, view = pre.getBoundingClientRect();
-    const spots = [], walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT), range = document.createRange();
-    for (let t; (t = walk.nextNode()); ) for (let i = 0; i < t.length; i++) if (t.data[i].trim()) spots.push([t, i]);
-    const every = Math.max(1, Math.floor(spots.length / 170)), bits = [];
-    for (let i = 0; i < spots.length; i += every) {
-      const [t, n] = spots[i]; range.setStart(t, n); range.setEnd(t, n + 1); const r = range.getBoundingClientRect();
-      if (r.right > view.right || r.bottom > view.bottom) continue;
-      bits.push({ ch: t.data[n], x: r.left - box.left, y: r.top - box.top + r.height / 2, wait: (i / spots.length) * 0.55, bend: (Math.random() - 0.5) * 120 });
-    }
-    await play(ms, (p) => {
-      ctx.clearRect(0, 0, box.width, box.height); let home = 0;
-      for (const b of bits) {
-        const k = Math.max(0, Math.min(1, (p - b.wait) / 0.45)); if (k === 0) continue; if (k === 1) { home++; continue; }
-        const e = k * k * (3 - 2 * k), mx = (b.x + gx) / 2, my = (b.y + gy) / 2 + b.bend, q = 1 - e;
-        const x = q * q * b.x + 2 * q * e * mx + e * e * gx, y = q * q * b.y + 2 * q * e * my + e * e * gy;
-        ctx.globalAlpha = k < 0.1 ? k * 10 : 1; ctx.fillStyle = e > 0.45 ? "#7ee2ac" : "#ffffff";
-        if (e > 0.72) ctx.fillRect(x - 2.5, y - 2.5, 5, 5); else ctx.fillText(b.ch, x, y);
-      }
-      ctx.globalAlpha = 1; lamp(u, home / bits.length);
-    });
-    ctx.clearRect(0, 0, box.width, box.height); lamp(u, 1);
-  };
+  pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; });
+  // Уақыт тек көрініс жүріп тұрғанда өтеді. fn 0-ден 1-ге дейінгі үлесін алады.
+  const play = async (ms, fn) => { let t = 0, last = performance.now(); while (t < ms) { await new Promise(requestAnimationFrame); const now = performance.now(); if (!held && seen && !document.hidden) { t += Math.min(50, now - last); fn?.(Math.min(1, t / ms)); } last = now; } };
+  const step = (n) => steps.forEach((li, i) => (li.className = i < n ? "done" : i === n ? "now" : ""));
+  const send = async (w) => { w.classList.add("run"); await play(800, (p) => w.style.setProperty("--x", p * p * (3 - 2 * p))); w.classList.remove("run"); };
   (async () => {
     for (let n = 0; ; n = (n + 1) % scenes.length) {
-      const s = scenes[n], u = unit(s.unit), word = u.querySelector("em"), ed = $(".lc-ed");
-      ed.classList.remove("sent"); $(".lc-ask span").textContent = s.ask; $(".lc-file span").textContent = s.file; pre.replaceChildren(caret); term.replaceChildren();
-      u.className = "wait"; word.textContent = "ждёт код"; lamp(u, 0);
-      step(0, 5200); await play(700);
-      await play(4500, (p) => { pre.replaceChildren(...paint(s.code.slice(0, Math.ceil(p * s.code.length))), caret); });
-      pre.replaceChildren(...paint(s.code));
-      step(1, 3300); line("cmd", s.run[0]); u.className = "wait hot"; word.textContent = "приём"; ed.classList.add("sent");
-      await fly(u, 3300);
-      step(2, 3000); word.textContent = "запуск";
-      for (const t of s.run.slice(1, -1)) { line("", t); await play(800); }
-      line("ok", s.run.at(-1)); u.className = "lit hot"; word.textContent = "работает"; lamp(u, 0); await play(600);
-      step(3, 5000);
-      for (let k = 0; k < 5; k++) { const t = s.hits[k % s.hits.length], web = /^(GET|POST)/.test(t); if (!web && k >= s.hits.length) { await play(1000); continue; } line("", t, web ? `${t.startsWith("POST") ? 201 : 200}, ${4 + ((k * 7 + n * 3) % 9)} мс` : ""); await play(1000); }
-      u.className = "lit";
+      const s = scenes[n], tap = made[n].querySelector("[data-tap]"), url = $("[data-url]");
+      stage.classList.add("playing"); [me, ai, ...files, ...rows].forEach((x) => x.classList.remove("on", "go")); box.className = "h-box h-site";
+      made.forEach((m, i) => { m.hidden = i !== n; m.classList.remove("said"); }); tap.classList.remove("hit"); if (n === 2) tap.textContent = "Новая"; files.forEach((f, i) => (f.textContent = s.files[i])); me.textContent = "";
+      step(0); await play(350); me.classList.add("on");
+      await play(1500, (p) => (me.textContent = s.ask.slice(0, Math.ceil(p * s.ask.length))));
+      await play(450); ai.classList.add("on"); await play(350);
+      for (const f of files) { f.classList.add("on"); await play(200); }
+      await play(400); await send(ways[0]); step(1);
+      for (const r of rows) { r.classList.add("go"); await play(620); r.classList.remove("go"); r.classList.add("on"); }
+      await play(300); await send(ways[1]); step(2); url.textContent = ""; box.classList.add("typed");
+      await play(500, (p) => (url.textContent = s.url.slice(0, Math.ceil(p * s.url.length)))); box.classList.add("on");
+      await play(1300); tap.classList.add("hit"); if (n === 2) tap.textContent = "В работе"; await play(500); made[n].classList.add("said"); await play(3000);
     }
   })();
 }
