@@ -48,7 +48,8 @@ Docker, брандмауэр, swap және кілттерді өзі қояды
 
 ```bash
 cd /opt/tapcloud
-bash deploy/install.sh tapcloud.dev tapcloud.site   # домендерді қосу
+bash deploy/install.sh tapcloud.dev                 # доменді қосу, сайттар: аты.tapcloud.dev
+bash deploy/install.sh tapcloud.dev tapcloud.site   # не сайттарды бөлек доменге қою
 bash deploy/install.sh update                       # жаңа нұсқаны қою
 ```
 

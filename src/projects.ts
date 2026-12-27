@@ -53,7 +53,7 @@ export function cleanPath(p: string): string {
   return s;
 }
 
-const RESERVED = new Set("www api app admin mail smtp imap ftp ns1 ns2 mcp cdn static assets status help support login auth account billing pay oplata blog docs dev test staging root host".split(" "));
+const RESERVED = new Set("www api app admin mail smtp imap ftp ns1 ns2 mcp cdn static assets status help support login auth account billing pay oplata blog docs dev test staging root host tapcloud tapbase dashboard cabinet kabinet lk panel account accounts secure security verify signin signup register webmail autodiscover autoconfig mta-sts postmaster abuse apps sites github".split(" "));
 // Банк, төлем және мемлекеттік қызметке ұқсатып алдайтын сайттардың алдын алу.
 const BRANDS = /kaspi|halyk|homebank|egov|jusan|forte-?bank|bcc-?kz|eurasian-?bank|freedom-?bank|otbasy|kazpost|qazpost|enpf|claude|anthropic/;
 

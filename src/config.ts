@@ -14,9 +14,11 @@ function int(name: string, def: number): number {
 const baseUrl = new URL(process.env.BASE_URL || `https://${req("PLATFORM_DOMAIN")}`);
 const sitesDomain = req("SITES_DOMAIN").toLowerCase();
 
-if (sitesDomain === baseUrl.hostname || sitesDomain.endsWith("." + baseUrl.hostname)) {
-  // Клиент сайттарындағы скрипт платформа cookie-іне жете алмауы үшін домендер бөлек болуы шарт.
-  throw new Error("SITES_DOMAIN платформа доменінен бөлек домен болуы керек");
+/* Клиент сайттары платформаның өз доменінде тұруы мүмкін (аты.tapcloud.dev). Ол тек https-пен қауіпсіз:
+   сессия cookie-і __Host- түрінде болады, оны көрші субдомен оқи да, ауыстыра да алмайды.
+   Бөлек домен бәрібір сенімдірек: бір клиенттің алаяқ сайты платформаның өз доменін қара тізімге түсіре алмайды. */
+if (sitesDomain.endsWith("." + baseUrl.hostname) || (sitesDomain === baseUrl.hostname && (baseUrl.protocol !== "https:" || process.env.SITES_PATH_MODE === "true"))) {
+  throw new Error("SITES_DOMAIN бөлек домен не платформаның https доменінің өзі болуы керек");
 }
 
 const sitesPathMode = process.env.SITES_PATH_MODE === "true";

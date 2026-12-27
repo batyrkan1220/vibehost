@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # TapCloud-ты таза Ubuntu серверіне орнату. Қайта іске қосу қауіпсіз: деректер мен кілттер сақталады.
 #   bash install.sh                               уақытша адреспен (домен алғанша)
-#   bash install.sh tapcloud.dev tapcloud.site    өз домендеріңізбен
+#   bash install.sh tapcloud.dev                  бір домен: сайттар аты.tapcloud.dev болады
+#   bash install.sh tapcloud.dev tapcloud.site    екі домен: сайттар бөлек доменде (сенімдірек)
 #   bash install.sh update                        жаңа нұсқаны қою, домен өзгермейді
 # Бәрі функция ішінде: жүктеу жартысында үзілсе, скрипттің жартысы орындалып кетпейді.
 set -Eeuo pipefail
@@ -15,9 +16,9 @@ main() {
   env=$dir/.env
   if [ "$platform" = update ]; then [ -f "$env" ] || die "әлі орнатылмаған"; platform=; sites=; fi
   if [ -n "$platform" ]; then
-    [ -n "$sites" ] || die "екі домен керек: платформа және клиент сайттары"
+    sites="${sites:-$platform}"
     for d in "$platform" "$sites"; do [[ $d =~ ^([a-z0-9-]+\.)+[a-z]{2,}$ ]] || die "домен дұрыс емес: $d"; done
-    [ "$platform" != "$sites" ] || die "екі домен әртүрлі болуы шарт"
+    [[ $sites != *".$platform" ]] || die "сайттар домені платформаның субдомені бола алмайды"
   fi
   if [ ! -d "$dir" ] && ss -Hltn '( sport = :80 or sport = :443 )' | grep -q .; then die "80 не 443 порты бос емес. Бұл серверде басқа жоба тұр ма?"; fi
 

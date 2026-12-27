@@ -43,7 +43,10 @@ const strip = (h: http.IncomingHttpHeaders) => Object.fromEntries(Object.entries
 
 function proxy(req: Request, res: Response, container: string, userId: string): void {
   const up = http.request({ host: container, port: PORT, method: req.method, path: req.originalUrl, headers: { ...strip(req.headers), "x-forwarded-for": req.ip ?? "", "x-forwarded-proto": req.protocol, "x-forwarded-host": req.hostname }, timeout: 100_000 }, (r) => {
-    res.writeHead(r.statusCode ?? 502, strip(r.headers) as http.OutgoingHttpHeaders);
+    const h = strip(r.headers) as http.OutgoingHttpHeaders;
+    // Бір клиенттің коды ортақ доменге cookie қойып, көрші сайттар мен платформаға әсер ете алмайды.
+    if (h["set-cookie"] && req.hostname.endsWith("." + config.sitesDomain)) h["set-cookie"] = (h["set-cookie"] as string[]).map((c) => c.replace(/;\s*domain=[^;]*/gi, ""));
+    res.writeHead(r.statusCode ?? 502, h);
     r.on("data", (d: Buffer) => countBytes(userId, d.length));
     r.pipe(res);
     r.on("error", () => res.destroy());
