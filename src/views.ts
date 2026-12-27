@@ -92,12 +92,12 @@ const MADE = [
   html`<h4>Запись на стрижку</h4><ul class="m-time"><li>10:00</li><li class="off">11:00</li><li>12:00</li><li data-tap>14:00</li><li class="off">15:00</li><li>16:00</li></ul><b class="m-btn">Записаться</b><p class="m-ok">Вы записаны на 14:00</p>`,
   html`<h4>Заявки</h4><ul class="m-list"><li>Айгерим<em data-tap>Новая</em></li><li>Тимур<em>В работе</em></li><li>Ольга<em>Готово</em></li></ul><p class="m-ok">Менеджер взял заявку</p>`,
 ];
-const stage = () => html`<figure class="how" id="stage" data-scenes="${JSON.stringify(SCENES.map((s) => ({ ...s, url: config.siteLabel(s.slug) })))}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, люди открывают его по ссылке.</figcaption>
+const stage = () => html`<figure class="how" id="stage" data-scenes="${JSON.stringify(SCENES.map((s) => ({ ...s, url: config.siteLabel(s.slug) })))}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
 <ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-me on" data-ask>${SCENES[0]!.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${SCENES[0]!.files.map((f) => html`<li class="on">${f}</li>`)}</ul></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
 <li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><ul>${["Файлы получены", "Адрес и https включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>3</i>Люди открывают по ссылке</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span data-url>${config.siteLabel(SCENES[0]!.slug)}</span></p>${MADE.map((m, n) => html`<div class="made"${n ? " hidden" : ""}>${m}</div>`)}</div></li></ol>
+<li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span data-url>${config.siteLabel(SCENES[0]!.slug)}</span></p>${MADE.map((m, n) => html`<div class="made"${n ? " hidden" : ""}>${m}</div>`)}</div></li></ol>
 <button type="button" id="st-pause" hidden>Пауза</button></figure>`;
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
