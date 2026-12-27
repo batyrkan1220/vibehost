@@ -390,8 +390,11 @@ test("тарифтер: шектеу, өтінім, төлем, қалған к�
   const row = () => one("select *, (extract(epoch from paid_until - now()) / 86400)::float8 as left_days from users where id = $1", [u.id]);
   for (const s of ["tar-one", "tar-two", "tar-three"]) await P.createProject(u.id, s, s);
   await assert.rejects(P.createProject(u.id, "tar-four", "4"), /«Пробный» доступно сайтов: 3/);
-  // Клиентке баға көрінбейді, админге көрінеді.
-  for (const p of ["/plan", "/dashboard", "/account"]) assert.doesNotMatch(await get(p), /₸|4990|9990/, p);
+  // Баға тек кабинеттегі тариф бетінде, ашық беттерде жоқ.
+  const pl = (await get("/plan")).replaceAll("\u00a0", " ");
+  for (const x of ["4 990 ₸", "49 900 ₸", "9 990 ₸", "99 900 ₸", "19 990 ₸"]) assert.ok(pl.includes(x), x);
+  assert.equal((await raw("/plan")).status, 303);
+  for (const p of ["/", "/connect", "/terms"]) assert.doesNotMatch(await get(p), /₸|4990|9990/, p);
   assert.equal((await post("/plan", { plan: "business", months: "12" }, u.cookie)).headers.location, "/plan?ok=asked");
   assert.match(await get("/plan"), /Вы выбрали тариф <b>«Бизнес»<\/b> на год/);
   assert.match(await get("/admin", a.cookie), /Хочет «Бизнес» на год/);

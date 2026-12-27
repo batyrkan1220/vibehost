@@ -3,7 +3,7 @@ import { config } from "./config.js";
 export type PlanId = "trial" | "start" | "business" | "pro";
 export interface Plan { name: string; for: string; projects: number; domain: boolean; computeMb: number; price: number }
 
-/** Тарифтің бәрі осы жерде. price тек админ бетінде көрінеді, клиентке көрсетілмейді. */
+/** Тарифтің бәрі осы жерде. price кабинеттегі «Тариф» бетінде көрінеді, ашық беттерде жазылмайды. */
 export const PLANS: Record<PlanId, Plan> = {
   trial: { name: "Пробный", for: "Чтобы всё попробовать", projects: 3, domain: true, computeMb: 0, price: 0 },
   start: { name: "Старт", for: "Для специалиста или первого сайта", projects: 1, domain: false, computeMb: 0, price: config.prices.start },

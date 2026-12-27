@@ -61,7 +61,7 @@ export const config = {
   whatsapp: (process.env.WHATSAPP_NUMBER || "").replace(/\D/g, ""),
   legalName: process.env.LEGAL_NAME || "",
   trialDays: int("TRIAL_DAYS", 14),
-  /** Айлық баға, теңге. Тек админ бетінде көрінеді, сайтта жазылмайды. */
+  /** Айлық баға, теңге. Кабинеттегі «Тариф» бетінде көрінеді, ашық беттерде жазылмайды. */
   prices: { start: int("PRICE_START", 4990), business: int("PRICE_BUSINESS", 9990), pro: int("PRICE_PRO", 19990) },
   maxFileBytes: int("MAX_FILE_MB", 5) * 1024 * 1024,
   maxProjectBytes: int("MAX_PROJECT_MB", 50) * 1024 * 1024,

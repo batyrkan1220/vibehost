@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Change, Deploy, Project } from "./projects.js";
-import { limits, PAID, PLANS, type PlanId } from "./plans.js";
+import { limits, PAID, PLANS, priceFor, type PlanId } from "./plans.js";
 import type { Visits } from "./stats.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
 import { plan, type User } from "./users.js";
@@ -95,7 +95,7 @@ ${config.appsEnabled && html`<section class="wrap band"><h2>Когда одно�
 <div><dt>Key Value</dt><dd>Быстрый кэш, совместимый с Redis.</dd></div>
 <div><dt>Private service</dt><dd>Внутренний сервис, который виден только вашему проекту.</dd></div></dl></section>`}
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
-<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше хостинг платный: стоимость сообщим до оплаты${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит хостинг ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
+<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше хостинг платный: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит хостинг ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
 <details><summary>Нужно ли отдельно платить за Claude?</summary><p>Начать можно с бесплатным аккаунтом Claude, но у него небольшие лимиты. Для частой работы может понадобиться платный тариф Claude. Его оплачивают напрямую компании Anthropic.</p></details>
 <details><summary>Что будет, если не продлить хостинг?</summary><p>Сайт остановится, но код сохранится. Его можно скачать архивом, а после оплаты сайт сразу заработает снова.</p></details>
 <details><summary>${B} связан с Anthropic?</summary><p>Нет. Мы независимый хостинг, а Claude разрабатывает компания Anthropic.</p></details></div></section>
@@ -103,7 +103,7 @@ ${config.appsEnabled && html`<section class="wrap band"><h2>Когда одно�
 
 const field = (label: string, name: string, attrs: Html, hint?: string) => html`<label>${label}<input name="${name}" ${attrs}>${hint && html`<small>${hint}</small>`}</label>`;
 
-export const registerPage = (v: Record<string, string>, next: string) => html`<div class="form-page"><h1>Создать аккаунт</h1><p>${trial} бесплатно. Дальше хостинг платный, стоимость сообщим заранее. Если не продлите, ничего не спишется, сайт просто остановится.</p>
+export const registerPage = (v: Record<string, string>, next: string) => html`<div class="form-page"><h1>Создать аккаунт</h1><p>${trial} бесплатно. Дальше хостинг платный, тарифы увидите в панели. Если не продлите, ничего не спишется, сайт просто остановится.</p>
 <form method="post" action="/signup"><input type="hidden" name="next" value="${next}">
 ${field("Имя", "name", html`required maxlength="80" autocomplete="name" value="${v.name}"`)}
 ${field("Email", "email", html`required type="email" autocomplete="email" value="${v.email}"`)}
@@ -133,7 +133,7 @@ const planBar = (u: User) => {
 ${u.wants_plan ? html`<a href="/plan">Заявка на «${PLANS[u.wants_plan].name}» отправлена</a>` : html`<a class="btn ${p.active && !p.notice ? "line" : ""}" href="/plan">${p.paid ? "Продлить" : "Выбрать тариф"}</a>`}</div>`;
 };
 
-/** Баға клиентке көрсетілмейді: өтінім түседі, құнын адам өзі айтады. */
+/** Баға тек кабинетте көрінеді, ашық беттерде жазылмайды. */
 export const planPage = (u: User, projects: number) => {
   const p = plan(u);
   const has = (id: PlanId): [string, "yes" | "no" | "soon"][] => [
@@ -143,11 +143,11 @@ export const planPage = (u: User, projects: number) => {
   ];
   return html`<h1>Тариф</h1>
 ${u.is_admin ? html`<p>Вы администратор, ограничений нет.</p>` : facts([["Сейчас", p.paid ? PLANS[u.plan].name : "Пробный период"], [p.active ? "Действует до" : "Закончился", fmtDate(p.until)], ["Осталось", p.active ? plural(p.daysLeft, "день", "дня", "дней") : "0 дней"], ["Сайтов", `${projects} из ${limits(u).projects}`]])}
-${u.wants_plan && html`<p class="note">Вы выбрали тариф <b>«${PLANS[u.wants_plan].name}»</b> на ${u.wants_months === 12 ? "год" : "месяц"}. Напишем в WhatsApp на <b>+${u.phone}</b>, сообщим стоимость и как оплатить.${config.whatsapp && html` Не хотите ждать? <a href="${wa(`Здравствуйте! Хочу тариф «${PLANS[u.wants_plan].name}» на ${u.wants_months === 12 ? "год" : "месяц"}. Мой email: ${u.email}`)}">Напишите сами</a>.`}</p>`}
-<ul class="plans">${PAID.map((id) => { const off = id === "pro" && !config.appsEnabled, cur = p.paid && u.plan === id; return html`<li class="${cur ? "cur" : ""}"><h2>${PLANS[id].name}${cur && html` <span class="live">Ваш тариф</span>`}${off && html` <span class="tag">Скоро</span>`}</h2><p>${PLANS[id].for}</p>
+${u.wants_plan && html`<p class="note">Вы выбрали тариф <b>«${PLANS[u.wants_plan].name}»</b> на ${u.wants_months === 12 ? "год" : "месяц"}. Напишем в WhatsApp на <b>+${u.phone}</b>, пришлём счёт на <b>${fmtKzt(priceFor(u.wants_plan, u.wants_months ?? 1))}</b> и подскажем, как оплатить.${config.whatsapp && html` Не хотите ждать? <a href="${wa(`Здравствуйте! Хочу тариф «${PLANS[u.wants_plan].name}» на ${u.wants_months === 12 ? "год" : "месяц"}. Мой email: ${u.email}`)}">Напишите сами</a>.`}</p>`}
+<ul class="plans">${PAID.map((id) => { const off = id === "pro" && !config.appsEnabled, cur = p.paid && u.plan === id; return html`<li class="${cur ? "cur" : ""}"><h2>${PLANS[id].name}${cur && html` <span class="live">Ваш тариф</span>`}${off && html` <span class="tag">Скоро</span>`}</h2><p>${PLANS[id].for}</p><p class="price"><b>${fmtKzt(PLANS[id].price)}</b> в месяц<small>${fmtKzt(priceFor(id, 12))} за год</small></p>
 <ul>${has(id).map(([t, st]) => html`<li class="${st}">${t}${st === "soon" && html` <small>скоро</small>`}${st === "no" && html`<span class="sr"> нет</span>`}</li>`)}</ul>
 ${!off && html`<form method="post" action="/plan"><input type="hidden" name="plan" value="${id}"><button class="btn" name="months" value="1">${cur ? "Продлить на месяц" : "На месяц"}</button><button class="btn line" name="months" value="12">На год, 2 месяца в подарок</button></form>`}</li>`; })}</ul>
-<p><small>Стоимость сообщим до оплаты, автоматических списаний нет. ${!p.paid && `Пробный период: ${plural(PLANS.trial.projects, "сайт", "сайта", "сайтов")}, все возможности тарифа «Бизнес». `}Когда срок закончится, сайты остановятся, но код сохранится. При смене тарифа оставшиеся дни пересчитаем.</small></p>`;
+<p><small>Оплата вперёд, автоматических списаний нет. ${!p.paid && `Пробный период: ${plural(PLANS.trial.projects, "сайт", "сайта", "сайтов")}, все возможности тарифа «Бизнес». `}Когда срок закончится, сайты остановятся, но код сохранится. При смене тарифа оставшиеся дни пересчитаем.</small></p>`;
 };
 const copyBox = (text: string) => html`<div class="copy"><code>${text}</code><button type="button" class="btn line" data-copy="${text}">Копировать</button></div>`;
 
