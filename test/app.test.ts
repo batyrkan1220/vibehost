@@ -113,7 +113,7 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
 test("Claude-қа қосу беті: дайын сілтеме дұрыс құралған", async () => {
   const body = (await raw("/connect")).body.replaceAll("&#38;", "&");
   const link = new URL(/https:\/\/claude\.ai\/customize\/connectors\?[^"]+/.exec(body)![0]);
-  assert.deepEqual(Object.fromEntries(link.searchParams), { modal: "add-custom-connector", connectorName: "VibeHost", connectorUrl: `${base}/mcp` });
+  assert.deepEqual(Object.fromEntries(link.searchParams), { modal: "add-custom-connector", connectorName: "TapCloud", connectorUrl: `${base}/mcp` });
   assert.doesNotMatch(body, /claude\.ai\/new\?q=|Готовые запросы/, "дайын сұраулар алынған");
   assert.ok(!body.includes('style="'), "CSP ішкі стильді бұғаттайды");
   assert.equal((await raw("/assets/video/connect.mp4", { headers: { range: "bytes=0-99" } })).status, 206);

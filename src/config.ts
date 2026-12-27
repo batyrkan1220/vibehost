@@ -36,7 +36,7 @@ export const config = {
   buildMemoryMb: int("BUILD_MEMORY_MB", 1024),
   dbMaxMb: int("DB_MAX_MB", 512),
   clientBackupsDir: process.env.CLIENT_BACKUPS_DIR || "/client-backups",
-  brand: process.env.BRAND_NAME || "VibeHost",
+  brand: process.env.BRAND_NAME || "TapCloud",
   port: int("PORT", 3000),
   databaseUrl: req("DATABASE_URL"),
   baseUrl,

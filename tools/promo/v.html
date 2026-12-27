@@ -28,10 +28,10 @@
 <div class="h" id="h1"></div><div class="h" id="h2"></div><div class="h" id="h3"></div>
 <div id="bars"></div>
 <div id="mark"><svg viewBox="186 783.5 480 480"><path id="l2" fill="#0d0d0d" d="M244.0 1092.0Q218 1077.4 244.0 1062.8L281.8 1041.7Q284.8 1040 287.8 1041.7L411.0 1111.2Q426 1119.6 441.0 1111.2L564.2 1041.7Q567.2 1040 570.2 1041.7L608.0 1062.8Q634 1077.4 608.0 1092.0L441.0 1185.6Q426 1194 411.0 1185.6Z"/><path id="l1" fill="#0d0d0d" d="M244.0 984.6Q218 970 244.0 955.4L411.0 861.7Q426 853.3 441.0 861.7L608.0 955.4Q634 970 608.0 984.6L441.0 1078.3Q426 1086.7 411.0 1078.3Z"/></svg></div>
-<div id="word">tapbase</div><div id="tag">Облачная платформа для проектов, созданных с Claude</div>
-<div id="world"><div class="abs step" style="top:330px">Вы пишете в чат</div><div id="chat" class="abs"><div id="me" class="abs"></div><div id="ai" class="abs">Готово, отправляю в Tapbase</div><div id="files" class="abs"><div>Главная</div><div>Каталог</div><div>Корзина</div></div></div>
+<div id="word">tapcloud</div><div id="tag">Облачная платформа для проектов, созданных с Claude</div>
+<div id="world"><div class="abs step" style="top:330px">Вы пишете в чат</div><div id="chat" class="abs"><div id="me" class="abs"></div><div id="ai" class="abs">Готово, отправляю в TapCloud</div><div id="files" class="abs"><div>Главная</div><div>Каталог</div><div>Корзина</div></div></div>
 <div class="abs wire" style="top:1385px;height:360px"></div><div class="abs pk" id="pk1"></div>
-<div class="abs step" style="top:1800px">Tapbase запускает</div><div id="srv" class="abs"><img src="server.webp"><svg viewBox="236 236 1470 1570" id="fx"></svg><div id="card" class="abs">Ваш сайт</div></div>
+<div class="abs step" style="top:1800px">TapCloud запускает</div><div id="srv" class="abs"><img src="server.webp"><svg viewBox="236 236 1470 1570" id="fx"></svg><div id="card" class="abs">Ваш сайт</div></div>
 <div class="abs ok" style="top:2880px">Файлы получены</div><div class="abs ok" style="top:2980px">Адрес и https включены</div><div class="abs ok" style="top:3080px;color:#10683f">Проект работает</div>
 <div class="abs wire" style="top:3190px;height:440px"></div><div class="abs pk" id="pk2"></div>
 <div class="abs step" style="top:3720px">Сайт открыт для всех</div><div id="site" class="abs"><div id="url" class="abs"><div></div></div><h3 class="abs">Гардероб</h3>
@@ -75,7 +75,7 @@ window.seek=t=>{
   const sp=out(P(t,15.5,.8));tf($('#srv'),0,(1-sp)*150+Math.sin(t*1.7)*7);op($('#srv'),P(t,15.45,.3));
   $$('#fx ellipse').forEach((e,i)=>{e.setAttribute('fill','#14211c');e.style.opacity=Math.sin(t*(5+i%4*1.7)+i*2)>.45?.9:0});$$('#fx path').forEach((e,i)=>e.style.strokeDashoffset=10-(((t*.75+i*.27)%1)*112));
   $$('.ok').forEach((o,i)=>{const p=P(t,16.7+i*.5,.35);op(o,cl(p*3));o.style.transform=`translateX(${(1-out(p))*-60}px)`});
-  $('#url div').textContent='tapbase / '+URL_.slice(0,Math.ceil(P(t,19.75,.4)*URL_.length));$$('.w').forEach((w,i)=>{const p=P(t,20+i*.17,.5);op(w,cl(p*3));w.style.transform=`translateY(${(1-back(p))*90}px)`});op($('#site h3'),P(t,19.9,.25));
+  $('#url div').textContent='tapcloud / '+URL_.slice(0,Math.ceil(P(t,19.75,.4)*URL_.length));$$('.w').forEach((w,i)=>{const p=P(t,20+i*.17,.5);op(w,cl(p*3));w.style.transform=`translateY(${(1-back(p))*90}px)`});op($('#site h3'),P(t,19.9,.25));
   const hit=t>=21.35;$('#buy').style.background=hit?'#1f9d63':'#0d0d0d';tf($('#buy'),0,0,1-Math.sin(P(t,21.3,.25)*Math.PI)*.04);const tp=P(t,21.3,.5);op($('#tap'),hit?1-tp:0);tf($('#tap'),0,0,.3+tp*1.5);tf($('#toast'),0,(1-out(P(t,21.7,.45)))*230)}
  // қара экран: не жасауға болады
  const I=t>=22.95&&t<27.4;$('#inv').style.visibility=I?'visible':'hidden';if(I){const p=io(P(t,22.95,.5));$('#inv').style.clipPath=`inset(${(1-p)*100}% 0 0 0)`;say('#h5',t,23.25,99);$$('.kind').forEach((k,i)=>{const a=23.6+i*.17,q=out(P(t,a,.5)),on=Math.floor((t-24.75)/.36)==i||(t>=24.75+.36*6&&false);op(k,P(t,a,.2)*(t<24.75?1:(on||t>26.85)?1:.34));k.style.color=on?'#7ee2ac':'#fff';k.style.transform=`translateX(${(1-q)*-110+(on?26:0)}px)`})}

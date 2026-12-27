@@ -25,7 +25,7 @@ if [ "${1:-}" = install ]; then
   install -m 755 "$0" /usr/local/sbin/vibehost-firewall
   cat > /etc/systemd/system/vibehost-firewall.service <<UNIT
 [Unit]
-Description=VibeHost firewall
+Description=TapCloud firewall
 After=docker.service
 PartOf=docker.service
 [Service]

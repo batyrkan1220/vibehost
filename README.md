@@ -1,6 +1,6 @@
-# VibeHost
+# TapCloud
 
-Claude арқылы сайт шығаратын қазақстандық хостинг. Пайдаланушы өз Claude аккаунтына VibeHost-ты қосады, чатта не керегін айтады, Claude сайтты жазып, осы серверге шығарады. Сервер иесі Claude API үшін төлемейді.
+Claude арқылы сайт шығаратын қазақстандық хостинг. Пайдаланушы өз Claude аккаунтына TapCloud-ты қосады, чатта не керегін айтады, Claude сайтты жазып, осы серверге шығарады. Сервер иесі Claude API үшін төлемейді.
 
 Сайт пен кабинет орыс тілінде. Баға ашық беттерде жазылмайды, клиентке WhatsApp арқылы айтылады.
 
@@ -29,10 +29,10 @@ Claude арқылы сайт шығаратын қазақстандық хос�
 
 | Домен | Түрі | Аты | Мәні |
 |---|---|---|---|
-| vibehost.kz | A | @ | сервер IP |
-| vibehost.kz | A | www | сервер IP |
-| vibehost.site | A | @ | сервер IP |
-| vibehost.site | A | * | сервер IP |
+| tapcloud.dev | A | @ | сервер IP |
+| tapcloud.dev | A | www | сервер IP |
+| tapcloud.site | A | @ | сервер IP |
+| tapcloud.site | A | * | сервер IP |
 
 Екі домен бөлек болуы шарт: клиент сайтындағы код платформа аккаунттарына жете алмауы керек.
 
@@ -55,7 +55,7 @@ docker compose up -d --build
 docker compose exec app node dist/make-admin.js siz@example.com
 ```
 
-Мәзірде «Администратор» пайда болады. Енді `https://vibehost.kz/connect` нұсқаулығымен өз Claude-ыңызды қосып, бір сайт шығарып көріңіз.
+Мәзірде «Администратор» пайда болады. Енді `https://tapcloud.dev/connect` нұсқаулығымен өз Claude-ыңызды қосып, бір сайт шығарып көріңіз.
 
 ## Серверлік код пен базаларды қосу
 
@@ -111,7 +111,7 @@ docker compose start app
 - [ ] `/terms` пен `/privacy` мәтінін заңгерге көрсету (қазір тек жоба)
 - [ ] `.env` ішінде `LEGAL_NAME`, `WHATSAPP_NUMBER`, `PRICE_START`, `PRICE_BUSINESS`, `PRICE_PRO` толтыру
 - [ ] Көшірмеден қалпына келтіріп көру
-- [ ] «VibeHost» атауы: vibehost.com атты ұқсас қызмет бар. Ауыстыру үшін `BRAND_NAME` мен домендер жеткілікті
+- [ ] «TapCloud» атауы: АҚШ-та TapCloud LLC деген денсаулық қосымшасы бар, тауар белгісін Қазпатенттен тексеру. Ауыстыру үшін `BRAND_NAME` мен домендер жеткілікті
 
 **Белгілі шектер.** Let's Encrypt бір доменге аптасына шамамен 50 жаңа сертификат береді, яғни аптасына 50-ге жуық жаңа сайт. Көбейсе, Caddy-ге wildcard сертификат қосу керек. Email расталмайды: хат жіберу қызметі әзірге қосылмаған.
 
@@ -120,7 +120,7 @@ docker compose start app
 `/connect` бетіндегі видеоны `tools/video` салады. Домен не атау ауысса, қайта жасаңыз, әйтпесе видеода ескі мекенжай қалады:
 
 ```bash
-python3 tools/video/render.py --brand Tapbase --host tapbase.kz --site lavka.tapbase.site
+python3 tools/video/render.py --brand TapCloud --host tapcloud.dev --site zayavki.tapcloud.site
 ```
 
 ## Әзірлеу

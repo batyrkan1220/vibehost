@@ -5,13 +5,13 @@ const L=sun(s,-7,13,8,2.1,9,2048);s.add(new THREE.HemisphereLight(0xffffff,0x9fe
 const floor=new THREE.Mesh(new THREE.PlaneGeometry(80,80),new THREE.ShadowMaterial({color:0x0c4a30,opacity:.32}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;s.add(floor);const blob=new THREE.Mesh(new THREE.PlaneGeometry(9,9),new THREE.MeshBasicMaterial({map:canvasTex(256,256,(x)=>{const g=x.createRadialGradient(128,128,0,128,128,128);g.addColorStop(0,'rgba(8,60,40,.55)');g.addColorStop(1,'rgba(8,60,40,0)');x.fillStyle=g;x.fillRect(0,0,256,256)}),transparent:true,depthWrite:false}));blob.rotation.x=-Math.PI/2;blob.position.y=-3.6;s.add(blob);
 const INK=0x15181a,WH=0xfffaf2,CO=0xff6b4a,GR=0x2fbf7a;
 const show=(o,p)=>{o.visible=p>.001;o.scale.setScalar(Math.max(.001,p))};
-/* ---- Жер: Tapbase тақтасы, логотип сияқты екі қабат ---- */
+/* ---- Жер: TapCloud тақтасы, логотип сияқты екі қабат ---- */
 const land=G(s),top=G(land),low=G(land,0,-1.15,0);
 slab(6.6,6.6,.62,.95,M(INK,.42,.35),0,0,0,top,.09);slab(6.6,6.6,.62,.95,M(INK,.42,.35),0,0,0,low,.09);
 const lawn=slab(6.05,6.05,.16,.75,M(0x3fa656,.95),0,.6,0,top,.05);
 const leds=[];for(const g of [top,low])for(const side of [0,1]){const q=G(g);q.rotation.y=side?Math.PI/2:0;for(let i=0;i<9;i++)for(let j=0;j<2;j++){const m=new THREE.MeshStandardMaterial({color:0x0b2a1c,emissive:0x5cffae,emissiveIntensity:0});const b=box(.1,.1,.04,m,(side?1:-1)*(-2.2+i*.19)*(side?1:-1)*1,.24+j*.17,3.3,q,.02);b.castShadow=false;leds.push([m,i*2.3+j*5+side*3+(g===low?7:0)])}
  for(let i=0;i<7;i++){const b=box(.09,.3,.04,M(0x33383b,.5,.4),.9+i*.17,.32,3.3,q,.02);b.castShadow=false}}
-const brand=[];for(const side of [0,1]){const l=label(1.7,.4,'tapbase',{s:.86,em:.75,ls:-4});l.position.set(side?0:0,.33,3.312);const q=G(top);q.rotation.y=side?Math.PI/2:0;l.position.x=0;q.add(l);brand.push(l)}
+const brand=[];for(const side of [0,1]){const l=label(1.7,.4,'tapcloud',{s:.86,em:.75,ls:-4});l.position.set(side?0:0,.33,3.312);const q=G(top);q.rotation.y=side?Math.PI/2:0;l.position.x=0;q.add(l);brand.push(l)}
 // жол
 const pathG=G(top);for(let i=0;i<5;i++)slab(1.05,.42,.07,.16,M(0xf3ead9,.9),0,.74,1.62+i*.33*1.0,pathG,.03);
 const tree=(x,z,k,c=0x37a35a)=>{const g=G(top,x,.74,z);mesh(new THREE.CylinderGeometry(.07,.1,.5,10),M(0x8a5a3c,.9),0,.25,0,g);mesh(new THREE.IcosahedronGeometry(.46,3),M(c,.9),0,.82,0,g);mesh(new THREE.IcosahedronGeometry(.32,3),M(c,.9),.12,1.25,.05,g);g.k=k;return g};
@@ -52,7 +52,7 @@ for(let i=0;i<12;i++){const m=new THREE.MeshStandardMaterial({color:0xfff0c0,emi
 for(const k of[-1,1]){const q=G(a,k*1.75,.02,1.95);mesh(new THREE.CylinderGeometry(.2,.15,.32,18),M(0xf3a24a,.8),0,.2,0,q);mesh(new THREE.IcosahedronGeometry(.27,3),M(0x37a35a,.9),0,.52,0,q)}}
 /* ---- Белгілер ---- */
 const pin=G(s);{const m=M(0xff4d4d,.35);const pts=[];for(let i=0;i<=24;i++){const a=i/24*Math.PI*.72;pts.push(new THREE.Vector2(Math.sin(a)*.5,1.15+Math.cos(a)*.5))}pts.push(new THREE.Vector2(.02,0));mesh(new THREE.LatheGeometry(pts,40),m,0,0,0,pin);mesh(new THREE.SphereGeometry(.21,24,18),M(0xffffff,.4),0,1.17,.36,pin)}
-const post=G(s);{box(.12,1.5,.12,M(0x8a5a3c,.9),0,.7,0,post,.03);box(2.5,.62,.14,M(0xffffff,.6),0,1.55,0,post,.09);const l=label(2.36,.5,'tapbase / kiim',{c:'#15181a',s:.6,ls:-3});l.position.set(0,1.55,.08);post.add(l)}
+const post=G(s);{box(.12,1.5,.12,M(0x8a5a3c,.9),0,.7,0,post,.03);box(2.5,.62,.14,M(0xffffff,.6),0,1.55,0,post,.09);const l=label(2.36,.5,'tapcloud / kiim',{c:'#15181a',s:.6,ls:-3});l.position.set(0,1.55,.08);post.add(l)}
 const lock=G(s);const shk=G(lock,0,.62,0);{const g=M(0xffc02e,.28,.55),st=M(0xdfe5e8,.22,.85);box(1.15,.95,.42,g,0,.2,0,lock,.16);mesh(new THREE.TorusGeometry(.33,.085,16,32,Math.PI),st,0,.32,0,shk);for(const k of[-1,1])mesh(new THREE.CylinderGeometry(.085,.085,.42,16),st,k*.33,.12,0,shk);mesh(new THREE.CylinderGeometry(.12,.12,.06,20),M(INK,.5),0,.27,.21,lock).rotation.x=Math.PI/2;box(.09,.28,.06,M(INK,.5),0,.12,.21,lock,.02)}
 const ghostOf=o=>{const g=o.clone();const m=new THREE.MeshStandardMaterial({color:0xffffff,transparent:true,opacity:.6,roughness:.4});g.traverse(c=>{if(c.isMesh){c.material=m;c.castShadow=false}});s.add(g);return[g,m]};
 const tile=G(s);slab(2.3,2.3,.4,.4,M(WH),0,0,0,tile,.08);const gT=ghostOf(tile),gP=ghostOf(pin),gL=ghostOf(lock);tile.visible=false;

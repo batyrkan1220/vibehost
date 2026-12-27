@@ -33,7 +33,7 @@ export const html = (t: TemplateStringsArray, ...vals: V[]) => new Html(t.reduce
 const B = config.brand;
 const wa = (text: string) => `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(text)}`;
 const trial = plural(config.trialDays, "день", "дня", "дней");
-const logo = (href: string) => html`<a class="logo" href="${href}"><img src="${asset("logo.svg")}" width="134" height="28" alt="${B}"></a>`;
+const logo = (href: string) => html`<a class="logo" href="${href}"><img src="${asset("logo.svg")}" width="140" height="28" alt="${B}"></a>`;
 
 
 /** Мәзір белгілері. */
@@ -357,7 +357,7 @@ ${chart(d)}${o.stats.pages.length ? html`<h2>Что смотрят</h2><ul class
 ${files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}`,
     domain: () => config.sitesPathMode ? html`<p>Адрес вида myshop.kz вместо нашего. Купите домен у регистратора, например PS.kz, и отправьте заявку на тариф, мы поможем подключить.</p><div class="callout"><p><b>Входит в тарифы «Бизнес» и «Про».</b></p><a class="btn" href="/plan">Выбрать тариф</a></div>` : html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
 ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified_at ? html`<span class="live">Подтверждён</span>` : html`<span class="tag">Нужно подтвердить</span>`}</p>
-<p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_vibehost.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
+<p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_tapcloud.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
 <div class="row">${!d.verified_at && html`<form method="post" action="${base}/domains/${d.id}/verify"><button class="btn">Проверить</button></form>`}<form method="post" action="${base}/domains/${d.id}/delete" data-confirm="Отключить ${d.domain} от сайта?"><button class="btn line">Отключить домен</button></form></div></div>`)}
 <form method="post" action="${base}/domains" class="inline">${field("Домен", "domain", html`required placeholder="myshop.kz" autocapitalize="none"`)}<button class="btn line">Добавить домен</button></form>`,
     logs: () => { const pick = <K extends string>(id: string, label: string, all: Record<K, V>, cur: K) => html`<label class="sr" for="${id}">${label}</label><select id="${id}" name="${id}">${(Object.keys(all) as K[]).map((k) => html`<option value="${k}"${k === cur ? html` selected` : ""}>${all[k]}</option>`)}</select>`;

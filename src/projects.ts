@@ -355,7 +355,7 @@ export async function addDomain(userId: string, slug: string, input: string): Pr
     if (!lim.domain) throw new UserError(`На тарифе «${lim.name}» нет своего домена. Он есть на тарифе «Бизнес»`);
     const n = await one("select count(*)::int n from domains where project_id = $1", [p.id], c);
     if (n.n >= 4) throw new UserError("К проекту можно подключить до 4 доменов");
-    await q("insert into domains (project_id, domain, token) values ($1,$2,$3) on conflict do nothing", [p.id, domain, "vibehost-" + token(16)], c);
+    await q("insert into domains (project_id, domain, token) values ($1,$2,$3) on conflict do nothing", [p.id, domain, "tapcloud-" + token(16)], c);
   });
 }
 
@@ -366,7 +366,7 @@ export async function verifyDomain(userId: string, slug: string, id: string, loo
   const p = await getProject(userId, slug);
   const d = await one("select * from domains where id = $1 and project_id = $2", [id, p.id]);
   if (!d) throw new UserError("Домен не найден");
-  const records = await lookup(`_vibehost.${d.domain}`).catch(() => [] as string[][]);
+  const records = await lookup(`_tapcloud.${d.domain}`).catch(() => [] as string[][]);
   if (!records.some((r) => r.join("") === d.token)) {
     throw new UserError("TXT-запись пока не видна. Обновление DNS иногда занимает несколько часов, проверьте позже");
   }
