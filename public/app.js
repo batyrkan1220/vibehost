@@ -1,5 +1,8 @@
-for (const a of document.querySelectorAll(".side nav:not([data-set]) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page");
-{ const cur = document.querySelector(".side nav [aria-current]"); if (cur) { const n = cur.closest("nav"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; } }
+for (const a of document.querySelectorAll(".rail nav a, .rail .me")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page");
+for (const cur of document.querySelectorAll(".rail nav [aria-current], .tabs [aria-current]")) { const n = cur.closest("nav"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; }
+// Сайттың кіші терезесі: 1280 px бет ұяшыққа дәл сыйғанша кішірейеді.
+const fit = new ResizeObserver((all) => { for (const { target, contentRect } of all) target.firstElementChild.style.transform = `scale(${contentRect.width / 1280})`; });
+for (const f of document.querySelectorAll(".peek iframe")) fit.observe(f.parentElement);
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
@@ -161,11 +164,9 @@ if (list) {
     if (stay) down.hidden = false; else bottom();
   };
   search.addEventListener("input", () => { view(); bottom(); });
-  const bar = search.form, full = document.getElementById("log-full");
+  const bar = search.form;
   bar.addEventListener("change", (e) => { if (e.target.matches("select")) bar.submit(); });
   bar.addEventListener("submit", (e) => e.preventDefault());
-  if (!document.fullscreenEnabled) full.hidden = true;
-  full.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.getElementById("main").requestFullscreen()));
   down.addEventListener("click", bottom);
   list.addEventListener("scroll", () => { if (atEnd()) down.hidden = true; });
   view(); bottom();

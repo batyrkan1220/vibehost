@@ -263,8 +263,7 @@ export async function deploy(userId: string, slug: string, note = "", source: Vi
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await q("delete from versions where project_id = $1 and id <> $2 and number <= $3", [p.id, v.id, v.number - config.keepVersions], c);
     await audit(userId, "сайт опубликован", `${p.slug} v${v.number}`, c);
-    const line = "/".repeat(59);
-    for (const t of [`Версия ${v.number} опубликована 🎉`, "", line, "", `Сайт открыт по адресу ${config.sitesUrl(p.slug)}`, "", line]) await log(p.id, "ok", t, c);
+    await log(p.id, "ok", `Версия ${v.number} опубликована. Сайт открыт: ${config.sitesUrl(p.slug)}`, c);
     return { project: p, number: v.number };
   }));
 }

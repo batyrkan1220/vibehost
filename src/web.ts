@@ -30,8 +30,10 @@ const safeNext = (v: unknown) => {
   return u.origin === config.origin ? u.pathname + u.search : "/dashboard";
 };
 
+/** Кабинетте клиент сайтының кіші терезесі көрсетіледі. */
+const FRAMES = config.sitesPathMode ? new URL(config.sitesUrl("x")).origin : new URL(config.sitesUrl("x")).origin.replace("//x.", "//*.");
 function csp(res: Response, formAction = "'self'") {
-  res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
+  res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-src ${FRAMES}; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
 }
 web.use((req, res, next) => {
   csp(res);
@@ -67,6 +69,7 @@ const stamp = async (u: U.User) => `${u.claude!.state}-${(await one<{ n: string 
 /* ---------- Ашық ---------- */
 web.get("/", (req, res) => page(req, res, "Хостинг для сайтов, созданных в Claude", V.landing(), { bare: true, description: `Опишите сайт в чате с Claude, и он откроется в интернете. ${config.trialDays} дней бесплатно.` }));
 web.get("/terms", (req, res) => page(req, res, "Условия использования", V.termsPage()));
+web.get("/faq", (req, res) => page(req, res, "Вопросы и ответы", V.faqPage(req.user), { description: `Как опубликовать сайт из Claude на ${config.brand}, изменить его, вернуть версию и оплатить хостинг.` }));
 web.get("/privacy", (req, res) => page(req, res, "Конфиденциальность", V.privacyPage()));
 web.get("/report", (req, res) => page(req, res, "Пожаловаться на сайт", V.reportPage(s(req.query.site))));
 web.post("/report", limit(60, 5), form, async (req, res) => {
