@@ -93,6 +93,9 @@ ${["/dashboard", "/projects", "/account", "/plan", "/admin", "/connect/", "/mcp"
 
 Sitemap: ${abs("/sitemap.xml")}
 `));
+/** IndexNow кілті (Яндекс, Bing): бет жаңарғанын хабарлағанда сайт иесін растайды. Құпия емес. */
+const INDEXNOW = "67ecc2320478419ba465c2769803922d";
+web.get(`/${INDEXNOW}.txt`, (_q, res) => void res.type("text/plain").send(INDEXNOW));
 web.get("/sitemap.xml", (_q, res) => void res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[...["/", "/connect", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
