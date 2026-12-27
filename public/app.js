@@ -211,3 +211,36 @@ if (envAdd) {
   document.getElementById("env-form").addEventListener("input", (e) => { if (e.target.name === "key") e.target.value = e.target.value.toUpperCase().replace(/[\s-]/g, "_"); });
 }
 
+
+// Басты беттегі тірі схема: Claude жазады, жарияланады, сайт жаңарады. Көрінбей тұрғанда не «Пауза» басылса тоқтайды.
+const stage = document.getElementById("stage");
+if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const node = (n) => stage.querySelector(`[data-node="${n}"]`), log = document.getElementById("st-log"), pause = document.getElementById("st-pause");
+  let ver = 6, files = 18, people = 128, seen = false, held = false;
+  const state = (n, text, busy = false) => { const el = node(n), t = el.querySelector("[data-st]"); t.textContent = text; t.className = busy ? "tag go" : "live"; el.classList.toggle("busy", busy); };
+  const sub = (n, text) => { node(n).querySelector("[data-sub]").textContent = text; };
+  const run = (n, w) => { const el = node(n).querySelector(`.wire.${w}`); el.classList.remove("run"); void el.offsetWidth; el.classList.add("run"); };
+  const say = (kind, level, text) => {
+    const li = document.createElement("li"); li.className = `${kind} fresh`;
+    for (const [tag, v] of [["time", new Date().toLocaleTimeString("ru-RU")], ["i", level], ["span", text]]) li.append(Object.assign(document.createElement(tag), { textContent: v }));
+    log.append(li); while (log.children.length > 3) log.firstElementChild.remove();
+  };
+  const plural = (n) => ({ one: "файл", few: "файла" })[new Intl.PluralRules("ru").select(n)] ?? "файлов";
+  const visit = (path) => { people++; run("site", "v"); sub("people", `Сегодня ${people}`); say("req hit", "200", `GET ${path}`); };
+  const STEPS = [
+    [1200, () => { state("claude", "Пишет код", true); say("info", "INFO", "Claude: вносит правки в проект"); }],
+    [1500, () => { run("claude", "v"); state("files", "Запись", true); }],
+    [1200, () => { files = files > 30 ? 18 : files + 1; sub("files", `${files} ${plural(files)}`); state("files", "Записаны"); state("claude", "Подключён"); say("info", "INFO", "Записано файлов: 2. index.html, css/style.css"); }],
+    [900, () => { ver++; run("claude", "h"); sub("deploy", `Версия ${ver}`); state("deploy", "Публикуется", true); say("info", "INFO", `Начинаем публикацию версии ${ver}`); }],
+    [1700, () => { run("deploy", "v"); sub("versions", `Хранится ${Math.min(ver, 10)} версий`); say("info", "INFO", "Проверяем файлы: index.html на месте"); }],
+    [900, () => { run("deploy", "h"); state("site", "Обновляется", true); }],
+    [1100, () => { state("deploy", "Готово"); state("site", "Работает"); say("ok", "OK", `Версия ${ver} опубликована`); }],
+    [1500, () => visit("/")], [1300, () => visit("/catalog")], [1700, () => visit("/")], [1200, () => visit("/contacts")], [1800, () => visit("/catalog")],
+  ];
+  let at = 0;
+  const tick = () => { if (seen && !held && !document.hidden) { STEPS[at][1](); at = (at + 1) % STEPS.length; } setTimeout(tick, STEPS[at][0]); };
+  new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.2 }).observe(stage);
+  pause.hidden = false;
+  pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; });
+  tick();
+}

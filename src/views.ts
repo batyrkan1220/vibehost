@@ -89,18 +89,29 @@ const OFFER: [string, string, string, boolean][] = [
   ["Key Value", "Кэш и очереди", "совместим с Redis", true],
 ];
 const soon = html`<span class="tag">Скоро</span>`;
+/** Басты беттегі тірі схема. Серверлік бөлігі қосылмаған серверде үзік сызықпен, «Скоро» деп тұрады. */
+const stage = () => {
+  const node = (id: string, ic: V, name: string, sub: string, st: V, wires = "", later = false) => html`<li class="node${later && !config.appsEnabled ? " later" : ""}" data-node="${id}">${wires.split(" ").filter(Boolean).map((w) => html`<i class="wire ${w}${later || w === "vd" ? (config.appsEnabled ? "" : " dash") : ""}"></i>`)}<span class="nic">${ic}</span><div><b>${name}</b><small data-sub>${sub}</small></div>${st}</li>`;
+  const ok = (t: string) => html`<span class="live" data-st>${t}</span>`, next = config.appsEnabled ? ok("Работает") : soon;
+  return html`<figure class="stage" id="stage"><svg class="land" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true"><path fill="#cfcbfa" d="M0 210L330 60Q400 28 470 60L1200 390V560H0z"/><path fill="#a39cf3" d="M0 330L640 170Q720 150 800 172L1200 290V560H0z"/><path fill="#7167e6" d="M0 420L250 350Q330 330 410 352L1200 470V560H0z"/><path fill="#463cd3" d="M0 520L760 420Q840 410 920 424L1200 480V560H0z"/></svg>
+<div class="st-top"><p>katalog-2027</p><span>Пример проекта</span><button type="button" id="st-pause" class="btn line" hidden>Пауза</button></div>
+<ul class="nodes" aria-label="Claude пишет код, ${B} публикует его и держит сайт в работе">
+${node("claude", claudeMark(22), "Claude", "Ваш чат", ok("Подключён"), "h v")}
+${node("deploy", line("M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14"), "Публикация", "Версия 6", ok("Готово"), "h v")}
+${node("site", line(GLYPH.domain!), "Сайт", "Static", ok("Работает"), "v")}
+${node("files", line(GLYPH.files!), "Файлы", "18 файлов", ok("Записаны"), "vd")}
+${node("versions", line(GLYPH.projects!), "Версии", "Хранится 6 версий", ok("Сохранены"), "vd")}
+${node("people", line(GLYPH.visits!), "Посетители", "Сегодня 128", ok("Считаются"), "vd")}
+${node("worker", icon("worker"), "Telegram-бот", "Background worker", next, "", true)}
+${node("web", icon("web"), "CRM и API", "Web service", next, "", true)}
+${node("db", icon("postgres"), "База данных", "Postgres", next, "", true)}</ul>
+<div class="term" aria-hidden="true"><ol id="st-log">${([["ok", "OK", "Версия 6 опубликована"], ["req hit", "200", "GET /"], ["req hit", "200", "GET /catalog"]] as const).map(([k, l, x]) => html`<li class="${k}"><time>12:04:32</time><i>${l}</i><span>${x}</span></li>`)}</ol></div></figure>`;
+};
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}: с адресом, версиями, логами и статусом работы.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="/connect">Подключить Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
-<div class="console" role="img" aria-label="Пример панели: список проектов со статусами и лог публикации">
-<div class="con-top"><b>Проекты</b><span>Пример панели</span></div>
-<table class="grid"><thead><tr><th>Проект</th><th>Статус</th><th>Версия</th><th>Запросы, 24 ч</th><th>Ответ</th></tr></thead><tbody>
-<tr><td><b>otchet-prodazh</b></td><td>${live}</td><td><code>v14</code></td><td>1 284</td><td>9 мс</td></tr>
-<tr><td><b>katalog-2027</b></td><td><span class="tag go">Публикуется</span></td><td><code>v6</code></td><td>736</td><td>11 мс</td></tr>
-<tr><td><b>raschet-smety</b></td><td>${live}</td><td><code>v3</code></td><td>214</td><td>8 мс</td></tr>
-<tr><td><b>baza-znaniy</b></td><td><span class="tag">Черновик</span></td><td><code>v0</code></td><td>0</td><td>нет</td></tr></tbody></table>
-<div class="term box"><ol>${([["12:04:31", "info", "INFO", "Claude: начинаем публикацию katalog-2027"], ["12:04:31", "info", "INFO", "Проверяем файлы: главная страница index.html на месте"], ["12:04:32", "info", "INFO", "Создана версия 6: файлов 18, размер 412 КБ"], ["12:04:32", "ok", "OK", "Версия 6 опубликована"], ["12:04:40", "req hit", "200", "GET /"]] as const).map(([t, k, l, x]) => html`<li class="${k}"><time>${t}</time><i>${l}</i><span>${x}</span></li>`)}</ol></div></div></section>
+${stage()}</section>
 <section id="how" class="wrap band"><h2>Как это работает</h2><ol class="flow">
 <li><b>Вы</b><h3>Ставите задачу</h3><p>Пишете в чате Claude обычными словами, на русском или казахском.</p></li>
 <li><b>${claudeMark(16)}Claude</b><h3>Пишет код и публикует</h3><p>Создаёт проект, записывает файлы, вносит правки и запускает публикацию.</p></li>
