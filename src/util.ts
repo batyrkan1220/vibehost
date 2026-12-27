@@ -13,3 +13,9 @@ export const fmtDateTime = (d: Date) =>
 export const fmtSize = (n: number) =>
   n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : `${(n / 1024 / 1024).toFixed(1)} МБ`;
 export const fmtKzt = (n: number) => `${String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0₸`;
+
+/** 1 день, 2 дня, 5 дней */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const d = n % 10, h = n % 100;
+  return `${n} ${d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many}`;
+}

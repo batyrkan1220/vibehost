@@ -56,7 +56,7 @@ export function createApp() {
   app.use((e: any, _req: express.Request, res: express.Response, _n: express.NextFunction) => {
     const status = e?.status >= 400 && e?.status < 500 ? e.status : 500;
     if (status === 500) console.error(e);
-    if (!res.headersSent) res.status(status).type("text").send("Қате болды");
+    if (!res.headersSent) res.status(status).type("text").send("Произошла ошибка");
   });
   return app;
 }

@@ -1,9 +1,10 @@
+for (const a of document.querySelectorAll(".side nav a")) if (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects"))) a.setAttribute("aria-current", "page");
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
-  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Көшірілді"; }
-  catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Ctrl+C басыңыз"; }
-  setTimeout(() => (b.textContent = "Көшіру"), 2000);
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Скопировано"; }
+  catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Нажмите Ctrl+C"; }
+  setTimeout(() => (b.textContent = "Копировать"), 2000);
 });
 document.addEventListener("submit", (e) => {
   const q = e.target.dataset.confirm;
@@ -27,17 +28,17 @@ for (const form of document.querySelectorAll("[data-upload]")) {
     const files = [...input.files], errors = [];
     let done = 0;
     for (const f of files) {
-      status.textContent = `Жүктелуде: ${done + errors.length + 1} / ${files.length}`;
+      status.textContent = `Загружаем: ${done + errors.length + 1} / ${files.length}`;
       try {
         const body = await shrink(f);
-        if (body.size > Number(form.dataset.max)) throw new Error("сурет тым үлкен");
+        if (body.size > Number(form.dataset.max)) throw new Error("слишком большой файл");
         const r = await fetch(`${form.dataset.upload}?name=${encodeURIComponent(f.name)}`, { method: "POST", body, headers: { "Content-Type": "application/octet-stream" } });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || "жүктелмеді");
+        if (!r.ok) throw new Error(j.error || "не загрузилось");
         done++;
       } catch (e) { errors.push(`${f.name}: ${e.message}`); }
     }
     input.value = "";
-    status.textContent = `${done} сурет жүктелді. ${done ? "Енді Claude-қа «жаңа суреттерді сайтқа қос» деңіз. " : ""}${errors.join("; ")}`;
+    status.textContent = `Загружено: ${done}. ${done ? "Теперь напишите Claude: «Добавь новые фото на сайт». " : ""}${errors.join("; ")}`;
   });
 }

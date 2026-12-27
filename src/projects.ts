@@ -31,14 +31,14 @@ export const ext = (p: string) => p.slice(p.lastIndexOf(".") + 1).toLowerCase();
 
 export function cleanPath(p: string): string {
   const s = p.normalize("NFC").replace(/^\.\//, "");
-  if (!s || s.length > 200) throw new UserError(`Файл жолы бос немесе тым ұзын: ${p.slice(0, 80)}`);
+  if (!s || s.length > 200) throw new UserError(`Путь к файлу пустой или слишком длинный: ${p.slice(0, 80)}`);
   for (const seg of s.split("/")) {
     if (!/^[\p{L}\p{N}_@(+\-][\p{L}\p{N} _.@()+\-]*$/u.test(seg)) {
-      throw new UserError(`Файл жолы жарамсыз: "${p}". Мысалы: index.html, css/style.css. "..", "/" басында және нүктеден басталатын атауларға болмайды`);
+      throw new UserError(`Недопустимый путь: "${p}". Пример: index.html, css/style.css. Нельзя использовать "..", "/" в начале и имена, начинающиеся с точки`);
     }
   }
   if (!s.slice(s.lastIndexOf("/") + 1).includes(".") || !Object.hasOwn(MIME, ext(s))) {
-    throw new UserError(`"${p}" файлының түріне рұқсат жоқ. Рұқсат етілгені: ${Object.keys(MIME).join(", ")}`);
+    throw new UserError(`Тип файла "${p}" не поддерживается. Можно: ${Object.keys(MIME).join(", ")}`);
   }
   return s;
 }
@@ -50,22 +50,22 @@ const BRANDS = /kaspi|halyk|homebank|egov|jusan|forte-?bank|bcc-?kz|eurasian-?ba
 export function cleanSlug(s: string): string {
   const slug = s.trim().toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug) || slug.includes("--")) {
-    throw new UserError("Адрес 3–40 таңба, тек латын әріптері, сан және сызықша болуы керек. Мысалы: gul-dukeni");
+    throw new UserError("Адрес: от 3 до 40 символов, только латинские буквы, цифры и дефис. Пример: my-shop");
   }
-  if (RESERVED.has(slug) || BRANDS.test(slug)) throw new UserError(`"${slug}" адресін алуға болмайды, басқасын таңдаңыз`);
+  if (RESERVED.has(slug) || BRANDS.test(slug)) throw new UserError(`Адрес "${slug}" использовать нельзя, выберите другой`);
   return slug;
 }
 
 export async function getProject(userId: string, slug: string, db: Db = pool): Promise<Project> {
   const p = await one<Project>("select * from projects where slug = $1 and user_id = $2", [slug.trim().toLowerCase(), userId], db);
-  if (!p) throw new UserError(`"${slug}" жобасы табылмады. Жобалар тізімін қараңыз`);
+  if (!p) throw new UserError(`Проект "${slug}" не найден. Проверьте список проектов`);
   return p;
 }
 
 async function lockProject(userId: string, slug: string, c: PoolClient): Promise<Project> {
   const p = await one<Project>("select * from projects where slug = $1 and user_id = $2 for update", [slug.trim().toLowerCase(), userId], c);
-  if (!p) throw new UserError(`"${slug}" жобасы табылмады. Жобалар тізімін қараңыз`);
-  if (p.blocked) throw new UserError("Бұл жоба бұғатталған. Қолдау қызметіне жазыңыз");
+  if (!p) throw new UserError(`Проект "${slug}" не найден. Проверьте список проектов`);
+  if (p.blocked) throw new UserError("Проект заблокирован. Напишите в поддержку");
   return p;
 }
 
@@ -84,10 +84,10 @@ export async function createProject(userId: string, slugIn: string, titleIn: str
   return tx(async (c) => {
     await q("select 1 from users where id = $1 for update", [userId], c);
     const n = await one<{ n: number }>("select count(*)::int n from projects where user_id = $1", [userId], c);
-    if (n!.n >= config.maxProjects) throw new UserError(`Тарифте ${config.maxProjects} жобаға дейін болады. Керек емесін жеке кабинеттен өшіріңіз`);
+    if (n!.n >= config.maxProjects) throw new UserError(`Доступно проектов: ${config.maxProjects}. Удалите ненужный в панели`);
     const p = await one<Project>("insert into projects (user_id, slug, title) values ($1,$2,$3) on conflict (slug) do nothing returning *", [userId, slug, title], c);
-    if (!p) throw new UserError(`"${slug}" адресі бос емес. Мысалы, "${slug.slice(0, 35)}-${randomInt(10, 99)}" деп көріңіз`);
-    await audit(userId, "жоба ашылды", slug, c);
+    if (!p) throw new UserError(`Адрес "${slug}" занят. Попробуйте, например, "${slug.slice(0, 35)}-${randomInt(10, 99)}"`);
+    await audit(userId, "проект создан", slug, c);
     return p;
   });
 }
@@ -97,13 +97,13 @@ export async function deleteProject(userId: string, slug: string): Promise<void>
     // Бұғатталған жобаны иесі өшіре алмайды: дәлел сақталуы керек.
     const p = await lockProject(userId, slug, c);
     await q("delete from projects where id = $1", [p.id], c);
-    await audit(userId, "жоба өшірілді", p.slug, c);
+    await audit(userId, "проект удалён", p.slug, c);
   });
 }
 
 async function putFiles(p: Project, files: FileInput[], c: PoolClient): Promise<void> {
   for (const f of files) {
-    if (f.data.length > config.maxFileBytes) throw new UserError(`"${f.path}" тым үлкен (${fmtSize(f.data.length)}). Шек: ${fmtSize(config.maxFileBytes)}`);
+    if (f.data.length > config.maxFileBytes) throw new UserError(`Файл "${f.path}" слишком большой (${fmtSize(f.data.length)}). Максимум: ${fmtSize(config.maxFileBytes)}`);
   }
   const rows = files.map((f) => ({ path: cleanPath(f.path), data: f.data, hash: sha256(f.data) }));
   // Бірдей ретпен құлыптау deadlock болдырмайды.
@@ -115,8 +115,8 @@ async function putFiles(p: Project, files: FileInput[], c: PoolClient): Promise<
     await q("insert into draft_files values ($1,$2,$3) on conflict (project_id, path) do update set hash = excluded.hash", [p.id, r.path, r.hash], c);
   }
   const t = await one("select count(*)::int n, coalesce(sum(b.size),0)::bigint::float8 size from draft_files d join blobs b using (hash) where project_id = $1", [p.id], c);
-  if (t.n > config.maxFiles) throw new UserError(`Жобада ${config.maxFiles} файлға дейін болады`);
-  if (t.size > config.maxProjectBytes) throw new UserError(`Жоба көлемі ${fmtSize(config.maxProjectBytes)} шегінен асты`);
+  if (t.n > config.maxFiles) throw new UserError(`В проекте может быть не больше ${config.maxFiles} файлов`);
+  if (t.size > config.maxProjectBytes) throw new UserError(`Размер проекта превышает лимит ${fmtSize(config.maxProjectBytes)}`);
 }
 
 export async function writeFiles(userId: string, slug: string, files: FileInput[]): Promise<void> {
@@ -128,8 +128,8 @@ export async function editFile(userId: string, slug: string, path: string, oldTe
     const p = await lockProject(userId, slug, c);
     const text = (await readDraft(p.id, path, c)).toString("utf8");
     const i = text.indexOf(oldText);
-    if (i < 0) throw new UserError(`"${path}" ішінен ондай мәтін табылмады. Алдымен read_file арқылы файлды оқыңыз`);
-    if (text.indexOf(oldText, i + 1) >= 0) throw new UserError("Мәтін файлда бірнеше рет кездеседі. Ұзынырақ, қайталанбайтын үзінді беріңіз");
+    if (i < 0) throw new UserError(`В файле "${path}" нет такого текста. Сначала прочитайте его через read_file`);
+    if (text.indexOf(oldText, i + 1) >= 0) throw new UserError("Этот текст встречается в файле несколько раз. Передайте более длинный уникальный фрагмент");
     await putFiles(p, [{ path, data: Buffer.from(text.slice(0, i) + newText + text.slice(i + oldText.length)) }], c);
   });
 }
@@ -146,7 +146,7 @@ export const listFiles = (projectId: string) =>
 
 export async function readDraft(projectId: string, path: string, db: Db = pool): Promise<Buffer> {
   const r = await one<{ data: Buffer }>("select data from draft_files join blobs using (hash) where project_id = $1 and path = $2", [projectId, path], db);
-  if (!r) throw new UserError(`"${path}" файлы жоқ. list_files арқылы тізімді қараңыз`);
+  if (!r) throw new UserError(`Файла "${path}" нет. Посмотрите список через list_files`);
   return r.data;
 }
 
@@ -154,7 +154,7 @@ export async function deploy(userId: string, slug: string, note = ""): Promise<{
   return tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     if (!(await one("select 1 from draft_files where project_id = $1 and path = 'index.html'", [p.id], c))) {
-      throw new UserError("Түбірде index.html файлы жоқ. Алдымен оны жазыңыз");
+      throw new UserError("В корне нет файла index.html. Сначала создайте его");
     }
     const v = await one(
       "insert into versions (project_id, number, note) select $1, coalesce(max(number),0)+1, $2 from versions where project_id = $1 returning id, number",
@@ -163,7 +163,7 @@ export async function deploy(userId: string, slug: string, note = ""): Promise<{
     await q("insert into version_files select $1, path, hash from draft_files where project_id = $2", [v.id, p.id], c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await q("delete from versions where project_id = $1 and id <> $2 and number <= $3", [p.id, v.id, v.number - config.keepVersions], c);
-    await audit(userId, "сайт шығарылды", `${p.slug} v${v.number}`, c);
+    await audit(userId, "сайт опубликован", `${p.slug} v${v.number}`, c);
     return { project: p, number: v.number };
   });
 }
@@ -178,11 +178,11 @@ export async function rollback(userId: string, slug: string, number?: number): P
     const v = number !== undefined
       ? await one("select id, number from versions where project_id = $1 and number = $2", [p.id, number], c)
       : await one("select id, number from versions where project_id = $1 and number < (select number from versions where id = $2) order by number desc limit 1", [p.id, p.active_version_id], c);
-    if (!v) throw new UserError("Қайтатын нұсқа табылмады");
+    if (!v) throw new UserError("Нет версии, к которой можно вернуться");
     await q("delete from draft_files where project_id = $1", [p.id], c);
     await q("insert into draft_files select $1, path, hash from version_files where version_id = $2", [p.id, v.id], c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
-    await audit(userId, "нұсқа қайтарылды", `${p.slug} v${v.number}`, c);
+    await audit(userId, "возврат к версии", `${p.slug} v${v.number}`, c);
     return { project: p, number: v.number };
   });
 }
@@ -197,14 +197,14 @@ export const listDomains = (projectId: string) =>
 
 export async function addDomain(userId: string, slug: string, input: string): Promise<void> {
   const domain = domainToASCII(input.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
-  if (!/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(domain)) throw new UserError("Доменді дұрыс жазыңыз, мысалы: guldukeni.kz");
+  if (!/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(domain)) throw new UserError("Проверьте домен. Пример: myshop.kz");
   for (const own of [config.sitesDomain, config.baseUrl.hostname]) {
-    if (domain === own || domain.endsWith("." + own)) throw new UserError("Бұл платформаның өз домені");
+    if (domain === own || domain.endsWith("." + own)) throw new UserError("Это домен самой платформы");
   }
   await tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     const n = await one("select count(*)::int n from domains where project_id = $1", [p.id], c);
-    if (n.n >= 4) throw new UserError("Бір жобаға 4 доменге дейін қосылады");
+    if (n.n >= 4) throw new UserError("К проекту можно подключить до 4 доменов");
     await q("insert into domains (project_id, domain, token) values ($1,$2,$3) on conflict do nothing", [p.id, domain, "vibehost-" + token(16)], c);
   });
 }
@@ -215,16 +215,16 @@ const resolver = new Resolver({ timeout: 4000, tries: 2 });
 export async function verifyDomain(userId: string, slug: string, id: string, lookup: TxtLookup = (n) => resolver.resolveTxt(n)): Promise<void> {
   const p = await getProject(userId, slug);
   const d = await one("select * from domains where id = $1 and project_id = $2", [id, p.id]);
-  if (!d) throw new UserError("Домен табылмады");
+  if (!d) throw new UserError("Домен не найден");
   const records = await lookup(`_vibehost.${d.domain}`).catch(() => [] as string[][]);
   if (!records.some((r) => r.join("") === d.token)) {
-    throw new UserError("TXT жазбасы әлі көрінбейді. DNS жаңаруы кейде бірнеше сағатқа созылады, кейінірек қайта тексеріңіз");
+    throw new UserError("TXT-запись пока не видна. Обновление DNS иногда занимает несколько часов, проверьте позже");
   }
   await tx(async (c) => {
     // DNS-ті қазір кім басқарса, домен соныкі: бұрынғы иесінен алынады.
     await q("update domains set verified_at = null where domain = $1 and id <> $2", [d.domain, d.id], c);
     await q("update domains set verified_at = now() where id = $1", [d.id], c);
-    await audit(userId, "домен қосылды", `${p.slug}: ${d.domain}`, c);
+    await audit(userId, "домен подключён", `${p.slug}: ${d.domain}`, c);
   });
 }
 

@@ -72,7 +72,7 @@ export const provider: OAuthServerProvider = {
     return tx(async (c) => {
       const r = await one("delete from oauth_codes where code_hash = $1 and client_id = $2 and expires_at > now() returning *", [sha256(code), client.client_id], c);
       if (!r || (redirectUri !== undefined && redirectUri !== r.redirect_uri)) throw new InvalidGrantError("Invalid authorization code");
-      await audit(r.user_id, "Claude қосылды", "", c);
+      await audit(r.user_id, "Claude подключён", "", c);
       return issue(client.client_id, r.user_id, token(16), c);
     });
   },
@@ -118,7 +118,7 @@ export async function getAuthRequest(id: string) {
     "select r.*, c.data->>'client_name' as client_name from oauth_requests r join oauth_clients c using (client_id) where id = $1 and expires_at > now()",
     [sha256(id)],
   );
-  if (!r) throw new UserError("Қосылу сұрауының мерзімі өтті. Claude-қа қайтып, Connect батырмасын қайта басыңыз");
+  if (!r) throw new UserError("Запрос на подключение устарел. Вернитесь в Claude и снова нажмите Connect");
   return { clientName: (r.client_name as string | null) || "Claude", redirectUri: r.params.redirectUri as string };
 }
 
@@ -126,7 +126,7 @@ export async function getAuthRequest(id: string) {
 export async function answerAuthRequest(id: string, userId: string, allow: boolean): Promise<string> {
   return tx(async (c) => {
     const r = await one("delete from oauth_requests where id = $1 and expires_at > now() returning *", [sha256(id)], c);
-    if (!r) throw new UserError("Қосылу сұрауының мерзімі өтті. Claude-қа қайтып, Connect батырмасын қайта басыңыз");
+    if (!r) throw new UserError("Запрос на подключение устарел. Вернитесь в Claude и снова нажмите Connect");
     const url = new URL(r.params.redirectUri);
     if (r.params.state) url.searchParams.set("state", r.params.state);
     if (!allow) {

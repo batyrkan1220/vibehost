@@ -30,18 +30,18 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
 
   const site = await find(host);
   const page = (code: number, title: string, body: string) => void res.status(code).set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").type("html").send(notice(title, body));
-  if (!site) return page(404, "Бұл адресте сайт жоқ", "Сілтеме дұрыс жазылғанын тексеріңіз.");
-  if (site.blocked) return page(451, "Сайт бұғатталған", "Ереже бұзылғандықтан бұл сайт көрсетілмейді.");
-  if (!site.active) return page(402, "Сайт уақытша тоқтап тұр", "Сайт иесі хостинг мерзімін ұзартқан соң қайта ашылады.");
-  if (!site.version) return page(404, "Сайт әлі шығарылмаған", "Иесі сайтты дайындап жатыр. Кейінірек қайта кіріңіз.");
+  if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");
+  if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
+  if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
+  if (!site.version) return page(404, "Сайт ещё не опубликован", "Владелец его готовит. Загляните позже.");
 
   let path: string;
   try {
     path = decodeURIComponent(req.path).normalize("NFC").slice(1);
   } catch {
-    return page(400, "Адрес қате жазылған", "Сілтемені тексеріп, қайта ашыңыз.");
+    return page(400, "В адресе ошибка", "Проверьте ссылку и откройте её снова.");
   }
-  if (path.includes("\0")) return page(400, "Адрес қате жазылған", "Сілтемені тексеріп, қайта ашыңыз.");
+  if (path.includes("\0")) return page(400, "В адресе ошибка", "Проверьте ссылку и откройте её снова.");
 
   let status = 200;
   let name = path === "" || path.endsWith("/") ? path + "index.html" : path;
@@ -58,7 +58,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
     status = 404;
     name = "404.html";
     f = await file(site.version, name);
-    if (!f) return page(404, "Бет табылмады", "Бұл бет өшірілген немесе адресі өзгерген.");
+    if (!f) return page(404, "Страница не найдена", "Её удалили или она переехала на другой адрес.");
   }
 
   res.status(status).set({

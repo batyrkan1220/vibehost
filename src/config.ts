@@ -35,7 +35,8 @@ export const config = {
   whatsapp: (process.env.WHATSAPP_NUMBER || "").replace(/\D/g, ""),
   legalName: process.env.LEGAL_NAME || "",
   trialDays: int("TRIAL_DAYS", 14),
-  priceKzt: int("PRICE_KZT", 4990),
+  /** Тек админ беттегі түсім есебі үшін. Сайтта көрсетілмейді. */
+  priceKzt: process.env.PRICE_KZT ? int("PRICE_KZT", 1) : 0,
   maxProjects: int("MAX_PROJECTS", 3),
   maxFileBytes: int("MAX_FILE_MB", 5) * 1024 * 1024,
   maxProjectBytes: int("MAX_PROJECT_MB", 50) * 1024 * 1024,

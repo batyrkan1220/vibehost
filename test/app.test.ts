@@ -102,6 +102,7 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
   assert.equal((await raw("/logout", { method: "POST", headers: { cookie: cookieOf(ok) } })).status, 403);
   const next = await post("/login", { email: "aigul@test.kz", password: "password1", next: "//evil.example/x" });
   assert.equal(next.headers.location, "/dashboard");
+  for (const p of ["/", "/signup", "/terms"]) assert.ok(!/₸|тенге/.test((await raw(p)).body), "ашық бетте баға жазылмайды: " + p);
   for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/assets/style.css"]) assert.equal((await raw(p)).status, 200, p);
 });
 
@@ -111,7 +112,7 @@ test("MCP: сайтты басынан аяғына дейін шығару", as
   assert.equal((await client.listTools()).tools.length, 9);
   assert.match(client.getInstructions()!, /create_project/);
   assert.equal((await call("create_project", { slug: "gul", title: "Гүл дүкені" })).err, false);
-  assert.match((await site("gul")).body, /әлі шығарылмаған/);
+  assert.match((await site("gul")).body, /ещё не опубликован/);
   assert.equal((await call("deploy", { project: "gul" })).err, true);
   await call("write_files", { project: "gul", files: [{ path: "index.html", content: "<h1>Сәлем 1</h1>" }, { path: "css/a.css", content: "a{}" }, { path: "about/index.html", content: "about" }, { path: "baga.html", content: "баға" }, { path: "img/x.png", content: "iVBORw==", encoding: "base64" }] });
   assert.match((await call("deploy", { project: "gul", note: "алғашқы" })).text, /v1/);
@@ -162,9 +163,9 @@ test("файл жолы, атау және көлем шектері", async () 
   for (const s of ["ab", "-abc", "Гүл", "a.b.c", "www", "kaspi-bonus", "my-egov", "a--b"]) assert.throws(() => P.cleanSlug(s), Error, s);
   const u = await signup();
   await P.createProject(u.id, "lim1", ""); 
-  await assert.rejects(P.writeFiles(u.id, "lim1", [{ path: "a.txt", data: Buffer.alloc(1048577) }]), /тым үлкен/);
+  await assert.rejects(P.writeFiles(u.id, "lim1", [{ path: "a.txt", data: Buffer.alloc(1048577) }]), /слишком больш/);
   const big = (c: string) => ({ path: c + ".txt", data: Buffer.alloc(900_000, c) });
-  await assert.rejects(P.writeFiles(u.id, "lim1", [big("a"), big("b"), big("c")]), /шегінен/);
+  await assert.rejects(P.writeFiles(u.id, "lim1", [big("a"), big("b"), big("c")]), /превышает лимит/);
   assert.equal((await P.listFiles((await P.getProject(u.id, "lim1")).id)).length, 0, "толық кері қайтады");
   const made = await Promise.allSettled(["lim2", "lim3", "lim4", "lim5"].map((s) => P.createProject(u.id, s, "")));
   assert.equal(made.filter((r) => r.status === "fulfilled").length, 2, "параллель сұраумен де шектен аспайды");
@@ -202,7 +203,7 @@ test("мерзім бітсе сайт тоқтайды, төлемнен кей
   await call("write_files", { project: "tolem", files: [{ path: "index.html", content: "ok" }] });
   await call("deploy", { project: "tolem" });
   await q("update users set trial_ends_at = now() + interval '2 days' where id = $1", [u.id]);
-  assert.match((await call("list_projects")).text, /2 күннен кейін/);
+  assert.match((await call("list_projects")).text, /через 2 дня/);
   await q("update users set trial_ends_at = now() - interval '1 day' where id = $1", [u.id]);
   assert.equal((await site("tolem")).status, 402);
   assert.ok((await call("write_files", { project: "tolem", files: [{ path: "a.txt", content: "x" }] })).err);
@@ -248,7 +249,7 @@ test("сурет жүктеу, құпиясөзді қалпына келтір�
   const up = (name: string, body: Buffer) => raw("/projects/foto/upload?name=" + encodeURIComponent(name), { method: "POST", headers: { origin: base, cookie: u.cookie, "content-type": "application/octet-stream" }, body });
   assert.match(JSON.parse((await up("Гүл Photo.JPG", Buffer.from("jpg"))).body).path, /^images\/photo-[0-9a-f]{4}\.jpg$/);
   assert.equal((await up("a.html", Buffer.from("x"))).status, 400);
-  assert.match((await up("a.png", Buffer.alloc(1048577))).body, /тым үлкен/);
+  assert.match((await up("a.png", Buffer.alloc(1048577))).body, /слишком больш/);
   assert.ok((await raw("/projects/foto", { headers: { cookie: u.cookie } })).body.includes("images/photo-"));
 
   const link = await U.createReset(u.id);
