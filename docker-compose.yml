@@ -55,6 +55,8 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    # Шағын жылдам сұрауларға бейімделген: SSD, JIT өшірулі, жиі оқылатын дерек жадта тұрады.
+    command: postgres -c shared_buffers=256MB -c effective_cache_size=768MB -c random_page_cost=1.1 -c effective_io_concurrency=100 -c jit=off -c work_mem=8MB -c wal_compression=on -c checkpoint_timeout=15min -c max_wal_size=1GB
     environment:
       POSTGRES_USER: vibehost
       POSTGRES_DB: vibehost

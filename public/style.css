@@ -270,3 +270,4 @@ body:has(.auth) :is(.head,.foot){display:none}main.page:has(.auth){max-width:non
 tr.fresh td{background:#eef8f2}
 @media(prefers-reduced-motion:no-preference){.tag.run::before{background:none!important;border:1.5px solid #4a2bd640;border-top-color:#4a2bd6;box-sizing:border-box;width:10px;height:10px;animation:spin .7s linear infinite}tr.fresh td{background:none;animation:fresh 4s ease-out}}
 @keyframes fresh{from{background:#d9f2e4}}
+#projects .seg[hidden],#projects .find[hidden]{display:flex;visibility:hidden}

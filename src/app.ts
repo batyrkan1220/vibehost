@@ -9,7 +9,7 @@ import { webhook } from "./github.js";
 import { handleMcp } from "./mcp.js";
 import { provider, SCOPE } from "./oauth.js";
 import { serveSite, tlsAllowed } from "./sites.js";
-import { asset } from "./views.js";
+import { isCurrent, speculation, textAssets } from "./assets.js";
 import { web } from "./web.js";
 
 export function createApp() {
@@ -58,9 +58,11 @@ export function createApp() {
   platform.get("/favicon.ico", (_q, res) => res.sendFile(fileURLToPath(new URL("../public/favicon.ico", import.meta.url)), { maxAge: "1d" }));
   // Мазмұнының таңбасы бар сілтеме өзгермейді, браузер оны қайта сұрамайды. Таңба сәйкес келмесе (жаңарту сәті), ұзақ сақтатпаймыз.
   platform.use("/assets", (req, res, next) => {
-    if (req.path.startsWith("/fonts/") || req.originalUrl === asset(req.path.slice(1))) res.set("Cache-Control", "public, max-age=31536000, immutable");
+    if (req.path.startsWith("/fonts/") || isCurrent(req.originalUrl, req.path.slice(1))) res.set("Cache-Control", "public, max-age=31536000, immutable");
     next();
   });
+  platform.get("/assets/next.json", (_q, res) => void res.type("application/speculationrules+json").send(speculation));
+  platform.use("/assets", textAssets);
   platform.use("/assets", express.static(fileURLToPath(new URL("../public", import.meta.url)), { maxAge: "1h" }));
   platform.use(web);
 

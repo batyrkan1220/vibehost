@@ -18,7 +18,7 @@ import * as V from "./views.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
 import { fmtDate, fmtDateTime, UserError } from "./util.js";
 
-declare global { namespace Express { interface Request { user?: U.User } } }
+declare global { namespace Express { interface Request { user?: U.User; at?: number } } }
 
 export const web = Router();
 const form = express.urlencoded({ extended: false, limit: "50kb" });
@@ -31,12 +31,16 @@ const safeNext = (v: unknown) => {
   return u.origin === config.origin ? u.pathname + u.search : "/dashboard";
 };
 
+const SECRET = /^\/(connect\/approve|reset|projects\/[^/]+\/(env|file|zip|services\/[^/]+\/backups))/;
 function csp(res: Response, formAction = "'self'") {
   res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
 }
 web.use((req, res, next) => {
   csp(res);
-  res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "Cache-Control": "no-store" });
+  res.set({ "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin",
+    // no-cache: «Назад» басқанда бет жадтан бірден шығады, ал жаңа ашылғанда серверден тексеріледі. Құпия беттер мүлде сақталмайды.
+    "Cache-Control": req.method === "GET" && !SECRET.test(req.path) ? "private, no-cache" : "no-store" });
+  req.at = Date.now();
   // CSRF: өзгерту сұрауы тек өз беттерімізден келуі керек.
   if (req.method !== "GET" && req.method !== "HEAD" && req.headers.origin !== config.origin) {
     return void res.status(403).send(V.layout({ title: "Нет доступа", body: V.errorPage("Запрос отклонён", "Обновите страницу и попробуйте ещё раз.") }));
@@ -48,7 +52,8 @@ web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) 
 const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { project?: V.ProjectNav; flash?: V.Flash; status?: number; bare?: boolean; description?: string } = {}) => {
   const code = s(req.query.ok);
   const flash = o.flash ?? (Object.hasOwn(OK, code) ? { kind: "ok" as const, text: OK[code]! } : undefined);
-  res.status(o.status ?? 200).send(V.layout({ title: `${title} | ${config.brand}`, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.description && { description: o.description }) }));
+  if (!o.status) res.set("Speculation-Rules", `"${config.origin}/assets/next.json"`);
+  res.status(o.status ?? 200).send(V.layout({ title: `${title} | ${config.brand}`, at: req.at!, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.description && { description: o.description }) }));
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
@@ -107,14 +112,14 @@ web.post("/login", limit(15, 30), form, limit(15, 10, (r) => "e:" + s(r.body?.em
     page(req, res, "Вход", V.loginPage(s(b.email), s(b.next), e.message), { status: 400 });
   }
 });
-web.post("/logout", form, async (req, res) => { await U.endSession(req, res); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });
+web.post("/logout", form, async (req, res) => { await U.endSession(req, res); res.set("Clear-Site-Data", '"cache"'); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });
 web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.resetPage(s(req.query.token))));
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
 /* ---------- Claude қосу ---------- */
 web.get("/connect", async (req, res) => page(req, res, req.user?.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : ""), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
 web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); await audit(req.user!.id, "Claude отключён"); res.redirect(303, "/connect?ok=revoked"); });
-web.get("/events", (req, res) => (req.user ? subscribe(uid(req), res) : void res.status(401).end()));
+web.get("/events", (req, res) => (req.user ? subscribe(uid(req), res, Number(req.query.t) || 0) : void res.status(401).end()));
 web.get("/live", async (req, res) => { if (!req.user) return void res.status(401).end(); res.json({ stamp: await stamp(req.user) }); });
 web.get("/connect/approve", authed, async (req, res) => {
   const id = s(req.query.id);

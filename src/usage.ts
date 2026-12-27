@@ -1,3 +1,4 @@
+import { dateFmt } from "./util.js";
 import { config } from "./config.js";
 import { one, pool, q, type Db } from "./db.js";
 import { limits, type PlanId } from "./plans.js";
@@ -5,7 +6,7 @@ import { limits, type PlanId } from "./plans.js";
 export const MB = 1024 * 1024, GB = 1024 * MB;
 /** Бір база пакеті қосатын орын. */
 export const DB_PACK_GB = 5;
-export const thisMonth = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date()).slice(0, 7) + "-01";
+export const thisMonth = () => dateFmt("en-CA", { timeZone: "Asia/Almaty" }).format(new Date()).slice(0, 7) + "-01";
 
 /** Клиенттің файлдары мен барлық нұсқасы алып тұрған орын. Бірдей файл бір рет саналады. */
 export async function diskOf(userId: string, db: Db = pool): Promise<number> {

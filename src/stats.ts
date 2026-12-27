@@ -4,9 +4,10 @@ import { config } from "./config.js";
 import { q, tx } from "./db.js";
 import { flushLogs } from "./logs.js";
 import { thisMonth } from "./usage.js";
+import { dateFmt } from "./util.js";
 
 const BOT = /bot|crawl|spider|slurp|preview|monitor|curl|wget|python|headless|lighthouse|facebookexternalhit|okhttp|axios|node-fetch|^$/i;
-const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date());
+const today = () => dateFmt("en-CA", { timeZone: "Asia/Almaty" }).format(new Date());
 let pages = new Map<string, number>();
 let people = new Set<string>();
 let bytes = new Map<string, number>();
@@ -49,8 +50,9 @@ export interface Visits { days: { day: string; people: number; views: number }[]
 export async function visits(projectId: string): Promise<Visits> {
   const [days, top] = await Promise.all([
     q<{ day: string; people: number; views: number }>(
-      `select to_char(d, 'YYYY-MM-DD') as day, coalesce(v.people,0) as people, coalesce((select sum(views)::int from visit_pages where project_id = $1 and day = d::date),0) as views
-       from generate_series($2::date - 29, $2::date, interval '1 day') d left join visit_days v on v.project_id = $1 and v.day = d::date order by d`, [projectId, today()]),
+      `select to_char(d, 'YYYY-MM-DD') as day, coalesce(v.people,0) as people, coalesce(p.views,0) as views
+       from generate_series($2::date - 29, $2::date, interval '1 day') d left join visit_days v on v.project_id = $1 and v.day = d::date
+       left join (select day, sum(views)::int as views from visit_pages where project_id = $1 and day > $2::date - 30 group by day) p on p.day = d::date order by d`, [projectId, today()]),
     q<{ path: string; views: number }>("select path, sum(views)::int as views from visit_pages where project_id = $1 and day > $2::date - 30 group by path order by views desc, path limit 10", [projectId, today()]),
   ]);
   return { days, pages: top };

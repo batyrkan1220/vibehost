@@ -1,7 +1,7 @@
 import pg from "pg";
 import { config } from "./config.js";
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 15 });
+export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 15, options: "-c jit=off" });
 pool.on("error", (e) => console.error("DB байланыс қатесі", e.message));
 
 export type Db = pg.Pool | pg.PoolClient;
@@ -286,6 +286,9 @@ const migrations: string[] = [
     return null;
   end $$;
   create trigger live_tokens after insert or delete on oauth_tokens for each row execute function live_user();`,
+  // Жылдамдық: соңғы 24 сағаттың жүктемесі мен қателері бүкіл журналды қарамай табылады.
+  `create index on logs (project_id, at);
+  create index on logs (project_id, id) where kind = 'error';`,
 ];
 
 export async function migrate(): Promise<void> {

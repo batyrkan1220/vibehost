@@ -1,28 +1,16 @@
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Change, Deploy, FileState, Project } from "./projects.js";
 import type { Account, App, Link, Status } from "./github.js";
 import type { listProjects } from "./projects.js";
 import { limits, monthly, PAID, PLANS, priceFor, type PlanId } from "./plans.js";
+import { asset } from "./assets.js";
 import { type Health, type SiteError, LOG_FILTERS, LOG_RANGES, type LogRange, type LogFilter, type LogLine } from "./logs.js";
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
 import { showcase } from "./showcase.js";
 import { extraPrice, plan, type User } from "./users.js";
-import { fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
-
-// Әр файлдың мазмұнынан белгі: файл өзгерсе сілтеме де өзгереді, браузер ескісін көрсетпейді.
-const stamps = new Map<string, string>();
-export function asset(name: string) {
-  let v = stamps.get(name);
-  if (!v) {
-    v = createHash("sha256").update(readFileSync(new URL(`../public/${name}`, import.meta.url))).digest("hex").slice(0, 10);
-    stamps.set(name, v);
-  }
-  return `/assets/${name}?v=${v}`;
-}
+import { dateFmt, fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
 
 /** Экрандалған HTML. html`` ішіне қойылған кез келген мәтін автоматты түрде экрандалады. */
 class Html { constructor(readonly s: string) {} toString() { return this.s; } }
@@ -54,7 +42,7 @@ const tabUrl = (n: ProjectNav, t: string) => `/projects/${n.slug}${t && `?tab=${
 const projectTabs = (n: ProjectNav) => html`<nav class="sub" aria-label="Разделы проекта">${[...SECTION].map(([t, name]) => html`<a href="${tabUrl(n, t)}"${t === n.tab ? html` aria-current="page"` : ""}>${line(GLYPH[t]!)}${name}</a>`)}</nav>`;
 export interface Flash { kind: "ok" | "err"; text: string }
 
-export function layout(o: { title: string; user?: User | undefined; body: Html; project?: ProjectNav; flash?: Flash | undefined; bare?: boolean; description?: string }): string {
+export function layout(o: { title: string; user?: User | undefined; body: Html; project?: ProjectNav; flash?: Flash | undefined; bare?: boolean; description?: string; at?: number }): string {
   const u = o.user;
   const flash = o.flash && html`<p class="flash ${o.flash.kind}" role="status">${o.flash.text}</p>`;
   const links = html`<a href="/terms">Условия</a><a href="/privacy">Конфиденциальность</a><a href="/report">Пожаловаться на сайт</a>${config.whatsapp && html`<a href="${wa("Здравствуйте! ")}">WhatsApp</a>`}`;
@@ -69,7 +57,7 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
     : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#examples">Проекты</a><a class="opt" href="/#access">Доступ Claude</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}<details class="burger"><summary aria-label="Меню"><i></i></summary><nav aria-label="Меню"><a href="/connect">Подключить Claude</a><a href="/#examples">Проекты</a><a href="/#access">Доступ Claude</a><a href="/faq">FAQ</a>${!u && html`<a href="/login">Войти</a>`}</nav></details></div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
-  return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="format-detection" content="telephone=no">
+  return "<!doctype html>" + html`<html lang="ru"${u && o.at ? html` data-t="${String(o.at)}"` : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="format-detection" content="telephone=no">
 <title>${o.title}</title>${o.description && html`<meta name="description" content="${o.description}">`}
 <link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="apple-touch-icon" href="${asset("icon-180.png")}"><link rel="stylesheet" href="${asset("style.css")}">${["cyrillic", "latin"].map((x) => html`<link rel="preload" href="/assets/fonts/onest-${x}-wght-normal.woff2" as="font" type="font/woff2" crossorigin>`)}<script src="${asset("app.js")}" defer></script></head><body>
 <a class="skip" href="#main">К содержанию</a>${page}</body></html>`.s;
@@ -84,7 +72,7 @@ export const notice = (title: string, body: string) => "<!doctype html>" + html`
 
 const live = html`<span class="live">Работает</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
-export const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
+export const claudeMark = (n: number) => html`<img src="${asset("claude.webp")}" width="${n}" height="${n}" alt="">`;
 /** Басты беттегі түсіндірме: чатқа жаздыңыз, платформа іске қосты, адамдар сілтемемен ашты. JS жоқ болса, дайын күйі тұрады. */
 const ASK = { ask: "Создай мне сайт магазина одежды", files: ["Главная", "Каталог", "Корзина"], slug: "odezhda" };
 /** Киім суреттері: пішіні, қосымша сызығы. */
@@ -104,7 +92,7 @@ const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" da
 export const landing = () => html`
 <section class="hero wrap"><div class="hero-in"><div><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>
-<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p></div>${serverPic()}</div>
+<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p></div>${serverPic(true)}</div>
 ${stage()}</section>
 ${showcase()}
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
@@ -150,7 +138,7 @@ const field = (label: string, name: string, attrs: Html, hint?: string) => html`
 /** Claude ішінен келген адам қай қадамда тұрғанын көреді. */
 const fromClaude = (next: string) => next.startsWith("/connect/approve");
 const joinSteps = (now: 1 | 2) => html`<ol class="join" aria-label="Подключение Claude, шаг ${now} из 2"><li${now === 1 ? html` aria-current="step"` : html` class="done"`}>Аккаунт ${B}</li><li${now === 2 ? html` aria-current="step"` : ""}>Доступ для Claude</li></ol>`;
-const serverPic = () => html`<div class="server" aria-hidden="true"><img src="${asset("server.webp")}" width="1000" height="1068" alt="" loading="lazy"><svg viewBox="236 236 1470 1570"><ellipse class="q0" cx="500" cy="633" rx="9" ry="12"/><ellipse class="q3" cx="500" cy="1075" rx="9" ry="12"/><ellipse class="q0" cx="500" cy="1222" rx="9" ry="12"/><ellipse class="q1" cx="500" cy="1370" rx="9" ry="12"/><ellipse class="q2" cx="1024" cy="868" rx="10" ry="13"/><ellipse class="q3" cx="1024" cy="1016" rx="10" ry="13"/><ellipse class="q0" cx="1024" cy="1164" rx="10" ry="13"/><ellipse class="q1" cx="1024" cy="1312" rx="10" ry="13"/><ellipse class="q2" cx="1024" cy="1460" rx="10" ry="13"/><ellipse class="q3" cx="1024" cy="1608" rx="10" ry="13"/><path class="f1" pathLength="100" d="M369 850V935Q371 1004 420 1033L474 1064"/><path class="f2" pathLength="100" d="M369 960V1088Q371 1140 422 1168L450 1184"/><path class="f3" pathLength="100" d="M1373 825L1517 908Q1562 938 1562 1000V1096"/><path class="f4" pathLength="100" d="M1291 876L1360 915Q1409 948 1409 1010V1178"/><path class="f5" pathLength="100" d="M1055 1298L1133 1343Q1185 1370 1235 1344L1280 1318"/></svg></div>`;
+const serverPic = (first = false) => html`<div class="server" aria-hidden="true"><img src="${asset("server.webp")}" width="1000" height="1068" alt="" ${first ? html`fetchpriority="high"` : html`loading="lazy"`}><svg viewBox="236 236 1470 1570"><ellipse class="q0" cx="500" cy="633" rx="9" ry="12"/><ellipse class="q3" cx="500" cy="1075" rx="9" ry="12"/><ellipse class="q0" cx="500" cy="1222" rx="9" ry="12"/><ellipse class="q1" cx="500" cy="1370" rx="9" ry="12"/><ellipse class="q2" cx="1024" cy="868" rx="10" ry="13"/><ellipse class="q3" cx="1024" cy="1016" rx="10" ry="13"/><ellipse class="q0" cx="1024" cy="1164" rx="10" ry="13"/><ellipse class="q1" cx="1024" cy="1312" rx="10" ry="13"/><ellipse class="q2" cx="1024" cy="1460" rx="10" ry="13"/><ellipse class="q3" cx="1024" cy="1608" rx="10" ry="13"/><path class="f1" pathLength="100" d="M369 850V935Q371 1004 420 1033L474 1064"/><path class="f2" pathLength="100" d="M369 960V1088Q371 1140 422 1168L450 1184"/><path class="f3" pathLength="100" d="M1373 825L1517 908Q1562 938 1562 1000V1096"/><path class="f4" pathLength="100" d="M1291 876L1360 915Q1409 948 1409 1010V1178"/><path class="f5" pathLength="100" d="M1055 1298L1133 1343Q1185 1370 1235 1344L1280 1318"/></svg></div>`;
 /** Кіру беттерінің ортақ түрі: сол жақта форма, оң жақта не болатыны. */
 const auth = (form: Html, title: string, items: [string, string][], numbered: boolean) => html`<div class="auth"><div class="auth-form"><div class="auth-top">${logo("/")}<a href="/">На главную</a></div><div class="auth-in">${form}</div><p class="auth-foot"><a href="/terms">Условия</a><a href="/privacy">Конфиденциальность</a>${config.whatsapp && html`<a href="${wa("Здравствуйте! ")}">WhatsApp</a>`}</p></div>
 <aside class="auth-side">${serverPic()}<div><h2>${title}</h2>${numbered ? html`<ol>${items.map(([t, d], n) => html`<li${n === 0 ? html` class="now"` : ""}><b>${t}</b><span>${d}</span></li>`)}</ol>` : html`<ul>${items.map(([t, d]) => html`<li><b>${t}</b><span>${d}</span></li>`)}</ul>`}</div></aside></div>`;
@@ -271,7 +259,7 @@ const guide = (u: User | undefined) => html`<section class="guide"><div class="g
 <li data-at="12.3"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? `Вы уже вошли в ${B}, поэтому сразу нажмите «Разрешить»` : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
 <li data-at="18.7"><b>Напишите, что нужно создать</b><span>Нажмите «Попробовать в чате». Claude сделает проект и пришлёт ссылку</span></li></ol>
 <p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a></p></div>
-<div class="guide-film"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 30 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure>
+<div class="guide-film"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.webp")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 30 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure>
 <p class="fine">Claude предупредит, что коннектор не проверен Anthropic: так бывает со всеми коннекторами не из каталога. Окно Claude в видео показано упрощённо. Кнопка не сработала? В Claude откройте <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор» и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></p></div></section>`;
 
 export const connectPage = (u: User | undefined, stamp: string) => {
@@ -305,8 +293,8 @@ const chart = (days: Visits["days"]) => {
   return html`<figure class="chart"><svg viewBox="0 0 900 180" role="img" aria-label="Посетители по дням за 30 дней, максимум за день: ${Math.max(...days.map((d) => d.people))}"><path d="M0 159.5H900" stroke="#d7d7df"/>${days.map((d, i) => { const h = Math.round((d.people / max) * 145); return html`<rect x="${i * 30 + 4}" y="${159 - Math.max(h, d.people ? 3 : 0)}" width="22" height="${Math.max(h, d.people ? 3 : 0)}" fill="#0d0d0d"><title>${day(d.day)}: ${plural(d.people, "посетитель", "посетителя", "посетителей")}</title></rect>`; })}</svg><figcaption><span>${day(days[0]!.day)}</span><span>${day(days[14]!.day)}</span><span>сегодня</span></figcaption></figure>`;
 };
 
-const logTime = (d: Date) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(d);
-const logDay = (d: Date) => new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long" }).format(d);
+const logTime = (d: Date) => dateFmt("ru-RU", { timeZone: "Asia/Almaty", hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(d);
+const logDay = (d: Date) => dateFmt("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long" }).format(d);
 /** Сілтемені басуға болатын етеді. Мәтін бәрібір экрандалады. */
 const linkify = (t: string) => t.split(/(https?:\/\/[^\s«»]+)/).map((x, i) => (i % 2 ? html`<a href="${x}" target="_blank" rel="noopener">${x}</a>` : x));
 const LEVEL = { info: "INFO", ok: "OK", error: "ERROR", req: "INFO" } as const;

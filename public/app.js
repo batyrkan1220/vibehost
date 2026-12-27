@@ -53,6 +53,7 @@ const live = (() => {
   const seen = new Map(parts().map((el) => [el.dataset.part, el.innerHTML]));
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("main input:not([type=hidden],[type=search]), main textarea")].some((i) => i.value && i.value !== i.defaultValue);
   const here = () => location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1");
+  let at = document.documentElement.dataset.t ?? 0;
   let es, timer, busy = false, dirty = false, last = 0, hold = 0, closing = false;
   const tag = (id, text) => {
     for (const el of document.querySelectorAll(`[data-st="${CSS.escape(id)}"]`)) el.replaceChildren(Object.assign(document.createElement("span"), { className: "tag go run", textContent: text }));
@@ -79,6 +80,7 @@ const live = (() => {
       if (r.redirected || r.status === 404) return location.replace(r.status === 404 ? "/dashboard" : r.url);
       if (!r.ok) return;
       const doc = new DOMParser().parseFromString(await r.text(), "text/html"), next = new Map([...doc.querySelectorAll("[data-part]")].map((el) => [el.dataset.part, el.innerHTML]));
+      at = doc.documentElement.dataset.t ?? 0;
       const now = parts();
       // Беттің құрылымы өзгерді (мысалы, алғашқы жоба пайда болды): бөліктеп емес, толық ашамыз.
       if (next.size !== now.length || now.some((el) => !next.has(el.dataset.part))) { if (!typing()) location.replace(here()); return; }
@@ -97,8 +99,8 @@ const live = (() => {
   const say = (on) => { api.on = on; };
   const connect = () => {
     if (es || closing) return;
-    es = new EventSource("/events");
-    es.onopen = () => { say(true); plan(); for (const f of subs) f(); };
+    es = new EventSource(`/events?t=${at}`);
+    es.onopen = () => { say(true); if (dirty) plan(); for (const f of subs) f(); };
     es.onerror = () => { say(false); if (es?.readyState === 2) { es = undefined; } };
     es.onmessage = (e) => {
       const { p, s } = JSON.parse(e.data);

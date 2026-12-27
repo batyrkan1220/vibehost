@@ -556,7 +556,7 @@ test("Live: өзгеріс иесіне бірден жетеді, бөтенг�
   assert.equal((await raw("/events")).status, 401);
   const listen = (cookie: string) => new Promise<{ got: { p: string; s: string }[]; ended: () => boolean; type: string }>((ok, bad) => {
     const got: { p: string; s: string }[] = []; let ended = false;
-    http.get({ port, host: "127.0.0.1", path: "/events", headers: { host: `localhost:${port}`, cookie } }, (res) => {
+    http.get({ port, host: "127.0.0.1", path: `/events?t=${Date.now()}`, headers: { host: `localhost:${port}`, cookie } }, (res) => {
       res.setEncoding("utf8"); res.on("data", (d: string) => { for (const m of d.matchAll(/^data: (.*)$/gm)) got.push(JSON.parse(m[1]!)); }); res.on("end", () => { ended = true; });
       ok({ got, ended: () => ended, type: String(res.headers["content-type"]) });
     }).on("error", bad);
@@ -583,5 +583,26 @@ test("Live: өзгеріс иесіне бірден жетеді, бөтенг�
   assert.deepEqual(other.got, [], "бөтен адам ештеңе көрмейді");
   const page = (await raw("/dashboard", { headers: { cookie: a.cookie } })).body;
   assert.match(page, /data-part="dash"/);
+  // Бет ашылғаннан бері өзгеріс болмаса, артық сұрау жоқ; ескі бетке бірден хабар барады.
+  await new Promise((r) => setTimeout(r, 30)); const calm = await listen(a.cookie); await new Promise((r) => setTimeout(r, 60)); assert.deepEqual(calm.got, []);
+  const old = await new Promise<string>((ok) => http.get({ port, host: "127.0.0.1", path: "/events?t=1", headers: { host: `localhost:${port}`, cookie: a.cookie } }, (res) => { let s = ""; res.setEncoding("utf8"); res.on("data", (d) => { s += d; if (s.includes("data:")) { ok(s); res.destroy(); } }); }));
+  assert.match(old, /data: \{"p":"","s":""\}/);
   await L.stopLive(); await until(() => mine.ended() && other.ended());
+});
+
+test("Жылдамдық: қысылған файлдар, кэш ережелері, құпия беттер сақталмайды", async () => {
+  // Кіру шегіне тимеу үшін сессияны тікелей саламыз.
+  const u = await U.createUser({ email: "tez@test.kz", name: "Тест", phone: "87011234567", password: "password1" }), t = randomBytes(24).toString("base64url"), cookie = `sid=${t}`;
+  await q("insert into sessions values ($1,$2, now() + interval '1 day')", [createHash("sha256").update(t).digest("hex"), u.id]);
+  const get = (p: string, h = {}) => raw(p, { headers: { cookie, ...h } });
+  const home = await get("/dashboard"), css = /\/assets\/style\.css\?v=\w+/.exec(home.body)![0];
+  assert.equal(home.headers["cache-control"], "private, no-cache"); assert.match(String(home.headers["speculation-rules"]), /\/assets\/next\.json/); assert.match(home.body, /<html lang="ru" data-t="\d+">/);
+  const br = await raw(css, { headers: { "accept-encoding": "gzip, br" } }), plain = await raw(css);
+  assert.equal(br.headers["content-encoding"], "br"); assert.match(String(br.headers["cache-control"]), /immutable/); assert.ok(br.raw.length < plain.raw.length / 4);
+  const { brotliDecompressSync } = await import("node:zlib"); assert.ok(brotliDecompressSync(br.raw).equals(plain.raw));
+  assert.equal((await raw("/assets/joq.css")).status, 404); assert.equal((await raw("/assets/..%2fpackage.json")).status, 404);
+  const rules = await raw("/assets/next.json"); assert.match(String(rules.headers["content-type"]), /speculationrules\+json/); assert.match(rules.body, /connect\/approve/);
+  for (const p of ["/reset?token=x", "/connect/approve?id=x", "/projects/joq/env"]) assert.equal((await get(p)).headers["cache-control"], "no-store", p);
+  assert.ok(!(await raw("/")).body.includes("data-t="));
+  const out = await post("/logout", {}, cookie); assert.equal(out.headers["clear-site-data"], '"cache"');
 });

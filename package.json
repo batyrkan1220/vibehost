@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "tsx watch --env-file=.env src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "tsc -p tsconfig.build.json && esbuild public/app.js public/style.css --minify --log-level=warning --outdir=dist/min",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test --test-concurrency=1 test/*.test.ts",
@@ -28,6 +28,7 @@
     "@types/node": "^22.20.8",
     "@types/pg": "^8.23.1",
     "@types/tar-stream": "^3.1.5",
+    "esbuild": "^0.28.2",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2"
   }

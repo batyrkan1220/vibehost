@@ -31,6 +31,7 @@ async def main():
         ff.stdin.close()
         assert ff.wait() == 0
         tmp.rename(out / "connect.mp4")
-        await frame(27.5, path=str(out / "connect.jpg"))
+        await frame(27.5, path="/tmp/connect.jpg")
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", "/tmp/connect.jpg", "-vf", "scale=1600:900", "-quality", "74", str(out / "connect.webp")], check=True)
         await b.close()
 asyncio.run(main())
