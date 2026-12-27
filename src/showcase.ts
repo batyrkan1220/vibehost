@@ -16,29 +16,47 @@ const booking = () => html`<div class="ap-head"><b>Выберите время</
 <p class="ap-tip" data-picked role="status">Свободное время можно нажать</p>`;
 const report = () => html`<div class="ap-head"><b>Заявки за неделю</b><span>обновлено в 09:00</span></div>
 <ol class="bars">${([["Пн", 31, 3], ["Вт", 44, 4], ["Ср", 38, 4], ["Чт", 57, 6], ["Пт", 63, 6], ["Сб", 72, 7], ["Вс", 48, 5]] as const).map(([d, n, h]) => html`<li class="h${h}"><b>${n}</b><i></i><span>${d}</span></li>`)}</ol><p class="ap-tip">Всего 353, больше всего в субботу</p>`;
-const calc = () => html`<div class="ap-head"><b>Сколько нужно обоев</b><span>рулон 0,53 × 10 м</span></div>
+const siteUi = () => html`<div class="ap-nav" aria-hidden="true"><b>Стена</b><span>Каталог</span><span>Замер</span><span>Контакты</span></div><div class="ap-head"><b>Сколько нужно обоев</b><span>рулон 0,53 × 10 м</span></div>
 <div class="calc">${([["Длина комнаты", "l", 2, 10, 5], ["Ширина", "w", 2, 10, 4], ["Высота стен", "h", 2.4, 3.4, 2.7]] as const).map(([t, k, a, b, v]) => html`<label><span>${t}</span><output data-o="${k}">${String(v).replace(".", ",")} м</output><input type="range" data-k="${k}" min="${a}" max="${b}" step="0.1" value="${v}"></label>`)}<p><b data-rolls>12</b><span>рулонов без запаса на рисунок</span></p></div>`;
 const quiz = () => html`<div class="ap-head"><b>Тест по информатике</b><span>вопрос 3 из 10</span></div>
 <div class="quiz"><p>Какая команда покажет файлы в папке?</p>${([["cd", ""], ["ls", "1"], ["pwd", ""]] as const).map(([t, ok]) => html`<button type="button" data-ok="${ok}">${t}</button>`)}<p class="ap-tip" role="status" data-said>Выберите ответ</p></div>`;
 
+/** Дүкендегі зат: аты, түрі, сызбасы. */
+const GOODS: [string, string, string, string][] = [
+  ["Кресло", "Мебель", "дуб, серый", "M14 30V14a6 6 0 016-6h8a6 6 0 016 6v16M9 22h30v10H9zM13 32v8M35 32v8"], ["Лампа", "Свет", "латунь", "M16 8h16l5 14H11zM24 22v16M16 40h16"], ["Стол", "Мебель", "ясень", "M6 16h36M11 16l-3 24M37 16l3 24M14 28h20"],
+  ["Торшер", "Свет", "чёрный", "M17 6h14l4 11H13zM24 17v24M17 42h14"], ["Полка", "Мебель", "сосна", "M8 8v32M40 8v32M8 14h32M8 25h32M8 36h32"], ["Подвес", "Свет", "стекло", "M24 4v14M12 32a12 12 0 0124 0zM20 36h8"]];
+const shop = () => html`<div class="ap-head"><b>Каталог</b><span>В корзине: <b data-cart>0</b></span></div>
+<div class="chips-s">${["Всё", "Мебель", "Свет"].map((c, n) => html`<button type="button" data-cat="${c}" aria-pressed="${n ? "false" : "true"}">${c}</button>`)}</div>
+<ul class="goods">${GOODS.map(([n, c, d, path]) => html`<li data-c="${c}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="${path}"/></svg><div><b>${n}</b><small>${d}</small></div><button type="button" data-add aria-label="В корзину: ${n}">+</button></li>`)}</ul>`;
+const mini = () => html`<div class="tg-top"><b>Кофейня</b><small>мини-приложение</small></div>
+<ul class="tg-list">${([["Капучино", "300 мл"], ["Латте", "400 мл"], ["Раф", "300 мл"], ["Круассан", "с миндалём"]] as const).map(([n, d], i) => html`<li><div><b>${n}</b><small>${d}</small></div><div class="qty"><button type="button" data-q="-1" aria-label="Убрать: ${n}">−</button><output>${i ? 0 : 1}</output><button type="button" data-q="1" aria-label="Добавить: ${n}">+</button></div></li>`)}</ul><button type="button" class="tg-main" data-order>Заказать: 1</button>`;
+const SAY: [string, string][] = [["Где мой заказ?", "Заказ 218 собран. Курьер приедет сегодня до 18:00."], ["Время работы", "Каждый день с 9:00 до 21:00."], ["Позвать человека", "Передал менеджеру. Он ответит здесь же."]];
+const bot = () => html`<div class="tg-top"><b>Помощник магазина</b><small>бот</small></div><ol class="tg-chat" data-chat aria-live="polite"><li>Здравствуйте! Что подсказать?</li></ol><div class="tg-keys">${SAY.map(([q, a]) => html`<button type="button" data-say="${a}">${q}</button>`)}</div>`;
+
 const site = (what: string): Part => ["static", "site", "HTML, CSS, JS", what];
-const PROJECTS: { id: string; name: string; slug: string; text: string; ui: () => ReturnType<typeof html>; parts: Part[]; plan: string }[] = [
-  { id: "crm", name: "Учёт заявок", slug: "zayavki", text: "Клиент заполняет форму на сайте, менеджер видит заявку в списке и меняет её статус.", ui: crm, plan: "Про",
-    parts: [site("форма для клиента и список для менеджера"), ["web", "api", "Node.js 22", "принимает заявку, проверяет вход"], DB] },
-  { id: "book", name: "Онлайн-запись", slug: "zapis", text: "Клиент сам выбирает свободное время. Занятое сразу закрывается для остальных.", ui: booking, plan: "Про",
-    parts: [site("календарь со свободным временем"), ["web", "api", "Node.js 22", "не даёт занять одно время дважды"], DB, ["cron", "clean", "0 0 * * *", "ночью убирает прошедшие дни"]] },
-  { id: "report", name: "Отчёт по утрам", slug: "otchet", text: "Каждое утро программа считает данные за неделю и обновляет страницу с графиком.", ui: report, plan: "Про",
-    parts: [["cron", "count", "Python 3.13", "запускается каждый день в 09:00"], DB, ["web", "api", "Python 3.13", "отдаёт готовые цифры"], site("рисует график")] },
-  { id: "calc", name: "Калькулятор", slug: "oboi", text: "Посетитель двигает ползунки и сразу видит результат. Серверный код здесь не нужен.", ui: calc, plan: "Любой",
+const PROJECTS: { id: string; name: string; slug: string; text: string; ui: () => ReturnType<typeof html>; parts: Part[]; pro: boolean; phone?: boolean; also: string }[] = [
+  { id: "site", name: "Сайт", slug: "stena", ui: siteUi, pro: false, text: "Сайт компании с калькулятором. Посетитель двигает ползунки и сразу видит результат.", also: "лендинг, визитка, портфолио, меню кафе, приглашение",
     parts: [site("весь расчёт идёт в браузере посетителя")] },
-  { id: "quiz", name: "Тест для учеников", slug: "test", text: "Ученик отвечает со своего телефона, учитель видит результаты всего класса.", ui: quiz, plan: "Про",
+  { id: "shop", name: "Магазин", slug: "mebel", ui: shop, pro: false, text: "Покупатель собирает корзину, а заказ приходит вам в WhatsApp готовым текстом.", also: "каталог, оптовый прайс, доставка еды, предзаказ",
+    parts: [site("каталог, корзина и отправка в WhatsApp")] },
+  { id: "crm", name: "CRM", slug: "crm", ui: crm, pro: true, text: "Клиент заполняет форму на сайте, менеджер видит заявку в списке и меняет её статус.", also: "клиенты и сделки, склад, задачи команды, договоры",
+    parts: [site("форма для клиента и список для менеджера"), ["web", "api", "Node.js 22", "принимает заявку, проверяет вход"], DB] },
+  { id: "mini", name: "Telegram Mini App", slug: "coffee", ui: mini, pro: true, phone: true, text: "Приложение открывается прямо в Telegram. Клиент заказывает и не вводит имя: его уже знает Telegram.", also: "запись на услугу, бонусная карта, розыгрыш, тест",
+    parts: [site("экран, который открывается в Telegram"), ["web", "api", "Node.js 22", "проверяет, кто открыл приложение"], DB, ["worker", "bot", "Node.js 22", "сообщает, что заказ готов"]] },
+  { id: "bot", name: "Telegram-бот", slug: "", ui: bot, pro: true, phone: true, text: "Бот отвечает круглые сутки, берёт данные из базы и зовёт человека, если не справился.", also: "приём заявок, напоминания, рассылка подписчикам, опрос",
+    parts: [["worker", "bot", "Python 3.13", "работает постоянно и ждёт сообщений"], DB] },
+  { id: "book", name: "Онлайн-запись", slug: "zapis", ui: booking, pro: true, text: "Клиент сам выбирает свободное время. Занятое сразу закрывается для остальных.", also: "салон, врач, репетитор, аренда зала, столик",
+    parts: [site("календарь со свободным временем"), ["web", "api", "Node.js 22", "не даёт занять одно время дважды"], DB, ["cron", "clean", "раз в сутки", "ночью убирает прошедшие дни"]] },
+  { id: "quiz", name: "Обучение", slug: "test", ui: quiz, pro: true, text: "Ученик отвечает со своего телефона, учитель видит результаты всего класса.", also: "курс с уроками, домашние задания, пробный экзамен",
     parts: [site("вопросы и проверка ответа"), ["web", "api", "Node.js 22", "записывает результат ученика"], DB] },
+  { id: "report", name: "Дашборд", slug: "otchet", ui: report, pro: true, text: "Каждое утро программа считает данные за неделю и обновляет страницу с графиком.", also: "продажи, расходы, показатели отдела, посещаемость",
+    parts: [["cron", "count", "Python 3.13", "запускается каждый день в 09:00"], DB, ["web", "api", "Python 3.13", "отдаёт готовые цифры"], site("рисует график")] },
 ];
 
-const projects = () => html`<section id="examples" class="wrap band"><div class="intro"><h2>Проекты, которые можно собрать и запустить</h2><p>Это примеры, но они живые: нажимайте прямо здесь. Рядом видно, из каких частей проект состоит на сервере.</p></div>
-<div class="pj" id="pj"><div class="pj-tabs" role="tablist" aria-label="Примеры проектов">${PROJECTS.map((p, n) => html`<button type="button" role="tab" id="t-${p.id}" aria-controls="p-${p.id}" aria-selected="${n ? "false" : "true"}"${n ? html` tabindex="-1"` : ""}>${p.name}</button>`)}</div>
-${PROJECTS.map((p, n) => html`<div class="pj-body" role="tabpanel" id="p-${p.id}" aria-labelledby="t-${p.id}"${n ? " hidden" : ""}><div class="pj-app"><div class="win"><div class="win-bar"><i></i><i></i><i></i><code>${config.siteLabel(p.slug)}</code></div><div class="ap">${p.ui()}</div></div></div>
-<div class="pj-parts"><p>${p.text}</p><ol>${p.parts.map(([t, name, env, does]) => html`<li>${icon(t === "static" ? "web" : t)}<div><b>${name}</b><code>${env}</code><span>${does}</span></div></li>`)}</ol><small>Тариф: ${p.plan === "Любой" ? "любой" : `«${p.plan}»`}</small></div></div>`)}</div></section>`;
+const projects = () => html`<section id="examples" class="wrap band"><div class="intro"><h2>Проекты, которые можно собрать и запустить</h2><p>Выберите категорию. Это примеры, но они живые: нажимайте прямо здесь. Рядом видно, из чего проект состоит на сервере.</p></div>
+<div class="pj" id="pj"><div class="pj-tabs" role="tablist" aria-label="Категории проектов">${PROJECTS.map((p, n) => html`<button type="button" role="tab" id="t-${p.id}" aria-controls="p-${p.id}" aria-selected="${n ? "false" : "true"}"${n ? html` tabindex="-1"` : ""}>${p.name}</button>`)}</div>
+${PROJECTS.map((p, n) => html`<div class="pj-body" role="tabpanel" id="p-${p.id}" aria-labelledby="t-${p.id}"${n ? " hidden" : ""}><div class="pj-app"><div class="win${p.phone ? " phone" : ""}">${!p.phone && html`<div class="win-bar"><i></i><i></i><i></i><code>${config.siteLabel(p.slug)}</code></div>`}<div class="ap">${p.ui()}</div></div></div>
+<div class="pj-parts"><p>${p.text}</p><ol>${p.parts.map(([t, name, env, does]) => html`<li>${icon(t === "static" ? "web" : t)}<div><b>${name}</b><code>${env}</code><span>${does}</span></div></li>`)}</ol><dl><div><dt>Также</dt><dd>${p.also}</dd></div><div><dt>Тариф</dt><dd>${p.pro ? "«Про»" : "любой"}</dd></div></dl></div></div>`)}</div></section>`;
 
 const fix = () => html`<section id="fix" class="wrap band"><div class="intro"><h2>Напишите «не работает». Claude сам откроет логи</h2><p>Не нужно искать ошибку и пересказывать её. Claude читает журнал сервиса, находит строку в коде, исправляет и публикует.</p></div>
 <div class="fx" id="fx"><div class="fx-chat"><h3>Чат с Claude</h3><ol>
