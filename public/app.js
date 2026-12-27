@@ -345,10 +345,10 @@ if (wire) {
     const down = s.width > 0 && s.top > b.bottom, on = down || (s.width > 0 && w > 50);
     wire.classList.toggle("on", on); wire.classList.toggle("down", down);
     if (!on) return;
-    let d = `M${x} ${y}C${x + w * 0.46} ${y} ${x + w * 0.42} ${Y} ${X} ${Y}`, a = x, z = X;
+    let d = `M${x} ${y}C${x + w * 0.66} ${y} ${x + w * 0.7} ${Y} ${X} ${Y}`, a = x, z = X;
     if (down) {
       const e = s.left - o.left + (1480 - 236) * k, h = s.top - o.top + (612 - 236) * k, t = b.bottom - o.top;
-      a = Math.min(x - 16, Math.max(x - 44, e + 30)); z = e;
+      a = Math.min(x - 16, e + 37); z = e;
       d = `M${a} ${t}V${h - 34}C${a} ${h - 8} ${a - 10} ${h} ${e} ${h}`;
     }
     for (const p of wire.querySelectorAll("path")) p.setAttribute("d", d);
