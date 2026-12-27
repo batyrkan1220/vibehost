@@ -244,3 +244,27 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; });
   tick();
 }
+
+// Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
+const plist = document.getElementById("projects");
+if (plist) {
+  const rows = [...plist.querySelectorAll("tbody tr")], segs = [...plist.querySelectorAll("[data-seg]")], find = document.getElementById("p-find"), sort = document.getElementById("p-sort");
+  let seg = "all";
+  const view = () => {
+    const w = find.value.trim().toLowerCase(); let n = 0;
+    for (const r of rows) { r.hidden = (seg !== "all" && r.dataset.on !== seg) || (w !== "" && !r.dataset.text.toLowerCase().includes(w)); if (!r.hidden) n++; }
+    document.getElementById("p-none").hidden = n > 0; plist.querySelector(".num").textContent = n;
+  };
+  const pick = (k) => { seg = k; for (const b of segs) b.setAttribute("aria-pressed", b.dataset.seg === k); view(); };
+  for (const b of segs) { b.addEventListener("click", () => pick(b.dataset.seg)); b.parentElement.hidden = false; }
+  plist.querySelector(".find").hidden = false;
+  find.addEventListener("input", view);
+  sort.addEventListener("click", () => { const up = sort.classList.toggle("up"); const at = (r) => r.querySelector("time").dateTime; plist.querySelector("tbody").append(...rows.sort((a, b) => (at(a) < at(b) ? 1 : -1) * (up ? -1 : 1))); });
+  for (const m of plist.querySelectorAll(".menu")) m.addEventListener("beforetoggle", (e) => {
+    if (e.newState !== "open") return;
+    const b = m.previousElementSibling.getBoundingClientRect();
+    m.style.top = `${Math.min(b.bottom + 4, innerHeight - 200)}px`; m.style.left = `${Math.max(8, b.right - 190)}px`;
+  });
+  addEventListener("scroll", () => plist.querySelector(".menu:popover-open")?.hidePopover(), { passive: true });
+  pick(rows.some((r) => r.dataset.on === "on") ? "on" : "all");
+}

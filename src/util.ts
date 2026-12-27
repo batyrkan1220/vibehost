@@ -19,6 +19,11 @@ export function fmtWhen(d: Date, now = new Date()): string {
   const year = day(d).slice(0, 4) !== day(now).slice(0, 4);
   return `${new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", ...(year && { year: "numeric" }) }).format(d)} в ${time}`;
 }
+/** только что, 5 мин назад, 4 ч назад, 3 дн назад, сосын күнімен */
+export function fmtAgo(d: Date, now = new Date()): string {
+  const m = Math.floor((now.getTime() - d.getTime()) / 60_000);
+  return m < 1 ? "только что" : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.floor(m / 60)} ч назад` : m < 43_200 ? `${Math.floor(m / 1440)} дн назад` : fmtDate(d);
+}
 export const fmtSize = (n: number) =>
   n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1).replace(/\.0$/, "").replace(".", ",")} ГБ` : `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "").replace(".", ",")} МБ`;
 export const fmtKzt = (n: number) => `${String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0₸`;

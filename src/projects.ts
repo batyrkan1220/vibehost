@@ -79,8 +79,11 @@ export async function lockProject(userId: string, slug: string, c: PoolClient): 
 }
 
 export async function listProjects(userId: string) {
-  return q<Project & { people: number; number: number | null; deployed_at: Date | null; domain: string | null }>(
+  return q<Project & { people: number; number: number | null; deployed_at: Date | null; domain: string | null; updated_at: Date; kinds: string[]; states: string[] }>(
     `select p.*, v.number, v.created_at as deployed_at,
+       coalesce(greatest(v.created_at, (select max(b.created_at) from builds b join services s on s.id = b.service_id where s.project_id = p.id)), p.created_at) as updated_at,
+       array(select distinct coalesce(runtime, type) from services where project_id = p.id and type <> 'keyvalue' order by 1) as kinds,
+       array(select status from services where project_id = p.id and not suspended) as states,
        coalesce((select people from visit_days where project_id = p.id and day = (now() at time zone 'Asia/Almaty')::date), 0) as people,
        (select domain from domains d where d.project_id = p.id and verified_at is not null order by id limit 1) as domain
      from projects p left join versions v on v.id = p.active_version_id where p.user_id = $1 order by p.created_at desc`,

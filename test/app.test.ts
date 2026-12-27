@@ -362,6 +362,9 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   await post("/connect/revoke", {}, u.cookie);
   const home = (await get("/dashboard")).body, inside = (await get("/projects/kab")).body;
   assert.ok(!/href="[^"]*kab\.sites\.test/.test(home) && /href="[^"]*kab\.sites\.test/.test(inside), "сайт сілтемесі тек жоба ішінде");
+  assert.match(home, /data-seg="on"[^>]*>Активные \(1\)/); assert.match(home, /<span class="live">Работает<\/span>/); assert.match(home, /class="kind">Static/); assert.match(home, /только что|мин назад/);
+  await q("update projects set paused = true where slug = 'kab'"); const off = (await get("/dashboard")).body;
+  assert.match(off, /Остановленные \(1\)/); assert.match(off, /Закрыт вами/); await q("update projects set paused = false where slug = 'kab'");
   assert.doesNotMatch((await get("/dashboard")).body, /подключите Claude ещё раз/);
   await mcp(u.cookie); await q("update oauth_tokens set expires_at = now() - interval '1 day' where user_id = $1", [u.id]);
   assert.match((await get("/dashboard")).body, /подключите Claude ещё раз/);
