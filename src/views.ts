@@ -34,6 +34,12 @@ const trial = plural(config.trialDays, "день", "дня", "дней");
 const logo = (href: string) => html`<a class="logo" href="${href}"><img src="${asset("logo.svg")}" width="134" height="28" alt="${B}"></a>`;
 
 
+/** Мәзір белгілері. */
+const GLYPH: Record<string, string> = {
+  projects: "M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5", plan: "M3 6h18v12H3zM3 10h18M7 14.500h4", account: "M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0", faq: "M12 3a9 9 0 100 18 9 9 0 000-18zM9.500 9.500c0-3.500 5-3.500 5 0 0 2-2.500 2-2.500 4M12 16.800v.01", admin: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
+  "": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", logs: "M4 5h16v14H4zM7.500 9.500l2.500 2.500-2.500 2.500M12.500 15h4", visits: "M4 4v16h16M8 16v-4M12 16V8M16 16v-6", photos: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 8.500h.01", files: "M6 3h8l5 5v13H6zM14 3v5h5",
+  services: "M4 4h16v6H4zM4 14h16v6H4zM7.500 7h.01M7.500 17h.01", env: "M15.500 3.500a5 5 0 11-4.500 7.200L4 17.700V21h3v-2h2v-2h2l1.700-1.900M16.500 7.500h.01", domain: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", settings: "M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4zM4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4z",
+};
 /** Жоба бөлімдері. */
 const SECTION = new Map<string, string>([["", "Обзор"], ["logs", "Логи"], ["visits", "Посетители"], ["photos", "Фото"], ["files", "Файлы"], ["services", "Сервисы"], ["env", "Переменные"], ...(config.sitesPathMode ? [] : [["domain", "Свой домен"] as [string, string]]), ["settings", "Настройки"]]);
 export const tabOf = (t: string) => (SECTION.has(t) ? t : "");
@@ -49,8 +55,8 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
   const links = html`<a href="/terms">Условия</a><a href="/privacy">Конфиденциальность</a><a href="/report">Пожаловаться на сайт</a>${config.whatsapp && html`<a href="${wa("Здравствуйте! ")}">WhatsApp</a>`}`;
   const page = u && !o.bare
     ? html`<div class="shell"><aside class="side">${logo("/dashboard")}
-<nav aria-label="Панель"><a href="/dashboard">Проекты</a><a href="/connect">${u.claude?.state === "on" ? html`Claude<span class="dot">Подключён</span>` : "Подключить Claude"}</a><a href="/plan">Тариф</a><a href="/account">Аккаунт</a><a href="/faq">FAQ</a>${u.is_admin && html`<a href="/admin">Администратор</a>`}</nav>
-${o.project && html`<nav class="sub" aria-label="Разделы проекта"><b>${o.project.title}</b>${[...SECTION].map(([t, name]) => html`<a href="${tabUrl(o.project!, t)}"${t === o.project!.tab ? html` aria-current="page"` : ""}>${name}</a>`)}</nav>`}
+<nav aria-label="Панель"><a href="/dashboard">${line(GLYPH.projects!)}Проекты</a><a href="/connect">${claudeMark(17)}${u.claude?.state === "on" ? html`Claude<span class="dot">Подключён</span>` : "Подключить Claude"}</a><a href="/plan">${line(GLYPH.plan!)}Тариф</a><a href="/account">${line(GLYPH.account!)}Аккаунт</a><a href="/faq">${line(GLYPH.faq!)}FAQ</a>${u.is_admin && html`<a href="/admin">${line(GLYPH.admin!)}Администратор</a>`}</nav>
+${o.project && html`<nav class="sub" aria-label="Разделы проекта"><b>${o.project.title}</b>${[...SECTION].map(([t, name]) => html`<a href="${tabUrl(o.project!, t)}"${t === o.project!.tab ? html` aria-current="page"` : ""}>${line(GLYPH[t]!)}${name}</a>`)}</nav>`}
 <div class="side-foot">${links}</div></aside>
 <div class="body"><header class="rail"><p class="path">${o.project ? html`<a href="/dashboard">Проекты</a>${o.project.tab || o.project.page ? html`<a href="${tabUrl(o.project, "")}">${o.project.slug}</a>` : html`<span>${o.project.slug}</span>`}${o.project.page && o.project.tab && html`<a href="${tabUrl(o.project, o.project.tab)}">${SECTION.get(o.project.tab)}</a>`}${o.project.page ? html`<span>${o.project.page}</span>` : o.project.tab && html`<span>${SECTION.get(o.project.tab)}</span>`}` : html`<span>${o.title.split(" | ")[0]}</span>`}</p><span class="who">${u.email}</span></header>
 <main id="main" class="work">${flash}${o.body}</main></div></div>`
