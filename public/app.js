@@ -364,7 +364,7 @@ if (wire) {
 // Басты беттегі үш қадам: алғаш көрінгенде бірінен соң бірі шығады (бір секундтай), содан кейін қозғалмайды.
 const stage = document.getElementById("stage");
 if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const eye = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { eye.unobserve(e.target); e.target.classList.add("in-view"); } }, { threshold: 0.15 });
+  const eye = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) { eye.unobserve(e.target); e.target.classList.add("in-view"); } }, { threshold: 0 });
   stage.classList.add("arrive"); for (const li of stage.querySelectorAll("ol>li")) eye.observe(li);
 }
 
