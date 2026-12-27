@@ -126,7 +126,7 @@ const paidOnly = (req: Request, _res: Response, next: NextFunction) => { const p
 const slugOf = (req: Request) => s(req.params.slug);
 const uid = (req: Request) => req.user!.id;
 
-web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await P.recentDeploys(uid(req)), await stamp(req.user!), await usage(req.user!))));
+web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await stamp(req.user!), await usage(req.user!))));
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));

@@ -297,12 +297,6 @@ export async function getDeploy(projectId: string, number: number): Promise<Depl
   return { ...v, changes };
 }
 
-/** Барлық жоба бойынша соңғы жарияланымдар. */
-export const recentDeploys = (userId: string) =>
-  q<{ slug: string; title: string; number: number; note: string; source: string; created_at: Date; live: boolean }>(
-    `select p.slug, p.title, v.number, v.note, v.source, v.created_at, v.id = p.active_version_id as live
-     from versions v join projects p on p.id = v.project_id where p.user_id = $1 order by v.id desc limit 8`, [userId]);
-
 /** Жазылған, бірақ әлі жарияланбаған файлдар саны. */
 export const pendingFiles = async (p: Project): Promise<number> =>
   (await one<{ n: number }>(
