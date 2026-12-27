@@ -8,6 +8,7 @@ import { type Health, LOG_FILTERS, LOG_RANGES, type LogRange, type LogFilter, ty
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
+import { showcase } from "./showcase.js";
 import { extraPrice, plan, type User } from "./users.js";
 import { fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
 
@@ -61,7 +62,7 @@ ${o.project && html`<nav class="sub" aria-label="Разделы проекта">
 <div class="side-foot">${links}</div></aside>
 <div class="body"><header class="rail"><p class="path">${o.project ? html`<a href="/dashboard">Проекты</a>${o.project.tab || o.project.page ? html`<a href="${tabUrl(o.project, "")}">${o.project.slug}</a>` : html`<span>${o.project.slug}</span>`}${o.project.page && o.project.tab && html`<a href="${tabUrl(o.project, o.project.tab)}">${SECTION.get(o.project.tab)}</a>`}${o.project.page ? html`<span>${o.project.page}</span>` : o.project.tab && html`<span>${SECTION.get(o.project.tab)}</span>`}` : html`<span>${o.title.split(" | ")[0]}</span>`}</p><span class="who">${u.email}</span></header>
 <main id="main" class="work">${flash}${o.body}</main></div></div>`
-    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
+    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#examples">Проекты</a><a class="opt" href="/#access">Доступ Claude</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -79,7 +80,7 @@ export const notice = (title: string, body: string) => "<!doctype html>" + html`
 
 const live = html`<span class="live">Работает</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
-const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
+export const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
 /** Басты беттегі тірі көрініс: Claude код жазады, код серверге ұшады, сервер жанады, сұраулар келеді. JS жоқ болса, дайын күйі тұрады. */
 const SCENES: { file: string; unit: string; ask: string; code: string; run: string[]; hits: string[] }[] = [
   { file: "server.js", unit: "api", ask: "Сделай сервер для заявок с базой данных", code: `import http from "node:http";
@@ -140,16 +141,7 @@ export const landing = () => html`
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
 ${stage()}</section>
-<section id="how" class="wrap band"><h2>Пишете в чат. Проект работает.</h2><ol class="flow">
-<li><h3>Поставьте задачу</h3><p>Опишите в чате Claude, что нужно. Обычными словами, на русском или казахском.</p>
-<div class="shot chat" aria-hidden="true"><p>Сделай панель учёта заявок и опубликуй на ${B}</p><span>${claudeMark(16)}Создаю проект zayavki</span></div></li>
-<li><h3>Claude пишет код</h3><p>Он создаёт файлы, проверяет их и сам запускает публикацию. Терминал не нужен.</p>
-<pre class="shot con" aria-hidden="true"><b>create_project</b> zayavki
-<b>write_files</b>    index.html, app.js
-<b>deploy</b>         версия 1
-<i>Версия 1 опубликована</i></pre></li>
-<li><h3>${B} держит в работе</h3><p>Выдаёт адрес с https, хранит версии, пишет логи и показывает статус.</p>
-<div class="shot card3" aria-hidden="true"><p><b>zayavki</b>${live}</p><code>${config.siteLabel("zayavki")}</code><dl><div><dt>Версия</dt><dd>v1</dd></div><div><dt>Ответ</dt><dd>8 мс</dd></div><div><dt>Ошибки</dt><dd>0</dd></div></dl></div></li></ol></section>
+${showcase()}
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
 ${GENERAL()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
 <section class="end"><div class="wrap"><h2>Разверните первый проект сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a><a class="btn big ghost" href="/connect">Подключить Claude</a></p></div></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
@@ -434,7 +426,7 @@ const ICONS: Record<ServiceType | "static", string> = {
   static: "M3 5h18v14H3zM3 9h18", web: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", private: "M5 11h14v9H5zM8 11V8a4 4 0 018 0v3",
   worker: "M4 6h12M4 11h12M4 16h7M15 14l5 3-5 3z", cron: "M12 6a7.500 7.500 0 100 15 7.500 7.500 0 000-15zM12 9v5l3 2M10 3h4", postgres: "M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0M5 12c0 4 14 4 14 0", keyvalue: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
 };
-const icon = (t: ServiceType | "static") => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+export const icon = (t: ServiceType | "static") => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
 
 /** Клиентке қарапайым тілмен: бұл не үшін керек. */
 const PLAIN: Record<ServiceType, [string, string]> = {

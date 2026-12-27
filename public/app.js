@@ -292,6 +292,42 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   })();
 }
 
+// Басты беттегі мысал жобалар: бәрі шынымен басылады.
+const pj = document.getElementById("pj");
+if (pj) {
+  const tabs = [...pj.querySelectorAll("[role=tab]")], bodies = [...pj.querySelectorAll("[role=tabpanel]")];
+  const show = (n, focus) => tabs.forEach((t, i) => { const on = i === n; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; bodies[i].hidden = !on; bodies[i].classList.toggle("show", on); if (on && focus) { t.focus(); } });
+  tabs.forEach((t, n) => {
+    t.addEventListener("click", () => show(n));
+    t.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); show((n + d + tabs.length) % tabs.length, true); } });
+  });
+  const STATE = ["Новая", "В работе", "Готово"];
+  pj.addEventListener("click", (e) => {
+    const b = e.target.closest(".ap button"); if (!b) return;
+    if (b.dataset.st) { b.dataset.st = (+b.dataset.st + 1) % 3; b.textContent = STATE[b.dataset.st]; pj.querySelector("[data-new]").textContent = pj.querySelectorAll('[data-st="0"]').length; }
+    if (b.dataset.slot) { pj.querySelector(".pick")?.classList.remove("pick"); b.classList.add("pick"); pj.querySelector("[data-picked]").textContent = `Вы записаны: ${b.dataset.slot}`; }
+    if (b.dataset.ok !== undefined) { pj.querySelectorAll(".quiz button").forEach((x) => (x.className = "")); b.className = b.dataset.ok ? "yes" : "no"; pj.querySelector("[data-said]").textContent = b.dataset.ok ? "Верно. ls выводит список файлов" : "Неверно, попробуйте другой ответ"; }
+  });
+  pj.addEventListener("input", () => {
+    const v = Object.fromEntries([...pj.querySelectorAll("[data-k]")].map((i) => [i.dataset.k, +i.value]));
+    for (const k in v) pj.querySelector(`[data-o="${k}"]`).textContent = `${String(v[k]).replace(".", ",")} м`;
+    pj.querySelector("[data-rolls]").textContent = Math.ceil(Math.ceil(((v.l + v.w) * 2) / 0.53) / Math.floor(10.05 / v.h));
+  });
+}
+// Қатені түзету: чат пен лог қатар жүреді. Командалар: көрінгенде сызылады.
+const fx = document.getElementById("fx"), cmds = document.querySelector(".cmds");
+if (fx && cmds && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  const once = (el, fn, part) => new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); fn(); } }, { threshold: part }).observe(el);
+  const again = document.getElementById("fx-again"), state = fx.querySelector("[data-state]"), AT = [300, 1300, 2300, 3000, 3900, 4900, 6300, 7500, 8900, 9800];
+  const put = (down) => { state.textContent = down ? "Ошибка" : "Работает"; state.classList.toggle("down", down); };
+  const run = () => {
+    again.hidden = true; put(true); const all = [...fx.querySelectorAll("[data-s]")]; all.forEach((li) => li.classList.remove("on"));
+    AT.forEach((ms, s) => setTimeout(() => { all.forEach((li) => li.dataset.s == s && li.classList.add("on")); if (s === 7) put(false); if (s === 9) again.hidden = false; }, ms));
+  };
+  fx.classList.add("play"); put(true); again.addEventListener("click", run); once(fx, run, 0.3);
+  cmds.classList.add("wait"); once(cmds, () => cmds.classList.remove("wait"), 0.35);
+}
+
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
 const plist = document.getElementById("projects");
 if (plist) {
