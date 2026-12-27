@@ -46,10 +46,15 @@ const projects = () => html`<section id="examples" class="wrap band"><div class=
 <ul class="ideas">${pictures().map(([id, art]) => { const i = IDEAS.get(id)!, later = soon(i); return html`<li class="${later ? "later" : "ready"}"><a href="/connect?idea=${id}"><div class="i-pic"><svg viewBox="0 0 280 192" aria-hidden="true">${art}</svg></div><h3>${i.name}${i.server && html`<em>${later ? "Скоро" : "Про"}</em>`}</h3><p>${i.text}</p><div class="i-end"><span>${later ? "Скоро" : i.server ? "Тариф «Про»" : html`<code>${config.siteLabel(id)} · ${i.time}</code>`}</span>${arrow()}</div></a></li>`; })}</ul>
 <div class="launch"><div><h3>Запустите первый проект за 5 минут</h3><p>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</p></div><a class="btn" href="/signup?next=%2Fconnect">Начать бесплатно</a></div></section>`;
 
-/** Өзгерту де сол чатта: адам жазады, Claude жасайды. Код пен лог көрсетілмейді. */
-const TALK: [string, string][] = [["Сделай кнопку зелёной", "Готово, сайт обновлён"], ["Страница с ценами не открывается", "Нашёл ошибку и исправил"], ["Верни как было раньше", "Вернул прошлую версию"]];
-const change = () => html`<section id="talk" class="wrap band tint talk"><div><h2>Хотите изменить сайт? Просто напишите</h2><p>Отвечает и исправляет Claude. Сайт обновляется сам, ссылка остаётся прежней.</p></div>
-<ol>${TALK.map(([me, ai]) => html`<li class="me">${me}</li><li class="ai">${claudeMark(22)}<span>${ai}</span></li>`)}</ol></section>`;
+/** Платформа панелі: кабинеттегі нақты бөліктер (күй, нұсқалар, логтар) дәл сол түрінде. Сандары мысал ретінде. */
+const VERSIONS: [string, string, string, boolean][] = [["Новая коллекция на главной", "v7", "2 мин назад", true], ["Добавлена страница доставки", "v6", "вчера", false], ["Первая версия сайта", "v5", "3 дня назад", false]];
+const LOG: [string, string, string, string?][] = [["14:02:11", "INFO", "Начинаем публикацию"], ["14:02:11", "INFO", "Файлы проверены"], ["14:02:12", "INFO", "Версия 7: 12 файлов, 84 КБ"], ["14:02:12", "OK", "Версия 7 опубликована"], ["14:02:40", "200", "GET /", "12 мс"], ["14:02:41", "200", "GET /css/style.css", "4 мс"], ["14:03:05", "200", "GET /dostavka.html", "9 мс"]];
+const control = () => html`<section id="panel" class="wrap band tint"><div class="intro"><h2>Каждый деплой под&nbsp;вашим&nbsp;контролем</h2><p>Статус, версии, логи и скорость ответа в одной панели. Что-то пошло не так? Вернитесь к прошлой версии одной кнопкой.</p></div>
+<figure class="pan"><figcaption class="sr">Панель проекта: статус, версии с откатом и логи</figcaption><div aria-hidden="true">
+<div class="pan-top"><div><b>Магазин одежды</b><span class="live mono">Live · 200 OK</span></div><code>${config.siteLabel("odezhda")}</code></div>
+<dl class="facts">${[["Версия", "v7"], ["Ответ, среднее", "12 мс"], ["Ошибки, 24 ч", "0"], ["HTTPS", "Включён"]].map(([k, x]) => html`<div><dt>${k}</dt><dd>${x}</dd></div>`)}</dl>
+<div class="pan-in"><div><h3>Версии</h3><ul>${VERSIONS.map(([t, n, at, on]) => html`<li><div><b>${t}</b><small><code>${n}</code>${at}</small></div>${on ? html`<span class="live">На сайте</span>` : html`<span class="pan-back">Откатить</span>`}</li>`)}</ul></div>
+<div><h3>Логи</h3><div class="term box"><ol>${LOG.map(([t, k, x, ms]) => html`<li class="${k === "OK" ? "ok" : ""}"><time>${t}</time><i>${k}</i><span>${x}</span>${ms && html`<small>${ms}</small>`}</li>`)}</ol></div></div></div></div></figure></section>`;
 
 const SELF = (): [string, string, string][] => [
   ...(config.serverInKz ? [["Сервер в Казахстане", "Сайт быстро открывается у местных посетителей: ответ не идёт из-за границы.", "M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.01M7.5 17h.01"] as [string, string, string]] : []),
@@ -65,4 +70,4 @@ const self = () => html`<section id="self" class="wrap band"><h2>Остальн�
 const access = () => { const tick = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`; return html`<section id="access" class="wrap band"><div class="safe"><h2>Главный здесь вы, а не Claude</h2>
 <ul><li>${tick}<b>Claude не может удалить проект</b><span>Это делаете только вы.</span></li><li>${tick}<b>Claude не видит ваши пароли</b><span>Они хранятся в зашифрованном виде.</span></li><li>${tick}<b>Claude можно отключить в любой момент</b><span>Одной кнопкой. Сайт продолжит работать.</span></li></ul></div></section>`; };
 
-export const showcase = () => html`${projects()}${change()}${self()}${access()}`;
+export const showcase = () => html`${projects()}${control()}${self()}${access()}`;

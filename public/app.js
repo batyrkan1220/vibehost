@@ -371,13 +371,6 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 // Идея таңдап, Claude-та тіркеліп қайтқан адам: бұл бет енді кірген күйде ашылуы керек.
 if (document.querySelector(".picked") && !document.querySelector("[data-live]")) document.addEventListener("visibilitychange", () => { if (!document.hidden) fetch("/live").then((r) => { if (r.ok) location.reload(); }).catch(() => {}); });
 
-// Басты беттегі чат: көрінгенде хабарлар кезекпен шығады. JS жоқ болса, бәрі бірден тұрады.
-const talk = document.getElementById("talk");
-if (talk && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  talk.classList.add("wait");
-  new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); talk.classList.replace("wait", "on"); } }, { threshold: 0.5 }).observe(talk.querySelector("ol"));
-}
-
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
 const plist = document.getElementById("projects");
 if (plist) {
