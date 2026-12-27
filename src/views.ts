@@ -8,6 +8,7 @@ import { type Health, type SiteError, LOG_FILTERS, LOG_RANGES, type LogRange, ty
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
+import { type Guide, GUIDES } from "./guides.js";
 import { type Idea, IDEAS, low, showcase, soon, task } from "./showcase.js";
 import { extraPrice, plan, type User } from "./users.js";
 import { dateFmt, fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
@@ -42,7 +43,17 @@ const tabUrl = (n: ProjectNav, t: string) => `/projects/${n.slug}${t && `?tab=${
 const projectTabs = (n: ProjectNav) => html`<nav class="sub" aria-label="Разделы проекта">${[...SECTION].map(([t, name]) => html`<a href="${tabUrl(n, t)}"${t === n.tab ? html` aria-current="page"` : ""}>${line(GLYPH[t]!)}${name}</a>`)}</nav>`;
 export interface Flash { kind: "ok" | "err"; text: string }
 
-export function layout(o: { title: string; user?: User | undefined; body: Html; project?: ProjectNav; flash?: Flash | undefined; bare?: boolean; description?: string; at?: number }): string {
+/** Іздеуге шығатын беттің мәліметі. seo жоқ бет (кабинет, кіру, қате) іздеуге шықпайды. */
+export interface Seo { path: string; lang?: "ru" | "kk"; pair?: string; article?: string; ld?: object[] }
+/** Іздеу жүйелеріне арналған дерек: скрипт емес, орындалмайды. «<» ауыстырылады, сондықтан ішінен тег шыға алмайды. */
+const jsonLd = (d: object) => new Html(`<script type="application/ld+json">${JSON.stringify(d).replace(/</g, "\\u003c")}</script>`);
+const seoHead = (x: Seo, title: string, description: string) => {
+  const url = config.origin + x.path, img = `${config.origin}/assets/og.png`, kk = x.lang === "kk";
+  return html`<link rel="canonical" href="${url}">${x.pair && html`<link rel="alternate" hreflang="${kk ? "kk" : "ru"}" href="${url}"><link rel="alternate" hreflang="${kk ? "ru" : "kk"}" href="${config.origin + x.pair}">`}
+<meta property="og:type" content="${x.article ? "article" : "website"}"><meta property="og:site_name" content="${B}"><meta property="og:locale" content="${kk ? "kk_KZ" : "ru_RU"}"><meta property="og:url" content="${url}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:image" content="${img}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${B}"><meta name="twitter:card" content="summary_large_image">${(x.ld ?? []).map(jsonLd)}`;
+};
+
+export function layout(o: { title: string; user?: User | undefined; body: Html; project?: ProjectNav; flash?: Flash | undefined; bare?: boolean; description?: string; at?: number; seo?: Seo | undefined }): string {
   const u = o.user;
   const flash = o.flash && html`<p class="flash ${o.flash.kind}" role="status">${o.flash.text}</p>`;
   const links = html`<a href="/terms">Условия</a><a href="/privacy">Конфиденциальность</a><a href="/report">Пожаловаться на сайт</a>${config.whatsapp && html`<a href="${wa("Здравствуйте! ")}">WhatsApp</a>`}`;
@@ -56,9 +67,9 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
 <main id="main" class="work">${flash}${o.project?.page && projectTabs(o.project)}${o.body}</main></div></div>`
     : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#examples">Примеры</a><a class="opt" href="/#access">Безопасность</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}<details class="burger"><summary aria-label="Меню"><i></i></summary><nav aria-label="Меню"><a href="/connect">Подключить Claude</a><a href="/#examples">Примеры</a><a href="/#access">Безопасность</a><a href="/faq">FAQ</a>${!u && html`<a href="/login">Войти</a>`}</nav></details></div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
-<footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
-  return "<!doctype html>" + html`<html lang="ru"${u && o.at ? html` data-t="${String(o.at)}"` : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light"><meta name="format-detection" content="telephone=no">
-<title>${o.title}</title>${o.description && html`<meta name="description" content="${o.description}">`}
+<footer class="foot wrap"><p>${config.legalName || B}</p><nav>${GUIDES.map((g) => html`<a href="${g.path}"${g.lang === "kk" ? html` lang="kk"` : ""}>${g.short}</a>`)}</nav><nav>${links}</nav></footer>`;
+  return "<!doctype html>" + html`<html lang="${o.seo?.lang ?? "ru"}"${u && o.at ? html` data-t="${String(o.at)}"` : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light"><meta name="format-detection" content="telephone=no">
+<title>${o.title}</title>${o.description && html`<meta name="description" content="${o.description}">`}${o.seo ? seoHead(o.seo, o.title, o.description ?? "") : html`<meta name="robots" content="noindex">`}
 <link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="apple-touch-icon" href="${asset("icon-180.png")}"><link rel="stylesheet" href="${asset("style.css")}">${["cyrillic", "latin"].map((x) => html`<link rel="preload" href="/assets/fonts/onest-${x}-wght-normal.woff2" as="font" type="font/woff2" crossorigin>`)}<script src="${asset("app.js")}" defer></script></head><body>
 <a class="skip" href="#main">К содержанию</a>${page}</body></html>`.s;
 }
@@ -531,6 +542,7 @@ export const resetLinkPage = (link: string, u: User) => html`<h1>Ссылка д
 
 /* ---------- Құқықтық мәтіндер (заңгер қарауы керек жоба) ---------- */
 
+export const guidePage = (g: Guide) => html`<article class="read"${g.lang === "kk" ? html` lang="kk"` : ""}>${g.body()}</article>`;
 export const termsPage = () => html`<article class="text"><h1>Условия использования</h1>
 <h2>Услуга</h2><p>${config.legalName || B} (далее «Сервис») размещает сайты${config.appsEnabled && ", серверный код и базы данных"} в интернете. Первые ${trial} бесплатны. Дальше услуга платная: стоимость и срок сообщаются клиенту до оплаты. Оплата вносится вперёд, автоматических списаний нет. Возможности каждого тарифа описаны на странице «Тариф» в панели.</p>
 <h2>Когда срок закончился</h2><p>Без оплаты сайт перестаёт показываться. Файлы можно скачать архивом в панели.</p>

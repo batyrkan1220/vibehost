@@ -183,6 +183,27 @@ test("идея: қосылғанша көшіріледі, қосылған со
   assert.doesNotMatch((await raw("/connect?idea=<script>")).body, /class="picked"|<script>"/);
 });
 
+test("іздеу: robots, sitemap, канондық адрес, жабық беттер шықпайды", async () => {
+  const robots = await raw("/robots.txt"), map = await raw("/sitemap.xml");
+  assert.match(robots.body, /Disallow: \/dashboard/); assert.ok(robots.body.includes(`Sitemap: ${base}/sitemap.xml`));
+  const urls = [...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!), titles = new Set<string>(), texts = new Set<string>();
+  assert.equal(urls.length, 6);
+  for (const url of urls) {
+    const r = await raw(url.slice(base.length)), b = r.body;
+    assert.equal(r.status, 200, url); assert.equal(r.headers["x-robots-tag"], undefined, url); assert.ok(!b.includes('content="noindex"'), url);
+    assert.ok(b.includes(`<link rel="canonical" href="${url}">`), url); assert.equal([...b.matchAll(/<h1>/g)].length, 1, url);
+    titles.add(/<title>([^<]+)/.exec(b)![1]!); texts.add(/name="description" content="([^"]+)/.exec(b)![1]!);
+    for (const m of b.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) assert.ok(JSON.parse(m[1]!)["@type"], url);
+    assert.ok(!/₸|тенге|теңге/.test(b), "баға жазылмайды: " + url);
+  }
+  assert.equal(titles.size, 6); assert.equal(texts.size, 6);
+  assert.ok((await raw("/connect?idea=shop")).body.includes(`<link rel="canonical" href="${base}/connect">`));
+  const kk = (await raw("/kk/vibecoding")).body;
+  assert.match(kk, /<html lang="kk"/); assert.ok(kk.includes(`hreflang="ru" href="${base}/guide/vibecoding"`));
+  for (const p of ["/login", "/signup", "/report", "/joq-bet"]) assert.equal((await raw(p)).headers["x-robots-tag"], "noindex", p);
+  assert.equal((await raw("/assets/og.png")).status, 200);
+});
+
 test("мәзірді алдын ала жүктеу: тек сұрағанда, тек керек беттер сақталады", async () => {
   const u = await signup(), cc = async (path: string, warm = true, cookie = u.cookie) => { const r = await raw(path, { headers: { cookie, ...(warm && { "x-warm": "1" }) } }); return `${r.headers["cache-control"]}|${/cookie/i.test(String(r.headers.vary))}`; };
   for (const x of ["/dashboard", "/plan", "/connect", "/faq"]) { assert.equal(await cc(x), "private, max-age=300|true", x); assert.match(await cc(x, false), /^private, no-cache/, x); }
