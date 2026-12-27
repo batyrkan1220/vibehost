@@ -3,7 +3,7 @@
 <style>
 @font-face{font-family:Onest;src:url(../../public/fonts/onest-cyrillic-wght-normal.woff2);font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+2116}
 @font-face{font-family:Onest;src:url(../../public/fonts/onest-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
-*{box-sizing:border-box;margin:0}body{width:960px;height:540px;overflow:hidden;font:500 14px/1.35 Onest;color:#111;background:#1f45e6;position:relative}
+*{box-sizing:border-box;margin:0}html{filter:grayscale(1)}body{width:960px;height:540px;overflow:hidden;font:500 14px/1.35 Onest;color:#111;background:#000;position:relative}
 #clip{position:absolute;inset:0 0 86px;overflow:hidden}#w{position:absolute;left:40px;top:22px;width:880px;height:432px;transform-origin:0 0;background:#fff;border-radius:10px;overflow:hidden}
 .top{height:32px;background:#dfe5f3;display:flex;align-items:center;gap:7px;padding:0 13px}.top i{width:9px;height:9px;border-radius:50%;background:#aab4cb}.top span{background:#fff;border-radius:9px;padding:2px 14px;margin-left:10px;font-size:11.500px;color:#444;width:420px}
 .sc{position:absolute;inset:32px 0 0;background:#fff;opacity:0}
@@ -21,13 +21,13 @@
 .cs{position:absolute;left:270px;top:26px;width:340px;background:#fff;border:1px solid #d9d9d9;border-radius:6px;padding:22px 26px}.cs h3{font-size:23px;font-weight:600;letter-spacing:-.03em;margin:12px 0 8px}.cs p{color:#444;margin-bottom:5px}.cs p b{color:#0b6b43}
 .k.t{border-radius:4px;padding:9px 18px;font-size:15px}
 .toast{position:absolute;right:18px;top:14px;background:#fff;border:1px solid #ddd;border-radius:9px;box-shadow:0 6px 22px #0002;padding:9px 15px;font-weight:600;opacity:0}.toast b{color:#12a05c}
-.me{position:absolute;left:30px;top:22px;width:390px;background:#eef2ff;border-radius:14px;padding:14px 18px;font-size:20px;min-height:84px}
+.me{position:absolute;left:30px;top:22px;width:390px;background:#f0f0f0;border-radius:14px;padding:14px 18px;font-size:20px;min-height:84px}
 .tl{position:absolute;left:34px;font-size:19px;opacity:0}.tl b{color:#0b6b43;margin-right:10px}
 #site{position:absolute;right:28px;top:20px;width:380px;height:356px;border:1px solid #cfcfcf;border-radius:8px;overflow:hidden;background:#fff1ee;text-align:center;opacity:0;box-shadow:0 10px 34px #0002}#site .u{background:#fff;padding:9px;font-size:15px;border-bottom:1px solid #ddd}#site h3{font-size:38px;font-weight:700;letter-spacing:-.04em;margin:30px 0 2px}#site p{font-size:17px}#site svg{position:absolute;left:16px;bottom:0;width:346px}
-.cap{position:absolute;left:0;right:0;bottom:0;height:86px;background:#1f45e6;color:#fff;display:flex;align-items:center;gap:18px;padding:0 40px;font-size:29px;font-weight:600;letter-spacing:-.02em;opacity:0;white-space:nowrap}.cap b{flex:none;width:46px;height:46px;border-radius:5px;background:#fff;color:#1f45e6;display:grid;place-items:center;font-size:26px}
-#cur{position:absolute;width:34px;left:-6px;top:-3px;filter:drop-shadow(0 2px 3px #0006)}#rip{position:absolute;left:-32px;top:-32px;width:64px;height:64px;border-radius:50%;border:5px solid #1f45e6;opacity:0}
+.cap{position:absolute;left:0;right:0;bottom:0;height:86px;background:#000;color:#fff;display:flex;align-items:center;gap:18px;padding:0 40px;font-size:29px;font-weight:600;letter-spacing:-.02em;opacity:0;white-space:nowrap}.cap b{flex:none;width:46px;height:46px;border-radius:5px;background:#fff;color:#000;display:grid;place-items:center;font-size:26px}
+#cur{position:absolute;width:34px;left:-6px;top:-3px;filter:drop-shadow(0 2px 3px #0006)}#rip{position:absolute;left:-32px;top:-32px;width:64px;height:64px;border-radius:50%;border:5px solid #000;opacity:0}
 </style>
-<svg width="0" height="0" style="position:absolute"><symbol id="lg" viewBox="0 0 24 24"><path d="M1 2h22v15H11l-5 5v-5H1z" fill="#1f45e6"/><path d="M8 6.500l4 5.500 4-5.500" fill="none" stroke="#fff" stroke-width="2.800"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute"><symbol id="lg" viewBox="0 0 24 24"><path d="M1 2h22v15H11l-5 5v-5H1z" fill="#000"/><path d="M8 6.500l4 5.500 4-5.500" fill="none" stroke="#fff" stroke-width="2.800"/></symbol></svg>
 <div id="clip"><div id="w"><div class="top"><i></i><i></i><i></i><span id="addr">claude.ai</span></div>
 <div class="sc" id="home"><div class="side"><b>Claude</b><p>New</p><p>Search</p><p>Projects</p><p id="plug">Plugins</p></div><div class="ask"><h2>Hello!</h2><div>How can I help you today?</div></div></div>
 <div class="sc" id="plugins"><div class="side"><b>Claude</b><p>New</p><p>Search</p><p>Projects</p><p class="on">Plugins</p></div><div class="pg"><h2>Plugins</h2><div class="tb"><span class="s">Search</span><span class="g">Connectors</span><span class="k" id="add">Add</span></div><div class="it" id="mine"><svg><use href="#lg"/></svg><b class="brand"></b><em>Connected</em></div><div class="it"><u></u><s></s><s></s></div><div class="it"><u></u><s style="width:88px"></s><s></s></div><div class="it"><u></u><s style="width:140px"></s><s></s></div><div id="menu"><p>Upload plugin</p><p id="cust">Add custom connector</p><p>Create a plugin</p></div></div>

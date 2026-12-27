@@ -27,7 +27,10 @@ export const html = (t: TemplateStringsArray, ...vals: V[]) => new Html(t.reduce
 const B = config.brand;
 const wa = (text: string) => `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(text)}`;
 const trial = plural(config.trialDays, "день", "дня", "дней");
-const logo = html`<a class="logo" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20v13H11l-5 5v-5H2z" fill="currentColor"/><path d="M8 7l4 5 4-5" fill="none" stroke="var(--logo-cut,#fff)" stroke-width="2.6"/></svg>${B}</a>`;
+const logo = (href: string) => html`<a class="logo" href="${href}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h20v13H11l-5 5v-5H2z" fill="currentColor"/><path d="M8 7l4 5 4-5" fill="none" stroke="var(--logo-cut,#fff)" stroke-width="2.6"/></svg>${B}</a>`;
+
+const NAV = { projects: "M12 3a3 3 0 100 6 3 3 0 000-6zM6 14a3 3 0 100 6 3 3 0 000-6zM18 14a3 3 0 100 6 3 3 0 000-6z", connect: "M9 3v5M15 3v5M6 8h12v4a6 6 0 01-12 0zM12 18v4", account: "M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-9 15-9 16 0", admin: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z", ideas: "M4 5h16v12h-9l-4 4v-4H4z", help: "M9 9c0-4 6-4 6 0 0 2-3 2-3 5M12 18v.01", plus: "M12 5v14M5 12h14" };
+const navIcon = (n: keyof typeof NAV) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${NAV[n]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 
 export interface Flash { kind: "ok" | "err"; text: string }
 
@@ -36,8 +39,9 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
   const flash = o.flash && html`<p class="flash ${o.flash.kind}" role="status">${o.flash.text}</p>`;
   const links = html`<a href="/terms">Условия</a><a href="/privacy">Конфиденциальность</a><a href="/report">Пожаловаться на сайт</a>${config.whatsapp && html`<a href="${wa("Здравствуйте! ")}">WhatsApp</a>`}`;
   const page = u && !o.bare
-    ? html`<div class="shell"><aside class="side">${logo}<nav aria-label="Панель"><a href="/dashboard">Проекты</a><a href="/connect">Подключить Claude</a><a href="/account">Аккаунт</a>${u.is_admin && html`<a href="/admin">Администратор</a>`}</nav><div class="side-foot">${links}</div></aside><main id="main" class="work">${flash}${o.body}</main></div>`
-    : html`<header class="top wrap">${logo}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#features">Возможности</a><a class="opt" href="/#faq">Вопросы</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></header>
+    ? html`<div class="shell"><header class="rail">${logo("/dashboard")}<div class="crumb">${navIcon("projects")}<span>${o.title.split(" | ")[0]}</span></div><a href="/dashboard#new">${navIcon("plus")}Создать</a><a class="q" href="/connect#help" aria-label="Помощь">${navIcon("help")}</a><a href="/account" aria-label="Аккаунт"><span class="ava">${(u.name.trim()[0] ?? "?").toUpperCase()}</span></a></header>
+<aside class="side"><nav aria-label="Панель"><a href="/dashboard">${navIcon("projects")}Проекты</a><a href="/connect">${navIcon("connect")}Подключить Claude</a><a href="/account">${navIcon("account")}Аккаунт</a>${u.is_admin && html`<a href="/admin">${navIcon("admin")}Администратор</a>`}<h2>Помощь</h2><a class="far" href="/connect#ideas">${navIcon("ideas")}Примеры запросов</a><a class="far" href="/connect#help">${navIcon("help")}Если не получается</a></nav><div class="side-foot">${links}</div></aside><main id="main" class="work">${flash}${o.body}</main></div>`
+    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#features">Возможности</a><a class="opt" href="/#faq">Вопросы</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -48,16 +52,16 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
 
 /** Клиент домендерінде көрсетілетін дербес бет. */
 export const notice = (title: string, body: string) => "<!doctype html>" + html`<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;box-sizing:border-box;font:18px/1.5 system-ui,sans-serif;color:#000;background:#fff}h1{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 8px}p{margin:0;max-width:46ch}a{color:#1f45e6}footer{margin-top:32px;font-size:15px}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;box-sizing:border-box;font:18px/1.5 system-ui,sans-serif;color:#000;background:#fff}h1{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 8px}p{margin:0;max-width:46ch}a{color:#000}footer{margin-top:32px;font-size:15px}</style>
 <h1>${title}</h1><p>${body}</p><footer><a href="${config.origin}">${B}</a></footer></html>`.s;
 
 /* ---------- Ашық беттер ---------- */
 
 const live = html`<span class="live">Работает</span>`;
 export const landing = () => html`
-<section class="hero wrap"><h1>Опишите сайт в чате. ${B} откроет его в интернете</h1>
+<div class="hero-bg"><section class="hero wrap"><h1>Опишите сайт в чате. ${B} откроет его в интернете</h1>
 <p class="lead">Хостинг${config.serverInKz && " в Казахстане"} для сайтов, которые пишет Claude. Без серверов, терминала и ручной загрузки файлов.</p>
-<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="/connect">Смотреть, как это работает</a></p></section>
+<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="/connect">Смотреть, как это работает</a></p></section></div>
 <section class="wrap"><div class="stage" role="img" aria-label="Пример: сообщение в чате, журнал публикации и готовый сайт цветочного магазина">
   <div class="card chat"><p class="me">Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.</p><p class="bot">Готово. Сайт открыт по адресу ${config.siteLabel("lavka")}</p></div>
   <pre class="log"><b>create_project</b>  lavka
@@ -129,9 +133,9 @@ const copyBox = (text: string) => html`<div class="copy"><code>${text}</code><bu
 
 export const dashboard = (u: User, projects: (Project & { number: number | null; deployed_at: Date | null; domain: string | null })[], connected: boolean) => html`${planBar(u)}<h1>Проекты</h1>
 ${!connected && html`<div class="callout"><p>Claude ещё не подключён. Подключите его, чтобы публиковать сайты из чата.</p><a class="btn" href="/connect">Подключить Claude</a></div>`}
-${projects.length ? html`<div class="scroll"><table class="grid"><thead><tr><th>Проект</th><th>Состояние</th><th>Адрес</th><th>Версия</th><th>Обновлён</th></tr></thead><tbody>${projects.map((p) => html`<tr><td><a href="/projects/${p.slug}"><b>${p.title}</b></a></td><td>${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.number ? html`<span class="tag">Черновик</span>` : plan(u).active ? live : html`<span class="tag bad">Остановлен</span>`}</td><td>${p.number ? html`<a href="${p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${p.domain ?? config.siteLabel(p.slug)}</a>` : "Не опубликован"}</td><td>${p.number}</td><td>${p.deployed_at && fmtDateTime(p.deployed_at)}</td></tr>`)}</tbody></table></div>`
-    : html`<div class="empty"><p>Проектов пока нет. Напишите в чате Claude:</p>${copyBox(`Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.`)}</div>`}
-${projects.length < config.maxProjects && html`<details class="new"><summary>Создать проект вручную</summary><p>Пригодится, если хотите заранее загрузить фото. Обычно Claude создаёт проект сам.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
+<ul class="cards">${projects.map((p) => html`<li><b><a href="/projects/${p.slug}">${p.title}</a></b><small>${p.number ? html`<a href="${p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${p.domain ?? config.siteLabel(p.slug)}</a>` : "Не опубликован"}</small><div class="state">${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.number ? html`<span class="tag">Черновик</span>` : plan(u).active ? live : html`<span class="tag bad">Остановлен</span>`}${p.number && html`<small>Версия ${p.number}${p.deployed_at && `, ${fmtDateTime(p.deployed_at)}`}</small>`}</div></li>`)}${projects.length < config.maxProjects && html`<li class="add"><a href="#new">+ Создать проект</a></li>`}</ul>
+${!projects.length && html`<div class="empty"><p>Проектов пока нет. Напишите в чате Claude:</p>${copyBox(`Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.`)}</div>`}
+${projects.length < config.maxProjects && html`<details class="new" id="new"><summary>Создать проект вручную</summary><p>Пригодится, если хотите заранее загрузить фото. Обычно Claude создаёт проект сам.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
 
 /** Claude-тың ресми сілтемесі: коннектор терезесін толтырылған күйде ашады, растауды адам өзі басады. */
 const addToClaude = `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: "add-custom-connector", connectorName: B, connectorUrl: config.mcpUrl.href })}`;
@@ -162,14 +166,14 @@ ${connected && html`<p class="flash ok">Claude подключён. Можно с
 <li data-at="11.6"><b>Войдите и разрешите доступ</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
 <li data-at="16.3"><b>Напишите, какой сайт нужен</b><span>Claude сделает его и пришлёт ссылку</span></li></ol></div>
 <div class="film-col"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" muted loop playsinline controls preload="metadata" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video><figcaption>25 секунд, без звука. Нажмите на шаг, чтобы посмотреть его. Окно Claude показано схематично.</figcaption></figure><p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a><small>Самый быстрый способ: кнопка выполнит шаги 1 и 2, останется проверить поля и нажать Add</small></p></div></section>
-<section class="ideas-wrap"><h2>С чего начать</h2><p>Выберите пример. Claude откроется с готовым текстом и сам задаст вопросы.</p><ul class="ideas">${IDEAS.map((x) => html`<li><svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="${x.bg}"/>${x.art}</svg><h3>${x.title}</h3><p>${x.prompt}</p><div class="row"><a class="btn" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">Открыть в Claude</a><button type="button" class="btn line" data-copy="${x.prompt}">Копировать</button></div></li>`)}</ul></section>
+<section class="ideas-wrap" id="ideas"><h2>С чего начать</h2><p>Выберите пример. Claude откроется с готовым текстом и сам задаст вопросы.</p><ul class="ideas">${IDEAS.map((x) => html`<li><svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="${x.bg}"/>${x.art}</svg><h3>${x.title}</h3><p>${x.prompt}</p><div class="row"><a class="btn" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">Открыть в Claude</a><button type="button" class="btn line" data-copy="${x.prompt}">Копировать</button></div></li>`)}</ul></section>
 <section><h2>Что ещё можно попросить</h2><dl class="say-list">
 <div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
 <div><dt>«Верни как было вчера»</dt><dd>Вернёт одну из последних ${config.keepVersions} версий.</dd></div>
 <div><dt>«Добавь новые фото на сайт»</dt><dd>Возьмёт снимки, которые вы загрузили в <a href="/dashboard">панели</a>.</dd></div>
 <div><dt>«Какие у меня сайты?»</dt><dd>Покажет список со ссылками.</dd></div>
 ${config.appsEnabled && html`<div><dt>«Сохраняй заказы в базу»</dt><dd>Добавит базу данных и серверный код, если они включены для вас.</dd></div>`}</dl></section>
-<section class="trouble"><h2>Если не получается</h2>
+<section class="trouble" id="help"><h2>Если не получается</h2>
 <details><summary>Claude не видит ${B} в чате</summary><p>В окне чата нажмите «+», откройте Connectors и включите ${B}. Затем повторите просьбу.</p></details>
 <details><summary>Claude спрашивает разрешение на каждое действие</summary><p>Это обычная защита. Нажмите Allow. Если доверяете ${B}, выберите Allow always, и вопросов станет меньше.</p></details>
 <details><summary>Не добавляется новый коннектор</summary><p>На бесплатном тарифе Claude доступен только один свой коннектор. Удалите старый или перейдите на платный тариф Claude.</p></details>

@@ -1,4 +1,4 @@
-for (const a of document.querySelectorAll(".side nav a")) if (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects"))) a.setAttribute("aria-current", "page");
+for (const a of document.querySelectorAll(".side nav a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page");
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
@@ -59,3 +59,9 @@ if (tour) {
   // Қозғалысты азайтуды сұраған адамға видео өзі қосылмайды.
   if (!matchMedia("(prefers-reduced-motion: reduce)").matches) tour.play().catch(() => {});
 }
+
+// «Создать» басылса, жасыру тұрған форма ашылады.
+const openNew = () => { const d = document.getElementById("new"); if (d && location.hash === "#new") { d.open = true; d.querySelector("input")?.focus(); } };
+addEventListener("hashchange", openNew);
+document.addEventListener("click", (e) => { if (e.target.closest('a[href$="#new"]')) setTimeout(openNew); });
+openNew();
