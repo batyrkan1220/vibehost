@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Change, Deploy, Project } from "./projects.js";
@@ -66,7 +67,7 @@ ${o.project && html`<nav class="sub" aria-label="Разделы проекта">
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${o.title}</title>${o.description && html`<meta name="description" content="${o.description}">`}
-<link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="apple-touch-icon" href="${asset("icon-180.png")}"><link rel="stylesheet" href="${asset("style.css")}"><script src="${asset("app.js")}" defer></script></head><body>
+<link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="apple-touch-icon" href="${asset("icon-180.png")}"><link rel="stylesheet" href="${asset("style.css")}">${["cyrillic", "latin"].map((x) => html`<link rel="preload" href="/assets/fonts/onest-${x}-wght-normal.woff2" as="font" type="font/woff2" crossorigin>`)}<script src="${asset("app.js")}" defer></script></head><body>
 <a class="skip" href="#main">К содержанию</a>${page}</body></html>`.s;
 }
 
@@ -150,6 +151,7 @@ const kzMap = () => { const [hub, ...rest] = CITIES, [, hx, hy] = hub!;
   return html`<svg class="kz-map" viewBox="0 0 1000 578" role="img" aria-label="${config.serverInKz ? "Карта Казахстана: запросы из городов приходят на сервер внутри страны" : "Карта Казахстана с городами"}"><image href="${asset("kz.svg")}" width="1000" height="578"/><defs><linearGradient id="beam"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="kzdots" mask-type="alpha" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="578"><image href="${asset("kz.svg")}" width="1000" height="578"/></mask></defs><g mask="url(#kzdots)"><rect class="beam" x="-320" width="320" height="578" fill="url(#beam)"/></g>
 ${config.serverInKz && rest.map(([, x, y], n) => { const d = `M${x} ${y}Q${Math.round((x + hx) / 2)} ${Math.round(Math.min(y, hy) - Math.abs(hx - x) * 0.16 - 26)} ${hx} ${hy}`; return html`<path class="arc" d="${d}"/><path class="ray r${n}" pathLength="100" d="${d}"/>`; })}
 ${CITIES.map(([name, x, y, at], n) => html`<g class="city c${n}${n === 0 && config.serverInKz ? " hub" : ""}"><circle class="ring" cx="${x}" cy="${y}" r="7"/><circle cx="${x}" cy="${y}" r="${n === 0 && config.serverInKz ? 9 : 5.5}"/><text x="${at === "m" ? x : at === "e" ? x - 14 : x + 14}" y="${at === "m" ? y - 18 : y + 6}" text-anchor="${at === "m" ? "middle" : at === "e" ? "end" : "start"}">${n === 0 && config.serverInKz ? B : name}</text></g>`)}</svg>`; };
+const CSS_SIZE = (() => { const css = readFileSync(new URL("../public/style.css", import.meta.url)); return `${Math.round(css.length / 1024)} КБ → ${Math.round(gzipSync(css).length / 1024)} КБ`; })();
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude<i></i>${config.serverInKz ? "Сервер в Казахстане" : "Сделано в Казахстане"}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}: с адресом, версиями, логами и статусом работы.</p>
@@ -177,8 +179,13 @@ ${stage()}</section>
 <ul class="mini-rows" aria-hidden="true">${(["web", "postgres", "worker", "cron"] as const).map((t) => html`<li>${icon(t)}<span>${PLAIN[t][0]}</span><code>${TYPES[t].title}</code></li>`)}</ul></div>
 <div><h2>Ключи и пароли хранятся отдельно от кода</h2><p>Значения зашифрованы. Claude видит только имена переменных.</p>
 <ul class="mini-rows" aria-hidden="true"><li><code>BOT_TOKEN</code><span class="dots">••••••••••••</span></li><li><code>PAY_KEY</code><span class="dots">••••••••••••</span></li><li><code>SMTP_PASSWORD</code><span class="dots">••••••••••••</span></li></ul></div></div></section>
-<section id="speed" class="wrap band speed"><div class="kz"><div class="kz-text"><h2>${config.serverInKz ? "Сервер в Казахстане" : "Сделано в Казахстане"}</h2><p>${config.serverInKz ? "Посетитель получает ответ внутри страны. Запрос не ездит в Европу и обратно, поэтому сайт открывается быстро." : "Платформа для посетителей со всей страны. Сайт открывается быстро с телефона и компьютера."}</p></div>${kzMap()}</div>
-<ul class="fast"><li><b>Из памяти</b><h3>Файлы уже наготове</h3><p>Страницы и картинки лежат в памяти сервера, а не читаются с диска при каждом заходе.</p></li><li><b>37 КБ → 9 КБ</b><h3>Файлы сжимаются</h3><p>Код и стили приходят в несколько раз меньше. Пример: стили этой страницы.</p></li><li><b>304</b><h3>Второй заход ещё быстрее</h3><p>Если файл не менялся, браузер берёт его у себя и не скачивает заново.</p></li></ul></section>
+<section id="speed" class="wrap band speed"><h2>Скорость можно проверить</h2>
+<div class="meter" id="meter" hidden><div class="mt-top"><p><b id="mt-load"></b>эта страница открылась у вас</p><p id="mt-app-box"><b id="mt-app"></b>сервер готовил ответ</p><p><b id="mt-size"></b><span id="mt-size-note"></span></p></div>
+<div class="mt-body"><div class="mt-files"><h3>Как загружалась страница</h3><ol id="mt-rows"></ol><p class="mt-key"><span>Ждём ответ</span><span>Получаем файл</span></p></div>
+<div class="mt-ping"><h3>Ответ сервера прямо сейчас</h3><p class="mt-now"><b id="mt-ms">0 мс</b><span id="mt-note" role="status">Отправляем запросы</span></p><ol id="mt-bars" aria-hidden="true">${Array.from({ length: 24 }, () => html`<li></li>`)}</ol><button type="button" id="mt-again">Проверить ещё раз</button></div></div>
+<p class="mt-foot">Это не пример. Числа измеряет ваш браузер, поэтому они зависят и от вашего интернета.</p></div>
+<ul class="fast"><li><b>Из памяти</b><h3>Файлы уже наготове</h3><p>Страницы и картинки лежат в памяти сервера, а не читаются с диска при каждом заходе.</p></li><li><b>${CSS_SIZE}</b><h3>Файлы сжимаются</h3><p>Код и стили приходят в несколько раз меньше. Пример: стили этой страницы.</p></li><li><b>0 КБ</b><h3>Второй заход ещё быстрее</h3><p>Если файл не менялся, браузер берёт его у себя и не скачивает заново.</p></li></ul></section>
+<section class="wrap kz-band"><div class="kz"><div class="kz-text"><h2>${config.serverInKz ? "Сервер в Казахстане" : "Сделано в Казахстане"}</h2><p>${config.serverInKz ? "Посетитель получает ответ внутри страны. Запрос не ездит в Европу и обратно, поэтому сайт открывается быстро." : "Платформа для посетителей со всей страны. Сайт открывается быстро с телефона и компьютера."}</p></div>${kzMap()}</div></section>
 <section id="services" class="wrap band"><h2>Что можно запустить</h2><div class="scroll"><table class="grid"><thead><tr><th>Тип</th><th>Для чего</th><th>Среда</th><th>Тариф</th></tr></thead><tbody>${OFFER.map(([t, w, e, server]) => html`<tr><td><b>${t}</b></td><td>${w}</td><td><code>${e}</code></td><td>${server ? "Про" : "Любой"}</td></tr>`)}</tbody></table></div></section>
 <section id="specs" class="wrap band"><h2>Характеристики</h2><dl class="specs">
 <div><dt>Подключение</dt><dd>MCP, вход через OAuth 2.1</dd></div>${config.serverInKz ? html`<div><dt>Регион</dt><dd>${config.region}</dd></div>` : html`<div><dt>Скорость</dt><dd>Кэш в памяти и сжатие файлов</dd></div>`}

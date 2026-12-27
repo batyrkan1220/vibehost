@@ -292,6 +292,60 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   })();
 }
 
+// Жылдамдық өлшемі: беттің осы браузерде қалай жүктелгені және сервердің қазіргі жауабы. Ойдан алынған сан жоқ.
+const meter = document.getElementById("meter");
+if (meter && performance.getEntriesByType && "IntersectionObserver" in window) {
+  const el = (id) => document.getElementById(id), calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const time = (ms) => (ms < 1000 ? `${ms < 10 ? ms.toFixed(1).replace(".", ",").replace(",0", "") : Math.round(ms)} мс` : `${(ms / 1000).toFixed(2).replace(".", ",")} с`);
+  const KIND = [[/\.css/, "Стили"], [/\.js/, "Код"], [/fonts\/.*cyrillic/, "Шрифт 1"], [/fonts\//, "Шрифт 2"], [/logo/, "Логотип"], [/claude\.png/, "Значок"], [/kz\.svg/, "Карта"]];
+  const files = () => {
+    const nav = performance.getEntriesByType("navigation")[0]; if (!nav || !nav.responseEnd) return null;
+    const all = Math.max(nav.loadEventStart || 0, nav.domContentLoadedEventEnd);
+    const res = performance.getEntriesByType("resource").filter((r) => r.name.includes("/assets/") && r.responseEnd <= all && KIND.some(([re]) => re.test(r.name)));
+    const row = (r, name) => ({ name, from: r.startTime, first: r.responseStart || r.responseEnd, end: r.responseEnd, bytes: r.transferSize, cached: r !== nav && !r.transferSize });
+    const rows = [row(nav, "Страница")];
+    for (const r of res.sort((a, b) => a.startTime - b.startTime)) { const name = KIND.find(([re]) => re.test(r.name))[1]; if (rows.length < 8 && !rows.some((x) => x.name === name)) rows.push(row(r, name)); }
+    return { rows, all, bytes: [nav, ...res].reduce((n, r) => n + (r.transferSize || 0), 0), cached: res.length > 0 && res.every((r) => !r.transferSize), app: nav.serverTiming?.find((t) => t.name === "app")?.duration };
+  };
+  const draw = (d) => {
+    el("mt-app-box").hidden = d.app === undefined; if (d.app !== undefined) el("mt-app").textContent = time(Math.max(0.1, d.app));
+    el("mt-size").textContent = `${Math.max(1, Math.round(d.bytes / 1024))} КБ`; el("mt-size-note").textContent = d.cached ? "скачано, остальное уже было у вас" : "скачано на вашу сторону";
+    el("mt-rows").replaceChildren(...d.rows.map((r) => {
+      const li = document.createElement("li"), track = Object.assign(document.createElement("span"), { className: "mt-track" }), pct = (x) => `${(x / d.all) * 100}%`;
+      for (const [a, b] of [[r.from, r.first], [r.first, r.end]]) { const i = document.createElement("i"); i.style.left = pct(a); i.style.width = pct(b - a); track.append(i); }
+      li.append(Object.assign(document.createElement("span"), { textContent: r.name }), track, Object.assign(document.createElement("small"), { textContent: r.cached ? "из кэша" : time(r.end - r.from) }));
+      return li;
+    }));
+    const show = (p) => { el("mt-load").textContent = time(d.all * p); el("mt-rows").style.setProperty("--p", p); };
+    if (calm) return show(1);
+    const t0 = performance.now(), long = Math.min(2600, Math.max(1400, d.all * 2));
+    const tick = (now) => { const p = Math.min(1, Math.max(0, (now - t0) / long)); show(p); if (p < 1) requestAnimationFrame(tick); };
+    show(0); requestAnimationFrame(tick);
+  };
+  const bars = [...el("mt-bars").children], again = el("mt-again");
+  const ping = async () => {
+    again.disabled = true; el("mt-note").textContent = "Отправляем запросы"; bars.forEach((b) => { b.className = ""; b.style.setProperty("--h", 0); });
+    const got = [], mid = () => [...got].sort((a, b) => a - b)[Math.floor(got.length / 2)];
+    await fetch("/ping", { cache: "no-store" }).catch(() => {}); // байланыс орнайды, есепке кірмейді
+    for (const b of bars) {
+      const t = performance.now();
+      try { const r = await fetch("/ping", { cache: "no-store" }); if (!r.ok) throw new Error(); got.push(performance.now() - t); b.dataset.ms = got.at(-1); } catch { b.className = "bad"; delete b.dataset.ms; }
+      const top = Math.max(1, ...got) * 1.15; bars.forEach((x) => x.dataset.ms && x.style.setProperty("--h", x.dataset.ms / top));
+      if (got.length) el("mt-ms").textContent = time(mid());
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    el("mt-note").textContent = got.length ? `обычный ответ, запросов: ${got.length}` : "Нет связи с сервером. Проверьте интернет.";
+    bars.forEach((b) => delete b.dataset.ms); again.disabled = false;
+  };
+  again.addEventListener("click", ping);
+  const ready = () => setTimeout(() => {
+    const d = files(); if (!d) return;
+    meter.hidden = false;
+    new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); draw(d); ping(); } }, { threshold: 0.2 }).observe(meter);
+  }, 0);
+  document.readyState === "complete" ? ready() : addEventListener("load", ready);
+}
+
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
 const plist = document.getElementById("projects");
 if (plist) {
