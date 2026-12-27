@@ -420,7 +420,7 @@ test("тарифтер: шектеу, өтінім, төлем, қалған к�
   assert.match(await get("/plan"), /Вы выбрали тариф <b>«Бизнес»<\/b> на год/);
   assert.match(await get("/admin", a.cookie), /Хочет «Бизнес» на год/);
   assert.equal((await post("/plan", { plan: "trial", months: "1" }, u.cookie)).status, 400);
-  assert.equal((await post("/plan", { plan: "pro", months: "1" }, u.cookie)).status, 400, "серверсіз Про сатылмайды");
+  assert.equal((await post("/plan", { plan: "pro", months: "1" }, u.cookie)).status, 303, "Про-ға өтінім қабылданады, ал төлемін сервер қосылғанша белгілеуге болмайды");
   // Үш сайты бар адамды «Стартқа» үнсіз ауыстырмаймыз.
   assert.equal((await pay({ plan: "start", months: "1" })).status, 400);
   assert.equal((await pay({ plan: "pro", months: "1" })).status, 400);

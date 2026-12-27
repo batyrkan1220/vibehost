@@ -238,7 +238,7 @@ export async function extendTrial(userId: string, adminId: string): Promise<void
 }
 
 export async function requestPlan(userId: string, plan: string, months: number): Promise<void> {
-  if (!isPaidPlan(plan) || (plan === "pro" && !config.appsEnabled)) throw new UserError("Этот тариф пока недоступен");
+  if (!isPaidPlan(plan)) throw new UserError("Этот тариф пока недоступен");
   if (months !== 1 && months !== 12) throw new UserError("Выберите срок");
   await q("update users set wants_plan = $1, wants_months = $2, wants_at = now() where id = $3", [plan, months, userId]);
 }

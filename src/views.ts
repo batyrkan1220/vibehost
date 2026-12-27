@@ -41,7 +41,7 @@ const GLYPH: Record<string, string> = {
   services: "M4 4h16v6H4zM4 14h16v6H4zM7.500 7h.01M7.500 17h.01", env: "M15.500 3.500a5 5 0 11-4.500 7.200L4 17.700V21h3v-2h2v-2h2l1.700-1.900M16.500 7.500h.01", domain: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", settings: "M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4zM4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4z",
 };
 /** Жоба бөлімдері. */
-const SECTION = new Map<string, string>([["", "Обзор"], ["logs", "Логи"], ["visits", "Посетители"], ["photos", "Фото"], ["files", "Файлы"], ["services", "Сервисы"], ["env", "Переменные"], ...(config.sitesPathMode ? [] : [["domain", "Свой домен"] as [string, string]]), ["settings", "Настройки"]]);
+const SECTION = new Map<string, string>([["", "Обзор"], ["logs", "Логи"], ["visits", "Посетители"], ["photos", "Фото"], ["files", "Файлы"], ["services", "Сервисы"], ["env", "Переменные"], ["domain", "Свой домен"], ["settings", "Настройки"]]);
 export const tabOf = (t: string) => (SECTION.has(t) ? t : "");
 const EYE = "M2 12s4-6.500 10-6.500S22 12 22 12s-4 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z", COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
 export interface ProjectNav { slug: string; title: string; tab: string; page?: string }
@@ -79,7 +79,7 @@ export const notice = (title: string, body: string) => "<!doctype html>" + html`
 const live = html`<span class="live">Работает</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
 const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
-/** Іске қосуға болатын түрлер. Серверлік бөлігі қосылмаған серверде «Скоро» деп тұрады. */
+/** Іске қосуға болатын түрлер: соңғысы true болса, «Про» тарифінде. */
 const OFFER: [string, string, string, boolean][] = [
   ["Static", "Сайт, лендинг, каталог, калькулятор, отчёт, мини-приложение", "HTML, CSS, JavaScript", false],
   ["Web service", "API, личный кабинет, CRM, сайт с регистрацией", "Node.js 22, Python 3.13", true],
@@ -88,23 +88,21 @@ const OFFER: [string, string, string, boolean][] = [
   ["Postgres", "База данных с ежедневной копией", "PostgreSQL 16", true],
   ["Key Value", "Кэш и очереди", "совместим с Redis", true],
 ];
-const soon = html`<span class="tag">Скоро</span>`;
-/** Басты беттегі тірі схема. Серверлік бөлігі қосылмаған серверде үзік сызықпен, «Скоро» деп тұрады. */
+/** Басты беттегі тірі схема: жобаның үлгісі. */
 const stage = () => {
-  const node = (id: string, ic: V, name: string, sub: string, st: V, wires = "", later = false) => html`<li class="node${later && !config.appsEnabled ? " later" : ""}" data-node="${id}">${wires.split(" ").filter(Boolean).map((w) => html`<i class="wire ${w}${later || w === "vd" ? (config.appsEnabled ? "" : " dash") : ""}"></i>`)}<span class="nic">${ic}</span><div><b>${name}</b><small data-sub>${sub}</small></div>${st}</li>`;
-  const ok = (t: string) => html`<span class="live" data-st>${t}</span>`, next = config.appsEnabled ? ok("Работает") : soon;
+  const node = (id: string, ic: V, name: string, sub: string, st: string, wires = "") => html`<li class="node" data-node="${id}">${wires.split(" ").filter(Boolean).map((w) => html`<i class="wire ${w}"></i>`)}<span class="nic">${ic}</span><div><b>${name}</b><small data-sub>${sub}</small></div><span class="live" data-st>${st}</span></li>`;
   return html`<figure class="stage" id="stage"><svg class="land" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true"><path fill="#cfcbfa" d="M0 210L330 60Q400 28 470 60L1200 390V560H0z"/><path fill="#a39cf3" d="M0 330L640 170Q720 150 800 172L1200 290V560H0z"/><path fill="#7167e6" d="M0 420L250 350Q330 330 410 352L1200 470V560H0z"/><path fill="#463cd3" d="M0 520L760 420Q840 410 920 424L1200 480V560H0z"/></svg>
 <div class="st-top"><p>katalog-2027</p><span>Пример проекта</span><button type="button" id="st-pause" class="btn line" hidden>Пауза</button></div>
 <ul class="nodes" aria-label="Claude пишет код, ${B} публикует его и держит сайт в работе">
-${node("claude", claudeMark(22), "Claude", "Ваш чат", ok("Подключён"), "h v")}
-${node("deploy", line("M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14"), "Публикация", "Версия 6", ok("Готово"), "h v")}
-${node("site", line(GLYPH.domain!), "Сайт", "Static", ok("Работает"), "v")}
-${node("files", line(GLYPH.files!), "Файлы", "18 файлов", ok("Записаны"), "vd")}
-${node("versions", line(GLYPH.projects!), "Версии", "Хранится 6 версий", ok("Сохранены"), "vd")}
-${node("people", line(GLYPH.visits!), "Посетители", "Сегодня 128", ok("Считаются"), "vd")}
-${node("worker", icon("worker"), "Telegram-бот", "Background worker", next, "", true)}
-${node("web", icon("web"), "CRM и API", "Web service", next, "", true)}
-${node("db", icon("postgres"), "База данных", "Postgres", next, "", true)}</ul>
+${node("claude", claudeMark(22), "Claude", "Ваш чат", "Подключён", "h v")}
+${node("deploy", line("M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14"), "Публикация", "Версия 6", "Готово", "h v")}
+${node("site", line(GLYPH.domain!), "Сайт", "Static", "Работает", "v")}
+${node("files", line(GLYPH.files!), "Файлы", "18 файлов", "Записаны", "vd")}
+${node("versions", line(GLYPH.projects!), "Версии", "Хранится 6 версий", "Сохранены", "vd")}
+${node("people", line(GLYPH.visits!), "Посетители", "Сегодня 128", "Считаются", "vd")}
+${node("worker", icon("worker"), "Telegram-бот", "Background worker", "Работает")}
+${node("web", icon("web"), "CRM и API", "Web service", "Работает")}
+${node("db", icon("postgres"), "База данных", "Postgres", "Работает")}</ul>
 <div class="term" aria-hidden="true"><ol id="st-log">${([["ok", "OK", "Версия 6 опубликована"], ["req hit", "200", "GET /"], ["req hit", "200", "GET /catalog"]] as const).map(([k, l, x]) => html`<li class="${k}"><time>12:04:32</time><i>${l}</i><span>${x}</span></li>`)}</ol></div></figure>`;
 };
 export const landing = () => html`
@@ -116,12 +114,12 @@ ${stage()}</section>
 <li><b>Вы</b><h3>Ставите задачу</h3><p>Пишете в чате Claude обычными словами, на русском или казахском.</p></li>
 <li><b>${claudeMark(16)}Claude</b><h3>Пишет код и публикует</h3><p>Создаёт проект, записывает файлы, вносит правки и запускает публикацию.</p></li>
 <li><b>${B}</b><h3>Держит проект в работе</h3><p>Выдаёт адрес с https, хранит версии, пишет логи и показывает статус.</p></li></ol></section>
-<section id="services" class="wrap band"><h2>Что можно запустить</h2><div class="scroll"><table class="grid"><thead><tr><th>Тип</th><th>Для чего</th><th>Среда</th><th>Статус</th></tr></thead><tbody>${OFFER.map(([t, w, e, server]) => html`<tr><td><b>${t}</b></td><td>${w}</td><td><code>${e}</code></td><td>${!server || config.appsEnabled ? html`<span class="live">Доступно</span>` : soon}</td></tr>`)}</tbody></table></div></section>
+<section id="services" class="wrap band"><h2>Что можно запустить</h2><div class="scroll"><table class="grid"><thead><tr><th>Тип</th><th>Для чего</th><th>Среда</th><th>Тариф</th></tr></thead><tbody>${OFFER.map(([t, w, e, server]) => html`<tr><td><b>${t}</b></td><td>${w}</td><td><code>${e}</code></td><td>${server ? "Про" : "Любой"}</td></tr>`)}</tbody></table></div></section>
 <section id="specs" class="wrap band"><h2>Характеристики</h2><dl class="specs">
 <div><dt>Подключение</dt><dd>MCP, вход через OAuth 2.1</dd></div><div><dt>Регион</dt><dd>${config.region}</dd></div>
 <div><dt>Сертификат https</dt><dd>Выпускается и продлевается сам</dd></div><div><dt>Версии</dt><dd>${config.keepVersions} последних, возврат одной кнопкой</dd></div>
 <div><dt>Логи</dt><dd>В реальном времени, хранятся 7 дней</dd></div><div><dt>Размер проекта</dt><dd>До ${fmtSize(config.maxProjectBytes)}, файл до ${fmtSize(config.maxFileBytes)}</dd></div>
-<div><dt>Свой домен</dt><dd>${config.sitesPathMode ? soon : "Есть"}</dd></div><div><dt>Перенос</dt><dd>Загрузка и выгрузка архивом ZIP</dd></div></dl></section>
+<div><dt>Свой домен</dt><dd>На тарифах «Бизнес» и «Про»</dd></div><div><dt>Перенос</dt><dd>Загрузка и выгрузка архивом ZIP</dd></div></dl></section>
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
 ${GENERAL()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
 <section class="wrap band end"><h2>Разверните первый проект</h2><p>Подключение Claude делается один раз.</p><a class="btn big" href="/signup">Начать бесплатно</a></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
@@ -147,9 +145,9 @@ export const faqPage = (u: User | undefined) => html`<div class="faq-page"><h1>�
 <details><summary>Сайт испортился после правки. Что делать?</summary><p>Откройте проект и нажмите «Вернуть» рядом с нужной версией. Хранятся последние ${config.keepVersions} версий.</p></details>
 <details><summary>Claude внёс правки, а на сайте всё по-старому</summary><p>Скорее всего, правки не опубликованы. Откройте проект: если есть неопубликованные изменения, нажмите «Опубликовать». Потом обновите страницу сайта.</p></details>
 <details><summary>Как добавить свои фото?</summary><p>Откройте проект, раздел «Фото», и загрузите снимки. Затем напишите Claude: «Добавь новые фото на сайт».</p></details>
-<details><summary>Можно ли поставить свой домен?</summary><p>${config.sitesPathMode ? "Пока нет, эта возможность появится позже. Сейчас сайт работает на нашем адресе." : "Да. Купите домен у регистратора, затем добавьте его в проекте, в разделе «Свой домен». Там же написано, какие записи внести."}</p></details>
+<details><summary>Можно ли поставить свой домен?</summary><p>${config.sitesPathMode ? "Да, на тарифах «Бизнес» и «Про». Купите домен у регистратора и отправьте заявку в разделе «Тариф», мы поможем его подключить." : "Да. Купите домен у регистратора, затем добавьте его в проекте, в разделе «Свой домен». Там же написано, какие записи внести."}</p></details>
 <details><summary>Как временно закрыть сайт?</summary><p>Откройте проект, раздел «Настройки», и нажмите «Закрыть сайт». Файлы и версии сохранятся, открыть можно в любой момент.</p></details>
-<details><summary>Можно ли сделать регистрацию, базу данных или Telegram-бота?</summary><p>${config.appsEnabled ? html`Да, для этого нужен серверный код. Он входит в тариф «Про».` : "Пока нет, сейчас работают сайты на HTML, CSS и JavaScript. Заказы можно принимать в WhatsApp: попросите Claude сделать такую кнопку."}</p></details></section>
+<details><summary>Можно ли сделать регистрацию, базу данных или Telegram-бота?</summary><p>Да, для этого нужен серверный код. Он входит в тариф «Про».</p></details></section>
 <section id="data"><h2>Файлы и данные</h2>
 <details><summary>У меня уже есть готовый сайт. Как его перенести?</summary><p>Создайте пустой проект, откройте раздел «Файлы» и загрузите архив ZIP. Подойдёт сайт на HTML, CSS и JavaScript, до ${fmtSize(config.maxProjectBytes)}.</p></details>
 <details><summary>Как скачать свой сайт?</summary><p>В проекте, раздел «Файлы», есть кнопка «Скачать всё архивом».</p></details>
@@ -205,10 +203,10 @@ const meters = (ms: Meter[]) => html`<div class="meters">${ms.map((m) => html`<d
 /** Баға тек кабинетте көрінеді, ашық беттерде жазылмайды. */
 export const planPage = (u: User, use: Meter[], disks: { slug: string; title: string; size: number; versions: number }[], projects: number) => {
   const p = plan(u);
-  const has = (id: PlanId): [string, "yes" | "no" | "soon"][] => [
+  const has = (id: PlanId): [string, "yes" | "no"][] => [
     [plural(PLANS[id].projects, "сайт", "сайта", "сайтов"), "yes"], [`${fmtSize(PLANS[id].diskMb * MB)} для файлов`, "yes"], [`${PLANS[id].trafficGb} ГБ трафика в месяц`, "yes"], ["Публикация через Claude", "yes"], [`Возврат к любой из ${config.keepVersions} версий`, "yes"], ["Статистика посетителей", "yes"],
-    ["Свой домен, например myshop.kz", !PLANS[id].domain ? "no" : config.sitesPathMode ? "soon" : "yes"],
-    ["Сервер, база данных, боты", id !== "pro" ? "no" : config.appsEnabled ? "yes" : "soon"],
+    ["Свой домен, например myshop.kz", PLANS[id].domain ? "yes" : "no"],
+    ["Сервер, база данных, боты", id === "pro" ? "yes" : "no"],
   ];
   return html`<h1>Тариф</h1>
 ${u.is_admin ? html`<p>Вы администратор, ограничений нет.</p>` : facts([["Сейчас", p.paid ? PLANS[u.plan].name : "Пробный период"], [p.active ? "Действует до" : "Закончился", fmtDate(p.until)], ["Осталось", p.active ? plural(p.daysLeft, "день", "дня", "дней") : "0 дней"], ["Сайтов", `${projects} из ${limits(u).projects}`]])}
@@ -217,9 +215,9 @@ ${u.wants_plan && html`<p class="note">Вы выбрали тариф <b>«${PLA
 ${disks.some((d) => d.versions > 3) && html`<details><summary>Освободить место</summary><p>Больше всего места занимают старые версии. Удалим их, но оставим две последние и ту, что сейчас на сайте.</p><ul class="files">${disks.map((d) => html`<li><span>${d.title}: ${fmtSize(d.size)}, ${plural(d.versions, "версия", "версии", "версий")}</span>${d.versions > 3 && html`<form method="post" action="/projects/${d.slug}/trim" data-confirm="Удалить старые версии «${d.title}»? Вернуться к ним будет нельзя."><button class="btn line">Удалить старые версии</button></form>`}</li>`)}</ul></details>`}
 ${u.plan === "pro" && p.active && config.appsEnabled && html`<div class="packs"><p>${u.wants_extra ? html`Заявка на пакет «${u.wants_extra === "memory" ? "Память" : "База данных"}» отправлена. Напишем в WhatsApp.` : "Не хватает? Добавьте к тарифу:"}</p>${!u.wants_extra && html`<form method="post" action="/plan/extra" class="row"><button class="btn line" name="kind" value="memory">+1 ГБ памяти, ${fmtKzt(config.prices.memory)} в месяц</button><button class="btn line" name="kind" value="database">+${DB_PACK_GB} ГБ для базы, ${fmtKzt(config.prices.database)} в месяц</button></form>`}</div>`}</section>
 <h2>Выберите тариф</h2>
-<ul class="plans">${PAID.map((id) => { const off = id === "pro" && !config.appsEnabled, cur = p.paid && u.plan === id; return html`<li class="${cur ? "cur" : ""}"><h2>${PLANS[id].name}${cur && html` <span class="live">Ваш тариф</span>`}${off && html` <span class="tag">Скоро</span>`}</h2><p>${PLANS[id].for}</p><p class="price"><b>${fmtKzt(PLANS[id].price)}</b> в месяц<small>${fmtKzt(priceFor(id, 12))} за год</small></p>
-<ul>${has(id).map(([t, st]) => html`<li class="${st}">${t}${st === "soon" && html` <small>скоро</small>`}${st === "no" && html`<span class="sr"> нет</span>`}</li>`)}</ul>
-${!off && html`<form method="post" action="/plan"><input type="hidden" name="plan" value="${id}"><button class="btn" name="months" value="1">${cur ? "Продлить на месяц" : "На месяц"}</button><button class="btn line" name="months" value="12">На год, 2 месяца в подарок</button></form>`}</li>`; })}</ul>
+<ul class="plans">${PAID.map((id) => { const cur = p.paid && u.plan === id; return html`<li class="${cur ? "cur" : ""}"><h2>${PLANS[id].name}${cur && html` <span class="live">Ваш тариф</span>`}</h2><p>${PLANS[id].for}</p><p class="price"><b>${fmtKzt(PLANS[id].price)}</b> в месяц<small>${fmtKzt(priceFor(id, 12))} за год</small></p>
+<ul>${has(id).map(([t, st]) => html`<li class="${st}">${t}${st === "no" && html`<span class="sr"> нет</span>`}</li>`)}</ul>
+${html`<form method="post" action="/plan"><input type="hidden" name="plan" value="${id}"><button class="btn" name="months" value="1">${cur ? "Продлить на месяц" : "На месяц"}</button><button class="btn line" name="months" value="12">На год, 2 месяца в подарок</button></form>`}</li>`; })}</ul>
 <p>Проект больше тарифа «Про»? Поставим отдельный сервер только для вас. ${config.whatsapp ? html`<a href="${wa(`Здравствуйте! Нужен отдельный сервер на ${B}. Мой email: ${u.email}`)}">Обсудить в WhatsApp</a>` : "Напишите в поддержку."}</p>
 <p><small>Оплата вперёд, автоматических списаний нет. ${!p.paid && `Пробный период: ${plural(PLANS.trial.projects, "сайт", "сайта", "сайтов")}, ${fmtSize(PLANS.trial.diskMb * MB)} для файлов, ${PLANS.trial.trafficGb} ГБ трафика. `}Когда срок закончится, сайты остановятся, но код сохранится. При смене тарифа оставшиеся дни пересчитаем.</small></p>`;
 };
@@ -373,7 +371,7 @@ ${chart(d)}${o.stats.pages.length ? html`<h2>Что смотрят</h2><ul class
 ${img.length ? html`<ul class="photos">${img.slice(0, 60).map((f) => html`<li><img src="${base}/photo?path=${encodeURIComponent(f.path)}" alt="" loading="lazy"><small>${f.path}<br>${fmtSize(f.size)}</small></li>`)}</ul>${img.length > 60 && html`<p><small>Показаны первые 60 из ${img.length}.</small></p>`}` : html`<p>Фотографий пока нет.</p>`}`; },
     files: () => html`<form class="upload zip" data-import="${base}/import" data-max="${config.maxProjectBytes}"><label class="btn ${files.length ? "line" : ""}">Загрузить сайт архивом ZIP<input type="file" accept=".zip,application/zip"></label><p role="status">До ${fmtSize(config.maxProjectBytes)} и ${config.maxFiles} файлов. Файлы с такими же именами заменятся, на сайте они появятся после публикации.</p></form>
 ${files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}`,
-    domain: () => html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
+    domain: () => config.sitesPathMode ? html`<p>Адрес вида myshop.kz вместо нашего. Купите домен у регистратора, например PS.kz, и отправьте заявку на тариф, мы поможем подключить.</p><div class="callout"><p><b>Входит в тарифы «Бизнес» и «Про».</b></p><a class="btn" href="/plan">Выбрать тариф</a></div>` : html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
 ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified_at ? html`<span class="live">Подтверждён</span>` : html`<span class="tag">Нужно подтвердить</span>`}</p>
 <p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_vibehost.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
 <div class="row">${!d.verified_at && html`<form method="post" action="${base}/domains/${d.id}/verify"><button class="btn">Проверить</button></form>`}<form method="post" action="${base}/domains/${d.id}/delete" data-confirm="Отключить ${d.domain} от сайта?"><button class="btn line">Отключить домен</button></form></div></div>`)}
@@ -425,9 +423,8 @@ const servicesTab = (p: Project, services: Service[], m: { used: number; total: 
 ${row(`/projects/${p.slug}`, icon("static"), p.slug, "Сайт", d ? (p.paused ? html`<span class="tag">Закрыт вами</span>` : live) : html`<span class="tag">Не опубликован</span>`, "HTML, CSS, JavaScript", d?.created_at ?? null)}
 ${services.map((x) => row(`/projects/${p.slug}/services/${x.name}`, icon(x.type), x.name, PLAIN[x.type][0], statusTag(x.status), runtimeOf(x), x.created_at))}</tbody></table></div>
 <section class="block"><h2>Что ещё можно добавить в проект</h2>${open ? html`<p>Память: занято ${m.used} из ${m.total} МБ. Проще всего попросить Claude: «Добавь в проект базу данных и приём заказов».</p>`
-    : config.appsEnabled ? html`<p>Для большого проекта подключаем по запросу. ${config.whatsapp ? html`<a href="${wa(`Здравствуйте! Хочу подключить серверный код и базу данных на ${B}. Проект: ${p.slug}`)}">Написать в WhatsApp</a>` : "Напишите в поддержку."}</p>`
-    : html`<p>Эти сервисы для больших проектов откроются позже. Сейчас работают сайты на HTML, CSS и JavaScript.</p>`}
-<ul class="kinds">${(Object.keys(PLAIN) as ServiceType[]).map((t) => html`<li>${icon(t)}<div><b>${PLAIN[t][0]}</b> <small>${TYPES[t].title}</small><p>${PLAIN[t][1]}</p></div><span class="tag ${open ? "go" : ""}">${open ? "Доступно" : config.appsEnabled ? "По запросу" : "Скоро"}</span></li>`)}</ul>
+    : html`<div class="callout"><p><b>Входит в тариф «Про».</b> Сервер, база данных, боты и задачи по расписанию в одном проекте.</p><a class="btn" href="/plan">Выбрать тариф</a></div>`}
+<ul class="kinds">${(Object.keys(PLAIN) as ServiceType[]).map((t) => html`<li>${icon(t)}<div><b>${PLAIN[t][0]}</b> <small>${TYPES[t].title}</small><p>${PLAIN[t][1]}</p></div><span class="tag ${open ? "go" : ""}">${open ? "Доступно" : "Тариф «Про»"}</span></li>`)}</ul>
 ${open && html`<details><summary>Добавить сервис вручную</summary><form method="post" action="/projects/${p.slug}/services" class="stack" data-service><label>Тип<select name="type">${(Object.keys(TYPES) as ServiceType[]).map((t) => html`<option value="${t}">${TYPES[t].title}: ${TYPES[t].hint} (${TYPES[t].mb} МБ)</option>`)}</select></label>
 ${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]" placeholder="api" autocapitalize="none"`)}
 <div data-for="web private worker cron"><label>Среда<select name="runtime"><option value="node">Node.js 22</option><option value="python">Python 3.13</option></select></label>${field("Команда запуска", "start", html`placeholder="node server.js" autocapitalize="none"`)}</div>
@@ -438,7 +435,7 @@ ${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]"
 const envTab = (p: Project, services: Service[], env: { key: string; updated_at: Date }[], edit: boolean, allowed: boolean) => {
   const base = `/projects/${p.slug}`, open = config.appsEnabled && (allowed || env.length > 0);
   if (!open) return html`<h1>Переменные</h1><p>Здесь хранятся ключи и пароли для серверного кода: токен Telegram-бота, ключ оплаты, доступ к почте. Код читает их сам, посетители сайта их не видят.</p>
-<div class="callout"><p>${config.appsEnabled ? html`<b>Серверный код в вашем тарифе не включён.</b> Он входит в тариф «Про».` : html`<b>Откроется вместе с серверным кодом.</b> Сейчас в проекте обычный сайт, ему переменные не нужны.`}</p>${config.appsEnabled && html`<a class="btn" href="/plan">Посмотреть тарифы</a>`}</div>
+<div class="callout"><p><b>Входит в тариф «Про».</b> Переменные нужны серверному коду и ботам.</p><a class="btn" href="/plan">Выбрать тариф</a></div>
 <p><small>Не пишите секретные ключи в файлы сайта: их может открыть любой посетитель.</small></p>`;
   const auto: [string, string][] = [...(services.some((x) => x.type === "postgres") ? [["DATABASE_URL", "адрес базы данных"] as [string, string]] : []), ...(services.some((x) => x.type === "keyvalue") ? [["REDIS_URL", "адрес быстрой памяти"] as [string, string]] : []), ["APP_SECRET", "секрет для входа пользователей"], ["PUBLIC_URL", "адрес проекта"], ["PORT", "порт сервера"]];
   const blank = html`<div class="env-row"><label><span class="sr">Имя</span><input name="key" placeholder="BOT_TOKEN" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><label><span class="sr">Значение</span><textarea name="value" rows="1" placeholder="Значение" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></label></div>`;
@@ -484,6 +481,7 @@ export const accountPage = (u: User) => html`${planBar(u)}<h1>Аккаунт</h1
 /* ---------- Админ ---------- */
 
 export const adminPage = (d: { stats: any; users: (User & { projects: number; disk: number; traffic: number })[]; reports: any[]; recent: any[]; log: any[]; search: string }) => html`<h1>Администратор</h1>
+${(!config.appsEnabled || config.sitesPathMode) && html`<p class="note warn"><b>Сервер ещё не подключён.</b> Клиенты уже могут отправлять заявки, но ${config.appsEnabled ? "" : "серверный код, базы, боты"}${!config.appsEnabled && config.sitesPathMode ? " и " : ""}${config.sitesPathMode ? "свои домены" : ""} пока не заработают. Не принимайте за них оплату до переноса на свой сервер.</p>`}
 <dl class="stats"><div><dt>Клиенты</dt><dd>${d.stats.users}</dd></div><div><dt>Платят сейчас</dt><dd>${d.stats.paying}</dd></div><div><dt>Поступления за месяц</dt><dd>${fmtKzt(d.stats.revenue)}</dd></div><div><dt>Сайты</dt><dd>${d.stats.sites}</dd></div>${config.appsEnabled && html`<div><dt>Продано памяти</dt><dd>${Math.round((d.stats.compute / config.serverComputeMb) * 100)}%</dd></div>`}<div><dt>Файлы всех клиентов</dt><dd>${fmtSize(d.stats.disk)}</dd></div><div><dt>Трафик за месяц</dt><dd>${fmtSize(d.stats.traffic)}</dd></div></dl>
 ${config.appsEnabled && d.stats.compute >= config.serverComputeMb * 0.8 && html`<p class="note warn"><b>Память сервера почти распродана:</b> ${d.stats.compute} из ${config.serverComputeMb} МБ. Увеличьте сервер до того, как брать новых клиентов на «Про».</p>`}
 ${d.reports.length > 0 && html`<section class="block"><h2>Новые жалобы</h2><ul class="rows">${d.reports.map((r) => html`<li><div><b>${r.site}</b><br>${r.reason}<br><small>${fmtDateTime(r.created_at)} ${r.contact}</small></div><form method="post" action="/admin/reports/${r.id}/resolve"><button class="btn line">Рассмотрено</button></form></li>`)}</ul></section>`}

@@ -226,7 +226,7 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     log.append(li); while (log.children.length > 3) log.firstElementChild.remove();
   };
   const plural = (n) => ({ one: "файл", few: "файла" })[new Intl.PluralRules("ru").select(n)] ?? "файлов";
-  const visit = (path) => { people++; run("site", "v"); sub("people", `Сегодня ${people}`); say("req hit", "200", `GET ${path}`); };
+  const visit = (path) => { people++; run("site", "v"); if (path !== "/") setTimeout(() => run("people", "vd"), 600); sub("people", `Сегодня ${people}`); say("req hit", "200", `GET ${path}`); };
   const STEPS = [
     [1200, () => { state("claude", "Пишет код", true); say("info", "INFO", "Claude: вносит правки в проект"); }],
     [1500, () => { run("claude", "v"); state("files", "Запись", true); }],
