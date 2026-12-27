@@ -306,9 +306,8 @@ if (plist) {
   pick(rows.some((r) => r.dataset.on === "on") ? "on" : "all");
 }
 
-// Телефондағы мәзір: сілтеме басылса не сыртынан түртілсе жабылады.
-const burger = document.querySelector(".burger");
-if (burger) {
-  addEventListener("click", (e) => { if (burger.open && (e.target.closest(".burger nav a") || !burger.contains(e.target))) burger.open = false; });
-  addEventListener("keydown", (e) => { if (e.key === "Escape" && burger.open) { burger.open = false; burger.firstElementChild.focus(); } });
+// Ашылмалы мәзірлер (телефондағы және аккаунт): сілтеме басылса не сыртынан түртілсе жабылады.
+for (const box of document.querySelectorAll(".burger,.acct")) {
+  addEventListener("click", (e) => { if (box.open && (e.target.closest("nav a,.acct-menu a") || !box.contains(e.target))) box.open = false; });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && box.open) { box.open = false; box.firstElementChild.focus(); } });
 }

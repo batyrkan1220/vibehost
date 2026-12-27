@@ -1,0 +1,1 @@
+npx esbuild prod.js --bundle --outfile=prod.b.js --log-level=error; npx esbuild main.js --bundle --outfile=main.b.js --log-level=error; for p in prod main; do sed "s/BUNDLE/$p.b.js/" shell.html > $p.html; done

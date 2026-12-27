@@ -1,0 +1,83 @@
+<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="fonts.css"><style>
+*{box-sizing:border-box;margin:0;padding:0}html,body{width:1080px;height:1920px;overflow:hidden;background:#fff;font-family:Onest,sans-serif;color:#0d0d0d;font-weight:500}
+#s{position:relative;width:1080px;height:1920px;overflow:hidden;background:#fff}#s>*,.abs{position:absolute}
+#grid{inset:-90px;background:linear-gradient(#ececec 2px,#0000 2px),linear-gradient(90deg,#ececec 2px,#0000 2px);background-size:120px 120px}
+.h{left:72px;right:72px;top:270px;font-size:112px;line-height:1.04;letter-spacing:-.05em}.h span{display:inline-block;white-space:pre}
+.mono{font-family:"Plex Mono",monospace;font-weight:400}
+#ed{left:72px;width:936px;top:690px;height:760px;background:#0d0d0d;border-radius:14px;color:#e9e9e9;padding:44px 48px;font-size:35px;line-height:57px;white-space:pre;overflow:hidden}#ed b{color:#7ee2ac;font-weight:400}#ed i{font-style:normal;color:#8b8b8b}
+.bar{left:72px;width:936px;height:146px;background:#0d0d0d;color:#fff;border-radius:10px;padding:0 44px;display:flex;align-items:center;justify-content:space-between;font-size:48px;letter-spacing:-.03em}.bar code{font:400 28px "Plex Mono";color:#8f8f8f;letter-spacing:-.02em}
+#mark{left:340px;top:600px;width:400px;height:400px}#mark svg{width:400px;height:400px;overflow:visible}
+#word{left:0;right:0;top:985px;text-align:center;font-size:158px;letter-spacing:-.06em;line-height:180px;font-weight:600}
+#tag{left:90px;right:90px;top:1200px;text-align:center;font-size:58px;line-height:72px;letter-spacing:-.035em}
+#world{left:0;top:0;width:1080px;height:5400px}
+.step{left:72px;font-size:92px;letter-spacing:-.05em;line-height:100px;white-space:nowrap}
+#chat{left:72px;width:936px;top:560px;height:800px;background:#fff;border:3px solid #0d0d0d;border-radius:26px}
+#me{right:44px;top:56px;max-width:760px;background:#ececec;border-radius:44px 44px 10px 44px;padding:36px 46px;font-size:58px;line-height:74px;letter-spacing:-.025em}
+#ai{left:48px;top:430px;font-size:50px;line-height:66px;letter-spacing:-.025em}#files{left:48px;right:48px;bottom:48px;display:flex;gap:22px}#files div{flex:1;height:140px;border:2.500px solid #bdbdbd;border-radius:12px;text-align:center;font-size:34px;padding-top:78px;background:linear-gradient(#0d0d0d,#0d0d0d) 50% 36px/56px 5px no-repeat,linear-gradient(#bdbdbd,#bdbdbd) 50% 50px/56px 5px no-repeat}
+.wire{left:537px;width:0;border-left:6px dotted #a8a8a8}.pk{left:522px;width:36px;height:36px;background:#1f9d63}
+#srv{left:150px;top:2010px;width:780px;height:833px}#srv img{width:100%}#srv svg{position:absolute;inset:0;width:100%;height:100%}
+#card{left:0;top:0;width:293px;height:104px;transform-origin:0 0;transform:translate(553px,535px) skewY(-29.2deg);background:linear-gradient(100deg,#cfd1d4,#f2f3f6);border-radius:16px;border:2px solid #fff;display:flex;align-items:center;justify-content:center;font-size:42px;letter-spacing:-.03em}
+.ok{left:150px;font-size:58px;letter-spacing:-.03em;line-height:76px;display:flex;gap:28px;align-items:center;white-space:nowrap}.ok::before{content:"";width:40px;height:40px;border-radius:50%;background:#1f9d63}
+#site{left:72px;width:936px;top:3960px;height:1010px;background:#fff;border:3px solid #0d0d0d;border-radius:26px;overflow:hidden}#url{left:0;right:0;top:0;height:104px;background:#ececec;padding:22px 34px}#url div{background:#fff;border-radius:30px;height:60px;padding:0 34px;font:400 33px/60px "Plex Mono"}
+#site h3{left:48px;top:148px;font-size:76px;letter-spacing:-.045em;font-weight:500}.w{top:290px;width:264px}.w svg{display:block;width:264px;height:350px;border-radius:14px;padding:40px 24px}.w span{display:block;font-size:42px;letter-spacing:-.03em;margin-top:18px}
+#buy{left:48px;right:48px;bottom:48px;height:130px;border-radius:14px;color:#fff;text-align:center;font-size:52px;line-height:130px;letter-spacing:-.03em}#tap{width:150px;height:150px;border-radius:50%;border:8px solid #1f9d63;left:390px;bottom:38px}#toast{left:0;right:0;bottom:0;height:226px;background:#dff3e7;color:#10683f;font-size:62px;letter-spacing:-.035em;text-align:center;line-height:226px}
+#inv{inset:0;background:#0d0d0d}#inv .h{color:#fff}.kind{left:72px;right:72px;color:#fff;font-size:104px;letter-spacing:-.05em;line-height:132px;white-space:nowrap}
+#end{inset:0;background:#fff}#end .in{left:72px;right:72px}
+</style><div id="s"><div id="grid"></div>
+<div id="ed" class="mono"></div>
+<div class="h" id="h1"></div><div class="h" id="h2"></div><div class="h" id="h3"></div>
+<div id="bars"></div>
+<div id="mark"><svg viewBox="186 783.5 480 480"><path id="l2" fill="#0d0d0d" d="M244.0 1092.0Q218 1077.4 244.0 1062.8L281.8 1041.7Q284.8 1040 287.8 1041.7L411.0 1111.2Q426 1119.6 441.0 1111.2L564.2 1041.7Q567.2 1040 570.2 1041.7L608.0 1062.8Q634 1077.4 608.0 1092.0L441.0 1185.6Q426 1194 411.0 1185.6Z"/><path id="l1" fill="#0d0d0d" d="M244.0 984.6Q218 970 244.0 955.4L411.0 861.7Q426 853.3 441.0 861.7L608.0 955.4Q634 970 608.0 984.6L441.0 1078.3Q426 1086.7 411.0 1078.3Z"/></svg></div>
+<div id="word">tapbase</div><div id="tag">Облачная платформа для проектов, созданных с Claude</div>
+<div id="world"><div class="abs step" style="top:330px">Вы пишете в чат</div><div id="chat" class="abs"><div id="me" class="abs"></div><div id="ai" class="abs">Готово, отправляю в Tapbase</div><div id="files" class="abs"><div>Главная</div><div>Каталог</div><div>Корзина</div></div></div>
+<div class="abs wire" style="top:1385px;height:360px"></div><div class="abs pk" id="pk1"></div>
+<div class="abs step" style="top:1800px">Tapbase запускает</div><div id="srv" class="abs"><img src="server.webp"><svg viewBox="236 236 1470 1570" id="fx"></svg><div id="card" class="abs">Ваш сайт</div></div>
+<div class="abs ok" style="top:2880px">Файлы получены</div><div class="abs ok" style="top:2980px">Адрес и https включены</div><div class="abs ok" style="top:3080px;color:#10683f">Проект работает</div>
+<div class="abs wire" style="top:3190px;height:440px"></div><div class="abs pk" id="pk2"></div>
+<div class="abs step" style="top:3720px">Сайт открыт для всех</div><div id="site" class="abs"><div id="url" class="abs"><div></div></div><h3 class="abs">Гардероб</h3>
+<div class="w abs" style="left:48px"><svg viewBox="0 0 64 64" style="background:#e3ebf1" fill="#274b66"><path d="M23 9L7 18l6 13 6-3v28h26V28l6 3 6-13L41 9c-3 6-15 6-18 0z"/></svg><span>Футболка</span></div>
+<div class="w abs" style="left:333px"><svg viewBox="0 0 64 64" style="background:#f6e4dd" fill="#b4492f"><path d="M22 13c0-10 20-10 20 0l11 7 6 32-8 2-5-20v23H18V34l-5 20-8-2 6-32z"/><path fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.5" d="M22 13c3 9 17 9 20 0M24 42h16l3 9H21z"/></svg><span>Худи</span></div>
+<div class="w abs" style="left:618px"><svg viewBox="0 0 64 64" style="background:#e8ebdd" fill="#5d6b3c"><path d="M18 7h28l5 50H37l-5-31-5 31H13z"/><path fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.5" d="M18 13h28M32 13v13"/></svg><span>Брюки</span></div>
+<div id="buy" class="abs">В корзину</div><div id="tap" class="abs"></div><div id="toast" class="abs">Добавлено в корзину</div></div></div>
+<div id="inv"><div class="h abs" id="h5"></div><div id="kinds"></div></div>
+<div id="end"><div class="abs in" style="top:470px" id="elogo"><img src="logo.svg" style="height:130px"></div><div class="abs in" style="top:720px;font-size:112px;line-height:1.08;letter-spacing:-.052em" id="e1"></div><div class="abs in" id="e2" style="top:1250px;height:170px;background:#0d0d0d;color:#fff;border-radius:16px;font-size:62px;line-height:170px;text-align:center;letter-spacing:-.035em">14 дней бесплатно</div><div class="abs in" id="e3" style="top:1455px;text-align:center;font-size:44px;color:#4a4a4a;letter-spacing:-.02em">Карта не нужна</div></div>
+</div><script>
+const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)],cl=x=>Math.max(0,Math.min(1,x)),P=(t,a,d)=>cl((t-a)/d),out=p=>1-(1-p)**4,io=p=>p<.5?4*p**3:1-(2-2*p)**3/2,back=p=>1+2.2*(p-1)**3+1.2*(p-1)**2;
+const tf=(e,x,y,s=1,r=0)=>e.style.transform=`translate(${x}px,${y}px) scale(${s}) rotate(${r}deg)`,op=(e,o)=>e.style.opacity=o;
+const words=(q,t)=>{$(q).innerHTML=t.split('|').map(l=>l.split(' ').map(w=>`<span>${w}</span>`).join(' ')).join('<br>')};
+words('#h1','Claude написал|вам код');words('#h2','А кто его|запустит?');words('#h3','Обычно всё|вручную');words('#h5','Не только|сайты');words('#e1','Опишите проект.|Остальное|запустим мы.');
+const say=(q,t,a,b)=>{const k=P(t,b,.28);$$(q+' span').forEach((s,i)=>{const p=out(P(t,a+i*.075,.5));s.style.transform=`translateY(${(1-p)*70-io(k)*50}px)`;s.style.opacity=Math.min(P(t,a+i*.075,.18),1-k)})};
+const code='<main>\n  <h1>Гардероб</h1>\n  <section id="catalog">\n    <article>Футболка</article>\n    <article>Худи</article>\n    <article>Брюки</article>\n  </section>\n  <button>В корзину</button>\n</main>\n\n<script src="cart.js"><\/script>';
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;'),paint=s=>esc(s).replace(/&lt;\/?[a-z0-9]+|>/g,m=>`<i>${m}</i>`).replace(/"[^"]*"/g,m=>`<b>${m}</b>`);
+const B=[['Арендовать сервер','ssh root@'],['Настроить nginx','apt install'],['Подключить домен','A 60 IN'],['Выпустить https','certbot'],['Поднять базу','postgres'],['Делать копии','pg_dump']];
+$('#bars').innerHTML=B.map(b=>`<div class="bar abs">${b[0]}<code>${b[1]}</code></div>`).join('');
+const K=['Интернет-магазин','CRM','Онлайн-запись','Telegram Mini App','ИИ-агент','Дашборд'];
+$('#kinds').innerHTML=K.map((k,i)=>`<div class="kind abs" style="top:${640+i*146}px">${k}</div>`).join('');
+$('#fx').innerHTML=[0,3,4,5].map(i=>`<ellipse cx="500" cy="${633+i*147.3}" rx="9" ry="12"/>`).join('')+[0,1,2,3,4,5].map(i=>`<ellipse cx="1024" cy="${868+i*148}" rx="10" ry="13"/>`).join('')+["M369 850V935Q371 1004 420 1033L474 1064","M369 960V1088Q371 1140 422 1168L450 1184","M1373 825L1517 908Q1562 938 1562 1000V1096","M1291 876L1360 915Q1409 948 1409 1010V1178"].map(d=>`<path pathLength="100" d="${d}" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="9 200"/>`).join('');
+const ASK='Создай мне сайт магазина одежды',URL_='odezhda';
+window.seek=t=>{
+ // тор баяу жылжиды
+ $('#grid').style.transform=`translateY(${-(t*14)%120}px)`;
+ say('#h1',t,.1,2.0);say('#h2',t,2.15,3.75);say('#h3',t,3.95,7.05);
+ const n=Math.floor(P(t,.35,1.7)*code.length);$('#ed').innerHTML=paint(code.slice(0,n))+(t<2.4&&Math.floor(t*4)%2==0||n<code.length?'<b>▌</b>':'');
+ const eo=io(P(t,3.6,.55));op($('#ed'),t>4.2?0:1);tf($('#ed'),0,(1-out(P(t,.15,.6)))*240+eo*1400,1,eo*5);
+ // батырмалар үйіліп құлайды, сосын бір сызыққа қысылады
+ const sq=io(P(t,7.15,.5));$$('.bar').forEach((b,i)=>{const a=4.1+i*.42,p=P(t,a,.34),y=1460-i*162,land=P(t,a+.34,.25);const top=-200+(y+200)*(p*p);const cy=790;b.style.top=(p<1?top:y)*(1-sq)+cy*sq+'px';b.style.height=146*(1-sq)+14*sq+'px';b.style.fontSize=sq>.15?0:'';b.firstElementChild.style.opacity=sq>.15?0:1;tf(b,0,p==1?Math.sin(land*Math.PI)*-13:0,1-sq*.45);op(b,t>=a&&t<7.68?1:0)});
+ // логотип
+ const L=t>=7.62&&t<12.1;$('#mark').style.visibility=$('#word').style.visibility=$('#tag').style.visibility=L?'visible':'hidden';
+ if(L){const p=out(P(t,7.62,.7)),k=io(P(t,11.45,.5));$('#l1').style.transform=`translateY(${-(1-p)*330}px)`;$('#l2').style.transform=`translateY(${(1-p)*330}px)`;op($('#mark'),1-k);tf($('#mark'),0,-k*300);const w=out(P(t,8.15,.6));op($('#word'),Math.min(P(t,8.15,.25),1-k));tf($('#word'),0,(1-w)*90-k*300);const g=out(P(t,8.6,.6));op($('#tag'),Math.min(P(t,8.6,.3),1-k));tf($('#tag'),0,(1-g)*70-k*300)}
+ // үш қадам: камера төмен түседі
+ const W=t>=11.6&&t<23.4;$('#world').style.visibility=W?'visible':'hidden';
+ if(W){const en=out(P(t,11.65,.7)),c1=io(P(t,15.3,.95)),c2=io(P(t,18.95,.95));const cam=c1*1560+c2*1980+ (1-c2)*c1*0;op($('#world'),P(t,11.65,.3));tf($('#world'),0,(1-en)*260-cam);
+  const m=Math.ceil(P(t,12.2,1.45)*ASK.length);$('#me').textContent=ASK.slice(0,m);op($('#me'),m?1:0);const a=out(P(t,13.95,.4));op($('#ai'),P(t,13.95,.2));tf($('#ai'),0,(1-a)*36);
+  $$('#files div').forEach((f,i)=>{const p=P(t,14.35+i*.16,.35);op(f,cl(p*3));f.style.transform=`translateY(${(1-back(p))*50}px)`});
+  const pk=(q,a,d,y0,y1)=>{const e=$(q),p=P(t,a,d);op(e,p>0&&p<1?1:0);e.style.top=y0+(y1-y0)*io(p)+'px';e.style.transform=`rotate(${p*180}deg)`};pk('#pk1',15.15,.95,1385,1740);pk('#pk2',18.75,1,3190,3650);
+  const sp=out(P(t,15.5,.8));tf($('#srv'),0,(1-sp)*150+Math.sin(t*1.7)*7);op($('#srv'),P(t,15.45,.3));
+  $$('#fx ellipse').forEach((e,i)=>{e.setAttribute('fill','#14211c');e.style.opacity=Math.sin(t*(5+i%4*1.7)+i*2)>.45?.9:0});$$('#fx path').forEach((e,i)=>e.style.strokeDashoffset=10-(((t*.75+i*.27)%1)*112));
+  $$('.ok').forEach((o,i)=>{const p=P(t,16.7+i*.5,.35);op(o,cl(p*3));o.style.transform=`translateX(${(1-out(p))*-60}px)`});
+  $('#url div').textContent='tapbase / '+URL_.slice(0,Math.ceil(P(t,19.75,.4)*URL_.length));$$('.w').forEach((w,i)=>{const p=P(t,20+i*.17,.5);op(w,cl(p*3));w.style.transform=`translateY(${(1-back(p))*90}px)`});op($('#site h3'),P(t,19.9,.25));
+  const hit=t>=21.35;$('#buy').style.background=hit?'#1f9d63':'#0d0d0d';tf($('#buy'),0,0,1-Math.sin(P(t,21.3,.25)*Math.PI)*.04);const tp=P(t,21.3,.5);op($('#tap'),hit?1-tp:0);tf($('#tap'),0,0,.3+tp*1.5);tf($('#toast'),0,(1-out(P(t,21.7,.45)))*230)}
+ // қара экран: не жасауға болады
+ const I=t>=22.95&&t<27.4;$('#inv').style.visibility=I?'visible':'hidden';if(I){const p=io(P(t,22.95,.5));$('#inv').style.clipPath=`inset(${(1-p)*100}% 0 0 0)`;say('#h5',t,23.25,99);$$('.kind').forEach((k,i)=>{const a=23.6+i*.17,q=out(P(t,a,.5)),on=Math.floor((t-24.75)/.36)==i||(t>=24.75+.36*6&&false);op(k,P(t,a,.2)*(t<24.75?1:(on||t>26.85)?1:.34));k.style.color=on?'#7ee2ac':'#fff';k.style.transform=`translateX(${(1-q)*-110+(on?26:0)}px)`})}
+ const E=t>=26.95;$('#end').style.visibility=E?'visible':'hidden';if(E){const p=io(P(t,26.95,.5));$('#end').style.clipPath=`inset(0 0 ${(1-p)*100}% 0)`;const g=out(P(t,27.25,.5));op($('#elogo'),P(t,27.25,.2));tf($('#elogo'),0,(1-g)*50);say('#e1',t,27.45,99);const b=P(t,28.3,.5);op($('#e2'),cl(b*3));tf($('#e2'),0,(1-back(b))*70);op($('#e3'),P(t,28.65,.3))}
+};seek(0)</script>
