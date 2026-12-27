@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # GitHub-тағы main бұтағын 10 секунд сайын тексеріп, жаңа нұсқаны қояды. Іске қосылмаса, бұрынғысына қайтарады.
-# Орнату: bash deploy/auto-update.sh install    Журнал: journalctl -u tapcloud-update -n 50
+# Орнату: bash deploy/auto-update.sh install (install.sh өзі шақырады). Журнал: journalctl -u tapcloud-update -n 50
 set -Eeuo pipefail
 main() {
   local dir="${TAPCLOUD_DIR:-/opt/tapcloud}" state="${TAPCLOUD_STATE:-/var/lib/tapcloud}" old new changed
