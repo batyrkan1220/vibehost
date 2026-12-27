@@ -30,8 +30,9 @@ const shop = () => html`<div class="ap-head"><b>Каталог</b><span>В ко�
 <ul class="goods">${GOODS.map(([n, c, d, path]) => html`<li data-c="${c}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="${path}"/></svg><div><b>${n}</b><small>${d}</small></div><button type="button" data-add aria-label="В корзину: ${n}">+</button></li>`)}</ul>`;
 const mini = () => html`<div class="tg-top"><b>Кофейня</b><small>мини-приложение</small></div>
 <ul class="tg-list">${([["Капучино", "300 мл"], ["Латте", "400 мл"], ["Раф", "300 мл"], ["Круассан", "с миндалём"]] as const).map(([n, d], i) => html`<li><div><b>${n}</b><small>${d}</small></div><div class="qty"><button type="button" data-q="-1" aria-label="Убрать: ${n}">−</button><output>${i ? 0 : 1}</output><button type="button" data-q="1" aria-label="Добавить: ${n}">+</button></div></li>`)}</ul><button type="button" class="tg-main" data-order>Заказать: 1</button>`;
-const SAY: [string, string][] = [["Где мой заказ?", "Заказ 218 собран. Курьер приедет сегодня до 18:00."], ["Время работы", "Каждый день с 9:00 до 21:00."], ["Позвать человека", "Передал менеджеру. Он ответит здесь же."]];
-const bot = () => html`<div class="tg-top"><b>Помощник магазина</b><small>бот</small></div><ol class="tg-chat" data-chat aria-live="polite"><li>Здравствуйте! Что подсказать?</li></ol><div class="tg-keys">${SAY.map(([q, a]) => html`<button type="button" data-say="${a}">${q}</button>`)}</div>`;
+/** Сұрақ, агенттің жасаған әрекеті, жауабы. */
+const SAY: [string, string, string][] = [["Где мой заказ?", "Ищет заказ в базе", "Заказ 218 собран. Курьер приедет сегодня до 18:00."], ["Запишите на замер", "Проверяет свободное время", "Записал вас на четверг, 14:00. Мастер позвонит за час."], ["Верните деньги", "Зовёт менеджера", "Такие вопросы решает человек. Я передал ему ваш заказ и переписку."]];
+const bot = () => html`<div class="tg-top"><b>Помощник магазина</b><small>ИИ-агент</small></div><ol class="tg-chat" data-chat aria-live="polite"><li>Здравствуйте! Что подсказать?</li></ol><div class="tg-keys">${SAY.map(([q, act, a]) => html`<button type="button" data-act="${act}" data-say="${a}">${q}</button>`)}</div>`;
 
 const site = (what: string): Part => ["static", "site", "HTML, CSS, JS", what];
 const PROJECTS: { id: string; name: string; slug: string; text: string; ui: () => ReturnType<typeof html>; parts: Part[]; pro: boolean; phone?: boolean; also: string }[] = [
@@ -43,8 +44,8 @@ const PROJECTS: { id: string; name: string; slug: string; text: string; ui: () =
     parts: [site("форма для клиента и список для менеджера"), ["web", "api", "Node.js 22", "принимает заявку, проверяет вход"], DB] },
   { id: "mini", name: "Telegram Mini App", slug: "coffee", ui: mini, pro: true, phone: true, text: "Приложение открывается прямо в Telegram. Клиент заказывает и не вводит имя: его уже знает Telegram.", also: "запись на услугу, бонусная карта, розыгрыш, тест",
     parts: [site("экран, который открывается в Telegram"), ["web", "api", "Node.js 22", "проверяет, кто открыл приложение"], DB, ["worker", "bot", "Node.js 22", "сообщает, что заказ готов"]] },
-  { id: "bot", name: "Telegram-бот", slug: "", ui: bot, pro: true, phone: true, text: "Бот отвечает круглые сутки, берёт данные из базы и зовёт человека, если не справился.", also: "приём заявок, напоминания, рассылка подписчикам, опрос",
-    parts: [["worker", "bot", "Python 3.13", "работает постоянно и ждёт сообщений"], DB] },
+  { id: "agent", name: "ИИ-агент", slug: "", ui: bot, pro: true, phone: true, text: "Агент сам отвечает клиентам: смотрит в базу, записывает на услугу и зовёт человека, если вопрос не его.", also: "разбор заявок, ответы по документам, помощник отдела, проверка текстов",
+    parts: [["worker", "agent", "Python 3.13", "обращается к Claude API по вашему ключу"], DB, ["web", "api", "Python 3.13", "принимает сообщения с сайта и из Telegram"]] },
   { id: "book", name: "Онлайн-запись", slug: "zapis", ui: booking, pro: true, text: "Клиент сам выбирает свободное время. Занятое сразу закрывается для остальных.", also: "салон, врач, репетитор, аренда зала, столик",
     parts: [site("календарь со свободным временем"), ["web", "api", "Node.js 22", "не даёт занять одно время дважды"], DB, ["cron", "clean", "раз в сутки", "ночью убирает прошедшие дни"]] },
   { id: "quiz", name: "Обучение", slug: "test", ui: quiz, pro: true, text: "Ученик отвечает со своего телефона, учитель видит результаты всего класса.", also: "курс с уроками, домашние задания, пробный экзамен",

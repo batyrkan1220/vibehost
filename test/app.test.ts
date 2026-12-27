@@ -332,11 +332,11 @@ test("екі клиент қатар жұмыс істесе де, жобала�
 test("кабинет: қосылған соң шақыру жоғалады, жарияланым беті түсінікті", async () => {
   const u = await signup(), get = async (p: string) => { const r = await raw(p, { headers: { cookie: u.cookie } }); return { ...r, body: r.body }; };
   let d = (await get("/dashboard")).body;
-  assert.match(d, /Подключите Claude/); assert.match(d, /Подключить Claude<\/a>/);
+  assert.match(d, /Подключите Claude/); assert.match(d, /Подключить <\/span>Claude/);
   const before = JSON.parse((await get("/live")).body).stamp;
   const { call, tokens } = await mcp(u.cookie);
   assert.notEqual(JSON.parse((await get("/live")).body).stamp, before, "бет өзі жаңаруы үшін белгі өзгереді");
-  for (const p of ["/dashboard", "/account"]) { d = (await get(p)).body; assert.doesNotMatch(d, /Подключить Claude|Подключите Claude/, p); assert.match(d, /class="dot">Подключён/); }
+  for (const p of ["/dashboard", "/account"]) { d = (await get(p)).body; assert.doesNotMatch(d, /Подключить (<\/span>)?Claude|Подключите Claude/, p); assert.match(d, /class="dot">Подключён/); }
   assert.match((await get("/connect")).body, /<h1>Claude подключён<\/h1>/);
   await call("create_project", { slug: "kab", title: "Кабинет" });
   await call("write_files", { project: "kab", files: [{ path: "index.html", content: "<h1>1</h1>" }, { path: "old.js", content: "1" }, { path: "a.css", content: "a" }] });

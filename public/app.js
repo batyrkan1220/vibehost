@@ -310,7 +310,7 @@ if (pj) {
     if ("add" in b.dataset) { const on = b.classList.toggle("in"); b.textContent = on ? "✓" : "+"; pj.querySelector("[data-cart]").textContent = pj.querySelectorAll("[data-add].in").length; }
     if (b.dataset.q) { const o = b.parentElement.querySelector("output"); o.textContent = Math.max(0, Math.min(9, +o.textContent + +b.dataset.q)); const all = [...pj.querySelectorAll(".qty output")].reduce((n, x) => n + +x.textContent, 0), m = pj.querySelector("[data-order]"); m.textContent = all ? `Заказать: ${all}` : "Выберите напиток"; m.disabled = !all; }
     if ("order" in b.dataset) { b.textContent = "Заказ принят, готовим"; b.disabled = true; }
-    if (b.dataset.say) { const chat = pj.querySelector("[data-chat]"), put = (t, c) => { chat.append(Object.assign(document.createElement("li"), { textContent: t, className: c })); while (chat.children.length > 5) chat.firstElementChild.remove(); }; put(b.textContent, "me"); setTimeout(() => put(b.dataset.say, ""), 500); }
+    if (b.dataset.say) { const chat = pj.querySelector("[data-chat]"), put = (t, c) => { chat.append(Object.assign(document.createElement("li"), { textContent: t, className: c })); while (chat.children.length > 5) chat.firstElementChild.remove(); }; put(b.textContent, "me"); setTimeout(() => put(b.dataset.act, "act"), 450); setTimeout(() => put(b.dataset.say, ""), 1300); }
     if (b.dataset.ok !== undefined) { pj.querySelectorAll(".quiz button").forEach((x) => (x.className = "")); b.className = b.dataset.ok ? "yes" : "no"; pj.querySelector("[data-said]").textContent = b.dataset.ok ? "Верно. ls выводит список файлов" : "Неверно, попробуйте другой ответ"; }
   });
   pj.addEventListener("input", () => {
@@ -355,4 +355,11 @@ if (plist) {
   });
   addEventListener("scroll", () => plist.querySelector(".menu:popover-open")?.hidePopover(), { passive: true });
   pick(rows.some((r) => r.dataset.on === "on") ? "on" : "all");
+}
+
+// Телефондағы мәзір: сілтеме басылса не сыртынан түртілсе жабылады.
+const burger = document.querySelector(".burger");
+if (burger) {
+  addEventListener("click", (e) => { if (burger.open && (e.target.closest(".burger nav a") || !burger.contains(e.target))) burger.open = false; });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && burger.open) { burger.open = false; burger.firstElementChild.focus(); } });
 }
