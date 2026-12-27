@@ -53,11 +53,11 @@ document.addEventListener("submit", (e) => {
   if (q && !confirm(q)) e.preventDefault();
 });
 
-for (const f of document.querySelectorAll("[data-service]")) {
-  const sync = () => { for (const d of f.querySelectorAll("[data-for]")) { d.hidden = !d.dataset.for.split(" ").includes(f.elements.type.value); for (const i of d.querySelectorAll("input")) i.required = !d.hidden && i.dataset.free !== f.elements.type.value; } };
-  f.elements.type.addEventListener("change", sync);
-  sync();
-}
+// Сервис қосу формасы: түріне қатысы жоқ өрістер жасырылады. Бет өзі жаңарғанда форма ауысады, сондықтан қайта қарап шығамыз.
+const syncService = () => { for (const f of document.querySelectorAll("[data-service]")) for (const d of f.querySelectorAll("[data-for]")) { d.hidden = !d.dataset.for.split(" ").includes(f.elements.type.value); for (const i of d.querySelectorAll("input")) i.required = !d.hidden && i.dataset.free !== f.elements.type.value; } };
+document.addEventListener("change", (e) => { if (e.target.closest?.("[data-service]")) syncService(); });
+document.addEventListener("live:swap", syncService);
+syncService();
 
 // Видео мен қадамдар бірге жүреді: қадам басылса, видео сол жерге өтеді.
 const tour = document.getElementById("tour");

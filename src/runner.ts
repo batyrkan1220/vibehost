@@ -298,8 +298,16 @@ async function schedule(rows: Row[]): Promise<void> {
       await q("insert into cron_runs (service_id, scheduled_at, status, log) values ($1,$2,$3,$4) on conflict do nothing", [s.id, minute, active ? "skipped" : "queued", active ? "Предыдущий запуск ещё не закончился" : ""]);
     }
     if (s.type === "workflow") {
-      const w = await one("update workflow_runs set status = 'running', started_at = coalesce(started_at, now()) where id = (select id from workflow_runs where service_id = $1 and status = 'queued' order by id limit 1) and not exists (select 1 from workflow_runs where service_id = $1 and status = 'running') returning id", [s.id]);
-      if (w && !flows.has(w.id)) { flows.add(w.id); void runWorkflow(s, w.id).catch((e) => log("workflow қатесі", s.id, e.message)).finally(() => flows.delete(w.id)); }
+      const next = () => one("update workflow_runs set status = 'running', started_at = coalesce(started_at, now()) where id = (select id from workflow_runs where service_id = $1 and status = 'queued' order by id limit 1) and not exists (select 1 from workflow_runs where service_id = $1 and status = 'running') and exists (select 1 from services where id = $1 and not suspended) returning id", [s.id]);
+      // Кезекте тұрғандар бірінен соң бірі бірден жүреді. Ара-тұра негізгі циклге қайтамыз: клиенттің рұқсаты сонда тексеріледі.
+      const chain = async (id: string, until = Date.now() + 30_000) => {
+        for (let run: string | undefined = id; run; run = !stopping && Date.now() < until ? (await next())?.id : undefined) {
+          const cur = run; flows.add(cur);
+          await runWorkflow(s, cur).catch((e) => log("workflow қатесі", s.id, e.message)).finally(() => flows.delete(cur));
+        }
+      };
+      const w = await next();
+      if (w && !flows.has(w.id)) void chain(w.id).catch((e) => log("workflow кезегі", s.id, e.message));
       continue;
     }
     const run = await one("update cron_runs set status = 'running' where id = (select id from cron_runs where service_id = $1 and status = 'queued' order by id limit 1) and not exists (select 1 from cron_runs where service_id = $1 and status = 'running') returning id", [s.id]);
