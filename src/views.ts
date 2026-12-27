@@ -62,7 +62,7 @@ ${o.project && html`<nav class="sub" aria-label="Разделы проекта">
 <div class="side-foot">${links}</div></aside>
 <div class="body"><header class="rail"><p class="path">${o.project ? html`<a href="/dashboard">Проекты</a>${o.project.tab || o.project.page ? html`<a href="${tabUrl(o.project, "")}">${o.project.slug}</a>` : html`<span>${o.project.slug}</span>`}${o.project.page && o.project.tab && html`<a href="${tabUrl(o.project, o.project.tab)}">${SECTION.get(o.project.tab)}</a>`}${o.project.page ? html`<span>${o.project.page}</span>` : o.project.tab && html`<span>${SECTION.get(o.project.tab)}</span>`}` : html`<span>${o.title.split(" | ")[0]}</span>`}</p><span class="who">${u.email}</span></header>
 <main id="main" class="work">${flash}${o.body}</main></div></div>`
-    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#speed">Скорость</a><a class="opt" href="/#services">Сервисы</a><a class="opt" href="/#specs">Характеристики</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
+    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#speed">Скорость</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -81,15 +81,6 @@ export const notice = (title: string, body: string) => "<!doctype html>" + html`
 const live = html`<span class="live">Работает</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
 const claudeMark = (n: number) => html`<img src="${asset("claude.png")}" width="${n}" height="${n}" alt="">`;
-/** Іске қосуға болатын түрлер: соңғысы true болса, «Про» тарифінде. */
-const OFFER: [string, string, string, boolean][] = [
-  ["Static", "Сайт, лендинг, каталог, калькулятор, отчёт, мини-приложение", "HTML, CSS, JavaScript", false],
-  ["Web service", "API, личный кабинет, CRM, сайт с регистрацией", "Node.js 22, Python 3.13", true],
-  ["Background worker", "Telegram-бот, очередь, постоянный процесс", "Node.js 22, Python 3.13", true],
-  ["Cron job", "Задача по расписанию: отчёт, рассылка, выгрузка", "раз в 5 минут и реже", true],
-  ["Postgres", "База данных с ежедневной копией", "PostgreSQL 16", true],
-  ["Key Value", "Кэш и очереди", "совместим с Redis", true],
-];
 /** Басты беттегі тірі көрініс: Claude код жазады, код серверге ұшады, сервер жанады, сұраулар келеді. JS жоқ болса, дайын күйі тұрады. */
 const SCENES: { file: string; unit: string; ask: string; code: string; run: string[]; hits: string[] }[] = [
   { file: "server.js", unit: "api", ask: "Сделай сервер для заявок с базой данных", code: `import http from "node:http";
@@ -162,24 +153,6 @@ ${stage()}</section>
 <i>Версия 1 опубликована</i></pre></li>
 <li><h3>${B} держит в работе</h3><p>Выдаёт адрес с https, хранит версии, пишет логи и показывает статус.</p>
 <div class="shot card3" aria-hidden="true"><p><b>zayavki</b>${live}</p><code>${config.siteLabel("zayavki")}</code><dl><div><dt>Версия</dt><dd>v1</dd></div><div><dt>Ответ</dt><dd>8 мс</dd></div><div><dt>Ошибки</dt><dd>0</dd></div></dl></div></li></ol></section>
-<section class="wrap band"><div class="cells">
-<div><h2>Вернуть прошлую версию можно одной кнопкой</h2><p>Хранятся последние ${config.keepVersions} версий. Неудачная правка не страшна.</p>
-<ul class="mini-rows" aria-hidden="true"><li><code>v14</code><span>Новая форма заявки</span><span class="live">На сайте</span></li><li><code>v13</code><span>Исправлен телефон</span><em>Вернуть</em></li><li><code>v12</code><span>Добавлен фильтр</span><em>Вернуть</em></li></ul></div>
-<div><h2>Логи идут в реальном времени</h2><p>Видно каждую публикацию, каждый запрос и причину каждой ошибки.</p>
-<pre class="con" aria-hidden="true">12:04:31 INFO  Начинаем публикацию
-12:04:32 <i>OK</i>    Версия 14 опубликована
-12:04:40 200   GET /
-12:04:52 <u>404</u>   GET /old  такой страницы нет</pre></div>
-<div><h2>Сервер, база и боты в одном проекте</h2><p>Код на Node.js или Python, Postgres, задачи по расписанию. Тариф «Про».</p>
-<ul class="mini-rows" aria-hidden="true">${(["web", "postgres", "worker", "cron"] as const).map((t) => html`<li>${icon(t)}<span>${PLAIN[t][0]}</span><code>${TYPES[t].title}</code></li>`)}</ul></div>
-<div><h2>Ключи и пароли хранятся отдельно от кода</h2><p>Значения зашифрованы. Claude видит только имена переменных.</p>
-<ul class="mini-rows" aria-hidden="true"><li><code>BOT_TOKEN</code><span class="dots">••••••••••••</span></li><li><code>PAY_KEY</code><span class="dots">••••••••••••</span></li><li><code>SMTP_PASSWORD</code><span class="dots">••••••••••••</span></li></ul></div></div></section>
-<section id="services" class="wrap band"><h2>Что можно запустить</h2><div class="scroll"><table class="grid"><thead><tr><th>Тип</th><th>Для чего</th><th>Среда</th><th>Тариф</th></tr></thead><tbody>${OFFER.map(([t, w, e, server]) => html`<tr><td><b>${t}</b></td><td>${w}</td><td><code>${e}</code></td><td>${server ? "Про" : "Любой"}</td></tr>`)}</tbody></table></div></section>
-<section id="specs" class="wrap band"><h2>Характеристики</h2><dl class="specs">
-<div><dt>Подключение</dt><dd>MCP, вход через OAuth 2.1</dd></div>${config.serverInKz ? html`<div><dt>Регион</dt><dd>${config.region}</dd></div>` : html`<div><dt>Скорость</dt><dd>Кэш в памяти и сжатие файлов</dd></div>`}
-<div><dt>Сертификат https</dt><dd>Выпускается и продлевается сам</dd></div><div><dt>Версии</dt><dd>${config.keepVersions} последних, возврат одной кнопкой</dd></div>
-<div><dt>Логи</dt><dd>В реальном времени, хранятся 7 дней</dd></div><div><dt>Размер проекта</dt><dd>До ${fmtSize(config.maxProjectBytes)}, файл до ${fmtSize(config.maxFileBytes)}</dd></div>
-<div><dt>Свой домен</dt><dd>На тарифах «Бизнес» и «Про»</dd></div><div><dt>Перенос</dt><dd>Загрузка и выгрузка архивом ZIP</dd></div></dl></section>
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
 ${GENERAL()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
 <section class="end"><div class="wrap"><h2>Разверните первый проект сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a><a class="btn big ghost" href="/connect">Подключить Claude</a></p></div></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
