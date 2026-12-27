@@ -1,63 +1,23 @@
 import { config } from "./config.js";
-import type { ServiceType } from "./services.js";
-import { claudeMark, html, icon } from "./views.js";
+import { claudeMark, html } from "./views.js";
 
 const B = config.brand;
-/** Жобаның бөліктері: кім кімге сұраныс жібереді. */
-type Part = [ServiceType | "static", string, string, string];
-const DB: Part = ["postgres", "db", "Postgres 16", "хранит записи, копия каждый день"];
-
-const crm = () => html`<div class="ap-head"><b>Заявки</b><span>Новых: <b data-new>2</b></span></div>
-<table class="ap-table"><tbody>${([["Айгерим", "+7 701 ••• 12 45", "Консультация", 0], ["Тимур", "+7 747 ••• 80 02", "Расчёт сметы", 0], ["Данияр", "+7 705 ••• 33 19", "Замер", 1], ["Ольга", "+7 777 ••• 64 70", "Договор", 2]] as const).map(([n, t, w, s]) => html`<tr><td><b>${n}</b><small>${t}</small></td><td>${w}</td><td><button type="button" class="stt" data-st="${s}">${["Новая", "В работе", "Готово"][s]}</button></td></tr>`)}</tbody></table>
-<p class="ap-tip">Нажмите на статус, он сменится</p>`;
-const TAKEN = new Set(["0-1", "1-0", "1-3", "2-2", "3-1", "3-2", "4-0"]);
-const booking = () => html`<div class="ap-head"><b>Выберите время</b><span>30 минут</span></div>
-<div class="slots">${["Пн", "Вт", "Ср", "Чт", "Пт"].map((d, x) => html`<div><b>${d}</b>${["10:00", "11:30", "14:00", "16:30"].map((t, y) => html`<button type="button" data-slot="${d}, ${t}"${TAKEN.has(`${x}-${y}`) ? " disabled" : ""}>${t}</button>`)}</div>`)}</div>
-<p class="ap-tip" data-picked role="status">Свободное время можно нажать</p>`;
-const report = () => html`<div class="ap-head"><b>Заявки за неделю</b><span>обновлено в 09:00</span></div>
-<ol class="bars">${([["Пн", 31, 3], ["Вт", 44, 4], ["Ср", 38, 4], ["Чт", 57, 6], ["Пт", 63, 6], ["Сб", 72, 7], ["Вс", 48, 5]] as const).map(([d, n, h]) => html`<li class="h${h}"><b>${n}</b><i></i><span>${d}</span></li>`)}</ol><p class="ap-tip">Всего 353, больше всего в субботу</p>`;
-const siteUi = () => html`<div class="ap-nav" aria-hidden="true"><b>Стена</b><span>Каталог</span><span>Замер</span><span>Контакты</span></div><div class="ap-head"><b>Сколько нужно обоев</b><span>рулон 0,53 × 10 м</span></div>
-<div class="calc">${([["Длина комнаты", "l", 2, 10, 5], ["Ширина", "w", 2, 10, 4], ["Высота стен", "h", 2.4, 3.4, 2.7]] as const).map(([t, k, a, b, v]) => html`<label><span>${t}</span><output data-o="${k}">${String(v).replace(".", ",")} м</output><input type="range" data-k="${k}" min="${a}" max="${b}" step="0.1" value="${v}"></label>`)}<p><b data-rolls>12</b><span>рулонов без запаса на рисунок</span></p></div>`;
-const quiz = () => html`<div class="ap-head"><b>Тест по информатике</b><span>вопрос 3 из 10</span></div>
-<div class="quiz"><p>Какая команда покажет файлы в папке?</p>${([["cd", ""], ["ls", "1"], ["pwd", ""]] as const).map(([t, ok]) => html`<button type="button" data-ok="${ok}">${t}</button>`)}<p class="ap-tip" role="status" data-said>Выберите ответ</p></div>`;
-
-/** Дүкендегі зат: аты, түрі, сызбасы. */
-const GOODS: [string, string, string, string][] = [
-  ["Кресло", "Мебель", "дуб, серый", "M14 30V14a6 6 0 016-6h8a6 6 0 016 6v16M9 22h30v10H9zM13 32v8M35 32v8"], ["Лампа", "Свет", "латунь", "M16 8h16l5 14H11zM24 22v16M16 40h16"], ["Стол", "Мебель", "ясень", "M6 16h36M11 16l-3 24M37 16l3 24M14 28h20"],
-  ["Торшер", "Свет", "чёрный", "M17 6h14l4 11H13zM24 17v24M17 42h14"], ["Полка", "Мебель", "сосна", "M8 8v32M40 8v32M8 14h32M8 25h32M8 36h32"], ["Подвес", "Свет", "стекло", "M24 4v14M12 32a12 12 0 0124 0zM20 36h8"]];
-const shop = () => html`<div class="ap-head"><b>Каталог</b><span>В корзине: <b data-cart>0</b></span></div>
-<div class="chips-s">${["Всё", "Мебель", "Свет"].map((c, n) => html`<button type="button" data-cat="${c}" aria-pressed="${n ? "false" : "true"}">${c}</button>`)}</div>
-<ul class="goods">${GOODS.map(([n, c, d, path]) => html`<li data-c="${c}"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="${path}"/></svg><div><b>${n}</b><small>${d}</small></div><button type="button" data-add aria-label="В корзину: ${n}">+</button></li>`)}</ul>`;
-const mini = () => html`<div class="tg-top"><b>Кофейня</b><small>мини-приложение</small></div>
-<ul class="tg-list">${([["Капучино", "300 мл"], ["Латте", "400 мл"], ["Раф", "300 мл"], ["Круассан", "с миндалём"]] as const).map(([n, d], i) => html`<li><div><b>${n}</b><small>${d}</small></div><div class="qty"><button type="button" data-q="-1" aria-label="Убрать: ${n}">−</button><output>${i ? 0 : 1}</output><button type="button" data-q="1" aria-label="Добавить: ${n}">+</button></div></li>`)}</ul><button type="button" class="tg-main" data-order>Заказать: 1</button>`;
-/** Сұрақ, агенттің жасаған әрекеті, жауабы. */
-const SAY: [string, string, string][] = [["Где мой заказ?", "Ищет заказ в базе", "Заказ 218 собран. Курьер приедет сегодня до 18:00."], ["Запишите на замер", "Проверяет свободное время", "Записал вас на четверг, 14:00. Мастер позвонит за час."], ["Верните деньги", "Зовёт менеджера", "Такие вопросы решает человек. Я передал ему ваш заказ и переписку."]];
-const bot = () => html`<div class="tg-top"><b>Помощник магазина</b><small>ИИ-агент</small></div><ol class="tg-chat" data-chat aria-live="polite"><li>Здравствуйте! Что подсказать?</li></ol><div class="tg-keys">${SAY.map(([q, act, a]) => html`<button type="button" data-act="${act}" data-say="${a}">${q}</button>`)}</div>`;
-
-const site = (what: string): Part => ["static", "site", "HTML, CSS, JS", what];
-const PROJECTS: { id: string; name: string; slug: string; text: string; ui: () => ReturnType<typeof html>; parts: Part[]; pro: boolean; phone?: boolean; also: string }[] = [
-  { id: "site", name: "Сайт", slug: "stena", ui: siteUi, pro: false, text: "Сайт компании с калькулятором. Посетитель двигает ползунки и сразу видит результат.", also: "лендинг, визитка, портфолио, меню кафе, приглашение",
-    parts: [site("весь расчёт идёт в браузере посетителя")] },
-  { id: "shop", name: "Магазин", slug: "mebel", ui: shop, pro: false, text: "Покупатель собирает корзину, а заказ приходит вам в WhatsApp готовым текстом.", also: "каталог, оптовый прайс, доставка еды, предзаказ",
-    parts: [site("каталог, корзина и отправка в WhatsApp")] },
-  { id: "crm", name: "CRM", slug: "crm", ui: crm, pro: true, text: "Клиент заполняет форму на сайте, менеджер видит заявку в списке и меняет её статус.", also: "клиенты и сделки, склад, задачи команды, договоры",
-    parts: [site("форма для клиента и список для менеджера"), ["web", "api", "Node.js 22", "принимает заявку, проверяет вход"], DB] },
-  { id: "mini", name: "Telegram Mini App", slug: "coffee", ui: mini, pro: true, phone: true, text: "Приложение открывается прямо в Telegram. Клиент заказывает и не вводит имя: его уже знает Telegram.", also: "запись на услугу, бонусная карта, розыгрыш, тест",
-    parts: [site("экран, который открывается в Telegram"), ["web", "api", "Node.js 22", "проверяет, кто открыл приложение"], DB, ["worker", "bot", "Node.js 22", "сообщает, что заказ готов"]] },
-  { id: "agent", name: "ИИ-агент", slug: "", ui: bot, pro: true, phone: true, text: "Агент сам отвечает клиентам: смотрит в базу, записывает на услугу и зовёт человека, если вопрос не его.", also: "разбор заявок, ответы по документам, помощник отдела, проверка текстов",
-    parts: [["worker", "agent", "Python 3.13", "обращается к Claude API по вашему ключу"], DB, ["web", "api", "Python 3.13", "принимает сообщения с сайта и из Telegram"]] },
-  { id: "book", name: "Онлайн-запись", slug: "zapis", ui: booking, pro: true, text: "Клиент сам выбирает свободное время. Занятое сразу закрывается для остальных.", also: "салон, врач, репетитор, аренда зала, столик",
-    parts: [site("календарь со свободным временем"), ["web", "api", "Node.js 22", "не даёт занять одно время дважды"], DB, ["cron", "clean", "раз в сутки", "ночью убирает прошедшие дни"]] },
-  { id: "quiz", name: "Обучение", slug: "test", ui: quiz, pro: true, text: "Ученик отвечает со своего телефона, учитель видит результаты всего класса.", also: "курс с уроками, домашние задания, пробный экзамен",
-    parts: [site("вопросы и проверка ответа"), ["web", "api", "Node.js 22", "записывает результат ученика"], DB] },
-  { id: "report", name: "Дашборд", slug: "otchet", ui: report, pro: true, text: "Каждое утро программа считает данные за неделю и обновляет страницу с графиком.", also: "продажи, расходы, показатели отдела, посещаемость",
-    parts: [["cron", "count", "Python 3.13", "запускается каждый день в 09:00"], DB, ["web", "api", "Python 3.13", "отдаёт готовые цифры"], site("рисует график")] },
+/** Бірінші рет келген адамға: не жасауға болады және ол үшін чатқа не жазу керек. Техникалық сөз жоқ.
+ *  Суреттері қарапайым сызба: ішіндегі жазуы оқылмаса да, мағынасы көрініп тұрады. */
+const T = (x: number, y: number, w: number, c = "d") => html`<rect class="${c}" x="${x}" y="${y}" width="${w}" height="7" rx="3.5"/>`;
+const win = () => html`<rect class="p" x="34" y="24" width="212" height="160" rx="9"/><path class="l" d="M34 42h212"/><g class="d"><circle cx="46" cy="33" r="2.6"/><circle cx="55" cy="33" r="2.6"/><circle cx="64" cy="33" r="2.6"/></g>`;
+const TEE = "M9 2L1 7l3 7 4-2v16h16V12l4 2 3-7-8-5c-2 4-12 4-14 0z", CUP = "M2 4h18v9a7 7 0 01-7 7H9a7 7 0 01-7-7zM20 7h3a4 4 0 010 8h-3";
+const ideas = (): [string, string, ReturnType<typeof html>][] => [
+  ["Сайт компании", "Сделай сайт для моей мастерской", html`${win()}<rect class="k" x="50" y="58" width="92" height="11" rx="5"/>${T(50, 78, 74)}${T(50, 91, 60)}<rect class="g" x="50" y="112" width="58" height="22" rx="4"/><rect class="s" x="156" y="54" width="76" height="86" rx="5"/><path class="o" d="M174 118V90l20-15 20 15v28zM187 118v-16h14v16"/>`],
+  ["Магазин", "Сделай магазин одежды, заказы в WhatsApp", html`${win()}${[50, 111, 172].map((x, n) => html`<rect class="s" x="${x}" y="54" width="54" height="50" rx="5"/><path class="${n === 1 ? "g" : "k"}" transform="translate(${x + 11} 64)" d="${TEE}"/>${T(x, 111, 32)}`)}<rect class="k" x="50" y="126" width="176" height="24" rx="4"/><rect class="w" x="112" y="135" width="52" height="6" rx="3"/>`],
+  ["Меню кафе", "Сделай меню для моей кофейни", html`<rect class="p" x="84" y="16" width="112" height="180" rx="15"/><rect class="k" x="100" y="34" width="50" height="10" rx="5"/>${[56, 90, 124].map((y, n) => html`<rect class="s" x="100" y="${y}" width="26" height="26" rx="5"/><path class="o" transform="translate(104.5 ${y + 5.5}) scale(.7)" d="${CUP}"/>${T(134, y + 5, [28, 22, 26][n]!, "k")}${T(134, y + 17, 18)}<rect class="g" x="170" y="${y + 8}" width="13" height="7" rx="3.5"/>`)}`],
+  ["Приглашение", "Сделай приглашение на свадьбу", html`<rect class="p" x="84" y="16" width="112" height="180" rx="15"/><g class="o"><circle cx="131" cy="62" r="14"/><circle cx="149" cy="62" r="14"/></g><rect class="k" x="112" y="92" width="56" height="10" rx="5"/>${T(120, 110, 40)}<rect class="g" x="108" y="130" width="64" height="22" rx="4"/>`],
+  ["Онлайн-запись", "Сделай запись к мастеру", html`${win()}<rect class="k" x="50" y="54" width="70" height="10" rx="5"/>${[0, 1, 2].map((r) => [0, 1, 2, 3, 4].map((c) => html`<rect class="${r === 1 && c === 2 ? "g" : (r * 5 + c) % 4 === 1 ? "d" : "s"}" x="${50 + c * 37}" y="${74 + r * 26}" width="31" height="20" rx="4"/>`))}<path class="y" d="M133 110l5 5 9-10"/>`],
+  ["Бот в Telegram", "Сделай бота, который отвечает клиентам", html`<rect class="p" x="84" y="16" width="112" height="180" rx="15"/><rect class="s" x="98" y="34" width="62" height="24" rx="8"/>${T(107, 43, 42)}<rect class="k" x="122" y="66" width="60" height="24" rx="8"/><rect class="w" x="131" y="75" width="40" height="6" rx="3"/><rect class="s" x="98" y="98" width="74" height="36" rx="8"/>${T(107, 107, 54)}${T(107, 119, 36)}<rect class="g" x="138" y="142" width="44" height="22" rx="8"/><path class="y" d="M153 153l5 5 9-10"/>`],
 ];
-
-const projects = () => html`<section id="examples" class="wrap band"><div class="intro"><h2>Проекты, которые можно собрать и запустить</h2><p>Выберите категорию. Это примеры, но они живые: нажимайте прямо здесь. Рядом видно, из чего проект состоит на сервере.</p></div>
-<div class="pj" id="pj"><div class="pj-tabs" role="tablist" aria-label="Категории проектов">${PROJECTS.map((p, n) => html`<button type="button" role="tab" id="t-${p.id}" aria-controls="p-${p.id}" aria-selected="${n ? "false" : "true"}"${n ? html` tabindex="-1"` : ""}>${p.name}</button>`)}</div>
-${PROJECTS.map((p, n) => html`<div class="pj-body" role="tabpanel" id="p-${p.id}" aria-labelledby="t-${p.id}"${n ? " hidden" : ""}><div class="pj-app"><div class="win${p.phone ? " phone" : ""}">${!p.phone && html`<div class="win-bar"><i></i><i></i><i></i><code>${config.siteLabel(p.slug)}</code></div>`}<div class="ap">${p.ui()}</div></div></div>
-<div class="pj-parts"><p>${p.text}</p><ol>${p.parts.map(([t, name, env, does]) => html`<li>${icon(t === "static" ? "web" : t)}<div><b>${name}</b><code>${env}</code><span>${does}</span></div></li>`)}</ol><dl><div><dt>Также</dt><dd>${p.also}</dd></div><div><dt>Тариф</dt><dd>${p.pro ? "«Про»" : "любой"}</dd></div></dl></div></div>`)}</div></section>`;
+const projects = () => html`<section id="examples" class="wrap band"><div class="intro"><h2>Что можно сделать</h2><p>Напишите Claude обычными словами, что вам нужно. Например, так:</p></div>
+<ul class="ideas">${ideas().map(([name, say, art]) => html`<li><svg viewBox="0 0 280 170" aria-hidden="true">${art}</svg><h3>${name}</h3><p>«${say}»</p></li>`)}</ul>
+<p class="ideas-end"><a class="btn big" href="/signup">Начать бесплатно</a><small>Для онлайн-записи и бота нужен тариф «Про», для остального подойдёт любой.</small></p></section>`;
 
 const fix = () => html`<section id="fix" class="wrap band"><div class="intro"><h2>Напишите «не работает». Claude сам откроет логи</h2><p>Не нужно искать ошибку и пересказывать её. Claude читает журнал сервиса, находит строку в коде, исправляет и публикует.</p></div>
 <div class="fx" id="fx"><div class="fx-chat"><h3>Чат с Claude</h3><ol>

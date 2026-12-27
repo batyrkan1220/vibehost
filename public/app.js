@@ -308,33 +308,6 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   })();
 }
 
-// Басты беттегі мысал жобалар: бәрі шынымен басылады.
-const pj = document.getElementById("pj");
-if (pj) {
-  const tabs = [...pj.querySelectorAll("[role=tab]")], bodies = [...pj.querySelectorAll("[role=tabpanel]")];
-  const show = (n, focus) => tabs.forEach((t, i) => { const on = i === n; t.setAttribute("aria-selected", on); t.tabIndex = on ? 0 : -1; bodies[i].hidden = !on; bodies[i].classList.toggle("show", on); if (on && focus !== undefined) { if (focus) t.focus(); const bar = t.parentElement; bar.scrollTo({ left: t.offsetLeft - bar.offsetLeft - 40, behavior: "smooth" }); } });
-  tabs.forEach((t, n) => {
-    t.addEventListener("click", () => show(n, false));
-    t.addEventListener("keydown", (e) => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); show((n + d + tabs.length) % tabs.length, true); } });
-  });
-  const STATE = ["Новая", "В работе", "Готово"];
-  pj.addEventListener("click", (e) => {
-    const b = e.target.closest(".ap button"); if (!b) return;
-    if (b.dataset.st) { b.dataset.st = (+b.dataset.st + 1) % 3; b.textContent = STATE[b.dataset.st]; pj.querySelector("[data-new]").textContent = pj.querySelectorAll('[data-st="0"]').length; }
-    if (b.dataset.slot) { pj.querySelector(".pick")?.classList.remove("pick"); b.classList.add("pick"); pj.querySelector("[data-picked]").textContent = `Вы записаны: ${b.dataset.slot}`; }
-    if (b.dataset.cat) { pj.querySelectorAll("[data-cat]").forEach((x) => x.setAttribute("aria-pressed", x === b)); pj.querySelectorAll("[data-c]").forEach((x) => (x.hidden = b.dataset.cat !== "Всё" && x.dataset.c !== b.dataset.cat)); }
-    if ("add" in b.dataset) { const on = b.classList.toggle("in"); b.textContent = on ? "✓" : "+"; pj.querySelector("[data-cart]").textContent = pj.querySelectorAll("[data-add].in").length; }
-    if (b.dataset.q) { const o = b.parentElement.querySelector("output"); o.textContent = Math.max(0, Math.min(9, +o.textContent + +b.dataset.q)); const all = [...pj.querySelectorAll(".qty output")].reduce((n, x) => n + +x.textContent, 0), m = pj.querySelector("[data-order]"); m.textContent = all ? `Заказать: ${all}` : "Выберите напиток"; m.disabled = !all; }
-    if ("order" in b.dataset) { b.textContent = "Заказ принят, готовим"; b.disabled = true; }
-    if (b.dataset.say) { const chat = pj.querySelector("[data-chat]"), put = (t, c) => { chat.append(Object.assign(document.createElement("li"), { textContent: t, className: c })); while (chat.children.length > 5) chat.firstElementChild.remove(); }; put(b.textContent, "me"); setTimeout(() => put(b.dataset.act, "act"), 450); setTimeout(() => put(b.dataset.say, ""), 1300); }
-    if (b.dataset.ok !== undefined) { pj.querySelectorAll(".quiz button").forEach((x) => (x.className = "")); b.className = b.dataset.ok ? "yes" : "no"; pj.querySelector("[data-said]").textContent = b.dataset.ok ? "Верно. ls выводит список файлов" : "Неверно, попробуйте другой ответ"; }
-  });
-  pj.addEventListener("input", () => {
-    const v = Object.fromEntries([...pj.querySelectorAll("[data-k]")].map((i) => [i.dataset.k, +i.value]));
-    for (const k in v) pj.querySelector(`[data-o="${k}"]`).textContent = `${String(v[k]).replace(".", ",")} м`;
-    pj.querySelector("[data-rolls]").textContent = Math.ceil(Math.ceil(((v.l + v.w) * 2) / 0.53) / Math.floor(10.05 / v.h));
-  });
-}
 // Қатені түзету: чат пен лог қатар жүреді. Командалар: көрінгенде сызылады.
 const fx = document.getElementById("fx"), cmds = document.querySelector(".cmds");
 if (fx && cmds && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
