@@ -643,5 +643,5 @@ test("Жылдамдық: қысылған файлдар, кэш ережеле
   const rules = await raw("/assets/next.json"); assert.match(String(rules.headers["content-type"]), /speculationrules\+json/); assert.match(rules.body, /connect\/approve/);
   for (const p of ["/reset?token=x", "/connect/approve?id=x", "/projects/joq/env"]) assert.equal((await get(p)).headers["cache-control"], "no-store", p);
   assert.ok(!(await raw("/")).body.includes("data-t="));
-  const out = await post("/logout", {}, cookie); assert.equal(out.headers["clear-site-data"], '"cache"');
+  const out = await post("/logout", {}, cookie); assert.equal(out.headers["clear-site-data"], undefined, "Chrome-ды қатырады");
 });

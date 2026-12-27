@@ -456,6 +456,28 @@ addEventListener("click", (e) => {
   if (a.pathname + a.search !== location.pathname + location.search || !a.hash) { go(); if (a.closest(".side nav, .sub, .cards")) bones(); }
 });
 addEventListener("submit", (e) => { if (!e.defaultPrevented) { if (e.target.method === "post") warm.drop(); go(); } });
+// Шығу: батырма бірден жауап береді. Кейін «Артқа» басылса, браузер жадындағы ескі кабинет көрсетілмейді.
+if (work) {
+  const mark = (x) => { try { return x === undefined ? localStorage.out : x ? (localStorage.out = x) : localStorage.removeItem("out"); } catch { return undefined; } };
+  addEventListener("submit", (e) => {
+    if (e.defaultPrevented || !e.target.matches('form[action="/logout"]')) return;
+    mark(String(Date.now()));
+    const b = e.target.querySelector("button"); b.lastChild.textContent = "Выходим…"; setTimeout(() => (b.disabled = true));
+  });
+  // Шыққан белгісі бар болса, серверден жауап келгенше бет жасырын тұрады.
+  const check = async () => {
+    if (!mark()) return;
+    document.body.hidden = true;
+    const r = await fetch("/live", { cache: "no-store" }).catch(() => null);
+    if (r?.status === 401) return location.replace("/login");
+    if (r?.ok) mark("");
+    document.body.hidden = false;
+  };
+  addEventListener("pageshow", (e) => { if (e.persisted) check(); });
+  if (performance.getEntriesByType("navigation")[0]?.type === "back_forward") check(); else mark("");
+  // Басқа қойындыда шықса, бұл қойынды да жабылады (сервер сессияны өшіріп үлгерсін).
+  addEventListener("storage", (e) => { if (e.key === "out" && e.newValue) setTimeout(check, 1500); });
+}
 addEventListener("pageshow", (e) => { rest(); if (e.persisted) markMenu(); });
 
 // Мәзір: басқан сәтте бөлім белгіленеді, көрші беттер бос уақытта алдын ала жүктеледі.

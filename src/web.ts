@@ -142,7 +142,9 @@ web.post("/login", limit(15, 150), form, limit(15, 10, (r) => "e:" + s(r.body?.e
     page(req, res, "Вход", V.loginPage(s(b.email), s(b.next), e.message), { status: 400 });
   }
 });
-web.post("/logout", form, async (req, res) => { await U.endSession(req, res); res.set("Clear-Site-Data", '"cache"'); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });
+// Clear-Site-Data қоймаймыз: Chrome бүкіл кэшті аралап, бетті ұзақ қатырады. Оның керегі де жоқ: кабинет көшірмелері Vary: Cookie арқылы
+// шыққан сәтте жарамсыз болады, ал «Артқа» басып ашылған ескі бетті public/app.js кіру бетіне ауыстырады.
+web.post("/logout", form, async (req, res) => { await U.endSession(req, res); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });
 web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.resetPage(s(req.query.token))));
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
