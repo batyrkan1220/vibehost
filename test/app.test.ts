@@ -109,11 +109,14 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
   const next = await post("/login", { email: "aigul@test.kz", password: "password1", next: "//evil.example/x" });
   assert.equal(next.headers.location, "/dashboard");
   for (const p of ["/", "/signup", "/terms"]) assert.ok(!/₸|тенге/.test((await raw(p)).body), "ашық бетте баға жазылмайды: " + p);
-  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/connect", "/assets/style.css", "/assets/video/connect.mp4", "/favicon.ico", "/assets/icon-180.png"]) assert.equal((await raw(p)).status, 200, p);
+  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/assets/style.css", "/assets/video/connect.mp4", "/favicon.ico", "/assets/icon-180.png"]) assert.equal((await raw(p)).status, 200, p);
 });
 
 test("Claude-қа қосу беті: дайын сілтеме дұрыс құралған", async () => {
-  const body = (await raw("/connect")).body.replaceAll("&#38;", "&");
+  // Кірмеген адамға қосу беті де, коннектор сілтемесі де көрінбейді.
+  const anon = await raw("/connect"); assert.equal(anon.status, 303); assert.equal(anon.headers.location, "/signup?next=%2Fconnect");
+  for (const p of ["/", "/faq", "/connect?idea=crm", "/guide/claude-site"]) assert.doesNotMatch((await raw(p)).body, /customize\/connectors|\/mcp/, p);
+  const body = (await raw("/connect", { headers: { cookie: (await signup()).cookie } })).body.replaceAll("&#38;", "&");
   const link = new URL(/https:\/\/claude\.ai\/customize\/connectors\?[^"]+/.exec(body)![0]);
   assert.deepEqual(Object.fromEntries(link.searchParams), { modal: "add-custom-connector", connectorName: "TapCloud", connectorUrl: `${base}/mcp` });
   assert.doesNotMatch(body, /claude\.ai\/new\?q=|Готовые запросы/, "дайын сұраулар алынған");
@@ -177,17 +180,17 @@ test("MCP: сайтты басынан аяғына дейін шығару", as
 test("идея: қосылғанша көшіріледі, қосылған соң Claude-та ашылады", async () => {
   const home = (await raw("/")).body, ids = [...home.matchAll(/href="\/connect\?idea=([a-z]+)"/g)].map((m) => m[1]!);
   assert.equal(ids.length, 6);
-  for (const id of ids) assert.match((await raw(`/connect?idea=${id}`)).body, ["crm", "bot", "ai"].includes(id) ? /class="picked".*: скоро<.*idea=shop/s : /class="picked".*Скопировать задачу/s, id);
-  const u = await signup(); await (await mcp(u.cookie)).client.close();
+  for (const id of ids) { const r = await raw(`/connect?idea=${id}`); if (["crm", "bot", "ai"].includes(id)) assert.match(r.body, /class="picked".*: скоро<.*idea=shop/s, id); else assert.equal(r.headers.location, `/signup?next=%2Fconnect%3Fidea%3D${id}`); }
+  const u = await signup(); assert.match((await raw("/connect?idea=shop", { headers: { cookie: u.cookie } })).body, /class="picked".*Скопировать задачу/s); await (await mcp(u.cookie)).client.close();
   assert.match((await raw("/connect?idea=shop", { headers: { cookie: u.cookie } })).body, /claude\.ai\/new\?q=[^"]*">Открыть в Claude|claude\.ai\/new\?q=[^>]*>Открыть в Claude/);
-  assert.doesNotMatch((await raw("/connect?idea=<script>")).body, /class="picked"|<script>"/);
+  assert.doesNotMatch((await raw("/connect?idea=<script>", { headers: { cookie: u.cookie } })).body, /class="picked"|<script>"/);
 });
 
 test("іздеу: robots, sitemap, канондық адрес, жабық беттер шықпайды", async () => {
   const robots = await raw("/robots.txt"), map = await raw("/sitemap.xml");
   assert.match(robots.body, /Disallow: \/dashboard/); assert.ok(robots.body.includes(`Sitemap: ${base}/sitemap.xml`));
   const urls = [...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!), titles = new Set<string>(), texts = new Set<string>();
-  assert.equal(urls.length, 6);
+  assert.equal(urls.length, 5);
   for (const url of urls) {
     const r = await raw(url.slice(base.length)), b = r.body;
     assert.equal(r.status, 200, url); assert.equal(r.headers["x-robots-tag"], undefined, url); assert.ok(!b.includes('content="noindex"'), url);
@@ -196,8 +199,7 @@ test("іздеу: robots, sitemap, канондық адрес, жабық бе�
     for (const m of b.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) assert.ok(JSON.parse(m[1]!)["@type"], url);
     assert.ok(!/₸|тенге|теңге/.test(b), "баға жазылмайды: " + url);
   }
-  assert.equal(titles.size, 6); assert.equal(texts.size, 6);
-  assert.ok((await raw("/connect?idea=shop")).body.includes(`<link rel="canonical" href="${base}/connect">`));
+  assert.equal(titles.size, 5); assert.equal(texts.size, 5);
   const kk = (await raw("/kk/vibecoding")).body;
   assert.match(kk, /<html lang="kk"/); assert.ok(kk.includes(`hreflang="ru" href="${base}/guide/vibecoding"`));
   for (const p of ["/login", "/signup", "/report", "/joq-bet"]) assert.equal((await raw(p)).headers["x-robots-tag"], "noindex", p);

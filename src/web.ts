@@ -15,7 +15,7 @@ import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
-import { IDEAS } from "./showcase.js";
+import { IDEAS, soon } from "./showcase.js";
 import { GUIDES } from "./guides.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
 import { fmtDate, fmtDateTime, UserError } from "./util.js";
@@ -87,7 +87,6 @@ const stamp = async (u: U.User) => `${u.claude!.state}-${(await one<{ n: string 
 const abs = (p: string) => config.origin + p;
 const ORG = () => ({ "@context": "https://schema.org", "@type": "Organization", "@id": abs("/#org"), name: config.brand, url: abs("/"), logo: abs("/assets/icon-180.png"), ...(config.legalName && { legalName: config.legalName }), ...(config.whatsapp && { contactPoint: { "@type": "ContactPoint", contactType: "customer support", telephone: `+${config.whatsapp}`, availableLanguage: ["ru", "kk"] } }) });
 const SITE = () => ({ "@context": "https://schema.org", "@type": "WebSite", name: config.brand, url: abs("/"), inLanguage: "ru", publisher: { "@id": abs("/#org") } });
-const VIDEO = () => ({ "@context": "https://schema.org", "@type": "VideoObject", name: `Как подключить ${config.brand} к Claude`, description: "Видео без звука, 30 секунд: подключение и публикация первого сайта.", thumbnailUrl: abs("/assets/video/connect.webp"), contentUrl: abs("/assets/video/connect.mp4"), uploadDate: "2026-12-27T12:00:00+05:00", duration: "PT30S" });
 web.get("/robots.txt", (_q, res) => void res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(`User-agent: *
 ${["/dashboard", "/projects", "/account", "/plan", "/admin", "/connect/", "/mcp", "/events", "/live", "/authorize", "/token", "/register", "/revoke"].map((p) => `Disallow: ${p}`).join("\n")}
 
@@ -98,14 +97,14 @@ const INDEXNOW = "67ecc2320478419ba465c2769803922d";
 web.get(`/${INDEXNOW}.txt`, (_q, res) => void res.type("text/plain").send(INDEXNOW));
 web.get("/sitemap.xml", (_q, res) => void res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...["/", "/connect", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
+${[...["/", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
 </urlset>
 `));
 for (const g of GUIDES) web.get(g.path, (req, res) => page(req, res, g.title, V.guidePage(g), { description: g.description, seo: { path: g.path, lang: g.lang, article: g.date, ...(g.pair && { pair: g.pair }), ld: [
   { "@context": "https://schema.org", "@type": "Article", headline: g.title, description: g.description, inLanguage: g.lang, datePublished: g.date, dateModified: g.date, image: abs("/assets/og.png"), mainEntityOfPage: abs(g.path), author: { "@type": "Organization", name: config.brand, url: abs("/") }, publisher: { "@type": "Organization", name: config.brand, logo: { "@type": "ImageObject", url: abs("/assets/icon-180.png") } } }] } }));
 
 /* ---------- Ашық ---------- */
-web.get("/", (req, res) => page(req, res, `${config.brand}: облако для деплоя проектов из Claude`, V.landing(), { bare: true, exact: true, seo: { path: "/", ld: [ORG(), SITE()] }, description: `Создавайте в Claude, запускайте на ${config.brand}. Облачная платформа для AI-проектов: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.${config.serverInKz ? " Сервер в Казахстане." : ""}` }));
+web.get("/", (req, res) => page(req, res, `${config.brand}: облако для деплоя проектов из Claude`, V.landing(req.user), { bare: true, exact: true, seo: { path: "/", ld: [ORG(), SITE()] }, description: `Создавайте в Claude, запускайте на ${config.brand}. Облачная платформа для AI-проектов: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.${config.serverInKz ? " Сервер в Казахстане." : ""}` }));
 web.get("/terms", (req, res) => page(req, res, "Условия использования", V.termsPage(), { seo: { path: "/terms" }, description: `Условия использования сервиса ${config.brand}.` }));
 web.get("/faq", (req, res) => page(req, res, "Вопросы и ответы", V.faqPage(req.user), { seo: { path: "/faq" }, description: `Как опубликовать сайт из Claude на ${config.brand}, изменить его, вернуть версию и оплатить хостинг.` }));
 web.get("/privacy", (req, res) => page(req, res, "Конфиденциальность", V.privacyPage(), { seo: { path: "/privacy" }, description: `Какие данные хранит ${config.brand} и как их защищает.` }));
@@ -148,7 +147,12 @@ web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.rese
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
 /* ---------- Claude қосу ---------- */
-web.get("/connect", async (req, res) => page(req, res, req.user?.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : "", IDEAS.get(s(req.query.idea))), { seo: { path: "/connect", ld: [VIDEO()] }, description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
+/** Claude тек жеке кабинеттен қосылады: кірмеген адам алдымен тіркеледі не кіреді, содан соң осы бетке қайтады. «Скоро» түсіндірмесі ғана ашық. */
+web.get("/connect", async (req, res) => {
+  const idea = IDEAS.get(s(req.query.idea));
+  if (!req.user && !(idea && soon(idea))) return res.redirect(303, `/${U.isKnown(req) ? "login" : "signup"}?next=${encodeURIComponent(idea ? `/connect?idea=${s(req.query.idea)}` : "/connect")}`);
+  page(req, res, !req.user ? idea!.name : req.user.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : "", idea));
+});
 web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); await audit(req.user!.id, "Claude отключён"); res.redirect(303, "/connect?ok=revoked"); });
 web.get("/events", (req, res) => (req.user ? subscribe(uid(req), res, Number(req.query.t) || 0) : void res.status(401).end()));
 web.get("/live", async (req, res) => { if (!req.user) return void res.status(401).end(); res.json({ stamp: await stamp(req.user) }); });
