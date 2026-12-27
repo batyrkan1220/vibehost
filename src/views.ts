@@ -8,7 +8,7 @@ import { type Health, type SiteError, LOG_FILTERS, LOG_RANGES, type LogRange, ty
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
-import { showcase } from "./showcase.js";
+import { type Idea, IDEAS, showcase, soon, task } from "./showcase.js";
 import { extraPrice, plan, type User } from "./users.js";
 import { dateFmt, fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
 
@@ -82,16 +82,16 @@ const WEAR: [string, string, string, string][] = [
   ["Брюки", "w3", "M18 7h28l5 50H37l-5-31-5 31H13z", "M18 13h28M32 13v13"],
 ];
 const wear = html`<div class="m-top"><h4>Гардероб</h4><span>Каталог</span><span>О нас</span></div><ul class="m-wear">${WEAR.map(([n, c, d, l]) => html`<li class="${c}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="${d}"/><path class="seam" d="${l}"/></svg><span>${n}</span></li>`)}</ul><b class="m-btn" data-tap>В корзину</b><p class="m-ok">Добавлено в корзину</p>`;
-const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" data-url="${config.siteLabel(ASK.slug)}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
+const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" data-url="${config.siteLabel(ASK.slug)}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает сайт, и он открывается в браузере.</figcaption>
 <ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-hi">Что сделаем сегодня?</p><p class="h-me on">${ASK.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${ASK.files.map((f) => html`<li class="on">${f}</li>`)}</ul><p class="h-in"><span data-ph="Напишите, что нужно"></span><i></i></p></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><img class="h-pic" src="${asset("server.webp")}" width="1000" height="1068" alt="" loading="lazy"><ul>${["Файлы получены", "Адрес и https включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
+<li class="done"><h2><i>2</i>${B} запускает сайт</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><img class="h-pic" src="${asset("server.webp")}" width="1000" height="1068" alt="" loading="lazy"><ul>${["Файлы получены", "Адрес готов", "Сайт работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
 <li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span>${config.siteLabel(ASK.slug)}</span></p><div class="made">${wear}</div><div class="skel"><i></i><i></i><i></i><i></i><i></i></div></div></li></ol>
 <div class="h-bar" aria-hidden="true"><i></i><i></i><i></i></div><button type="button" id="st-pause" hidden>Пауза</button></figure>`;
 export const landing = () => html`
-<section class="hero wrap"><div class="hero-in"><div><p class="with"><span>${claudeMark(18)}Работает вместе с Claude</span>${config.serverInKz && html`<span><img class="kz" src="${asset("kz.svg")}" width="30" height="15" alt="">Сервер в Казахстане</span>`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
-<p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>
+<section class="hero wrap"><div class="hero-in"><div><p class="with"><span>${claudeMark(18)}Работает вместе с Claude</span>${config.serverInKz && html`<span><img class="kz" src="${asset("kz.svg")}" width="30" height="15" alt="">Сервер в Казахстане</span>`}</p><h1>Опишите сайт словами. Он появится в интернете</h1>
+<p class="lead">Вы пишете в чат Claude, что вам нужно. Claude делает сайт, а ${B} сразу даёт на него ссылку.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p></div>${serverPic(true)}</div>
 ${stage()}</section>
 ${showcase()}
@@ -269,9 +269,12 @@ const guide = (u: User | undefined) => html`<section class="guide"><div class="g
 <div class="guide-film"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.webp")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 30 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure>
 <p class="fine">Claude предупредит, что коннектор не проверен Anthropic: так бывает со всеми коннекторами не из каталога. Окно Claude в видео показано упрощённо. Кнопка не сработала? В Claude откройте <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор» и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></p></div></section>`;
 
-export const connectPage = (u: User | undefined, stamp: string) => {
+/** Басты бетте таңдалған идея: қосылғаннан кейін тапсырма дайын тұрады. */
+const chosen = (i: Idea, on: boolean) => soon(i) ? html`<section class="picked"><div><h2>${i.name}: скоро</h2><p>Для таких проектов нужны сервер и база данных, мы их ещё готовим. Уже сейчас можно сделать ${[...IDEAS].filter(([, x]) => !x.server).map(([id, x], n) => html`${n ? ", " : ""}<a href="/connect?idea=${id}">${x.name.toLowerCase()}</a>`)}.</p></div></section>` : html`<section class="picked"><div><h2>${on ? "Задача готова" : `Вы выбрали: ${i.name.startsWith("ИИ") ? i.name : i.name[0]!.toLowerCase() + i.name.slice(1)}`}</h2><p>${on ? "Нажмите кнопку, и этот текст откроется в чате. Останется отправить." : "Скопируйте задачу. Подключите Claude по шагам ниже и отправьте её в чат."}${i.server && " Для этой идеи нужен тариф «Про»."}</p><blockquote>${task(i)}</blockquote></div>${on ? html`<a class="btn big" href="${askClaude(task(i))}" target="_blank" rel="noopener">Открыть в Claude</a>` : html`<button type="button" class="btn big" data-copy="${task(i)}">Скопировать задачу</button>`}</section>`;
+
+export const connectPage = (u: User | undefined, stamp: string, idea?: Idea) => {
   const c = u?.claude, on = c?.state === "on";
-  return html`<div class="connect">${u && liveMark(stamp)}
+  return html`<div class="connect">${u && liveMark(stamp)}${idea && chosen(idea, on)}
 ${on ? html`<section class="linked"><div><h1>Claude подключён</h1><p>Всё готово. Пишите в обычном чате Claude, что сделать, и добавляйте «на ${B}». Подключать ещё раз не нужно.</p><p><small>Аккаунт ${u!.email}${c!.since && `. Подключён ${fmtWhen(c!.since)}`}</small></p></div><div class="row"><a class="btn big" href="https://claude.ai/new" target="_blank" rel="noopener">Открыть Claude</a><form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn big line">Отключить</button></form></div></section>` : guide(u)}
 <p>Что-то не получается? <a href="/faq#claude">Ответы в FAQ</a></p>
 ${on && html`<details class="again"><summary>Подключить другой аккаунт Claude</summary>${guide(u)}</details>`}</div>`;

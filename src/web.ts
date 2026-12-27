@@ -15,6 +15,7 @@ import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
+import { IDEAS } from "./showcase.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
 import { fmtDate, fmtDateTime, UserError } from "./util.js";
 
@@ -81,7 +82,7 @@ const limit = (minutes: number, max: number, key?: (r: Request) => string) =>
 const stamp = async (u: U.User) => `${u.claude!.state}-${(await one<{ n: string }>("select coalesce(max(v.id),0)::text || '.' || count(distinct p.id) || '.' || coalesce(sum(p.active_version_id),0) as n from projects p left join versions v on v.project_id = p.id where p.user_id = $1", [u.id]))!.n}`;
 
 /* ---------- Ашық ---------- */
-web.get("/", (req, res) => page(req, res, "Облачная платформа для проектов, созданных с Claude", V.landing(), { bare: true, description: `Запуск проектов из чата Claude: адрес с https, версии, логи и статус работы. ${config.trialDays} дней бесплатно.` }));
+web.get("/", (req, res) => page(req, res, "Опишите сайт словами, он появится в интернете", V.landing(), { bare: true, description: `Напишите в чат Claude, какой сайт вам нужен. ${config.brand} сразу даст на него ссылку. ${config.trialDays} дней бесплатно.` }));
 web.get("/terms", (req, res) => page(req, res, "Условия использования", V.termsPage()));
 web.get("/faq", (req, res) => page(req, res, "Вопросы и ответы", V.faqPage(req.user), { description: `Как опубликовать сайт из Claude на ${config.brand}, изменить его, вернуть версию и оплатить хостинг.` }));
 web.get("/privacy", (req, res) => page(req, res, "Конфиденциальность", V.privacyPage()));
@@ -124,7 +125,7 @@ web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.rese
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
 /* ---------- Claude қосу ---------- */
-web.get("/connect", async (req, res) => page(req, res, req.user?.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : ""), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
+web.get("/connect", async (req, res) => page(req, res, req.user?.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : "", IDEAS.get(s(req.query.idea))), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
 web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); await audit(req.user!.id, "Claude отключён"); res.redirect(303, "/connect?ok=revoked"); });
 web.get("/events", (req, res) => (req.user ? subscribe(uid(req), res, Number(req.query.t) || 0) : void res.status(401).end()));
 web.get("/live", async (req, res) => { if (!req.user) return void res.status(401).end(); res.json({ stamp: await stamp(req.user) }); });

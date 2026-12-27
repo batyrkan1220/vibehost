@@ -174,6 +174,15 @@ test("MCP: сайтты басынан аяғына дейін шығару", as
   assert.match((await call("list_projects")).text, /gul \| Гүл дүкені \| v3/);
 });
 
+test("идея: қосылғанша көшіріледі, қосылған соң Claude-та ашылады", async () => {
+  const home = (await raw("/")).body, ids = [...home.matchAll(/href="\/connect\?idea=([a-z]+)"/g)].map((m) => m[1]!);
+  assert.equal(ids.length, 6);
+  for (const id of ids) assert.match((await raw(`/connect?idea=${id}`)).body, ["dashboard", "bot", "ai"].includes(id) ? /class="picked".*: скоро<.*idea=shop/s : /class="picked".*Скопировать задачу/s, id);
+  const u = await signup(); await (await mcp(u.cookie)).client.close();
+  assert.match((await raw("/connect?idea=shop", { headers: { cookie: u.cookie } })).body, /claude\.ai\/new\?q=[^"]*">Открыть в Claude|claude\.ai\/new\?q=[^>]*>Открыть в Claude/);
+  assert.doesNotMatch((await raw("/connect?idea=<script>")).body, /class="picked"|<script>"/);
+});
+
 test("мәзірді алдын ала жүктеу: тек сұрағанда, тек керек беттер сақталады", async () => {
   const u = await signup(), cc = async (path: string, warm = true, cookie = u.cookie) => { const r = await raw(path, { headers: { cookie, ...(warm && { "x-warm": "1" }) } }); return `${r.headers["cache-control"]}|${/cookie/i.test(String(r.headers.vary))}`; };
   for (const x of ["/dashboard", "/plan", "/connect", "/faq"]) { assert.equal(await cc(x), "private, max-age=300|true", x); assert.match(await cc(x, false), /^private, no-cache/, x); }
