@@ -341,14 +341,20 @@ if (wire) {
     const o = box.getBoundingClientRect(), b = from.getBoundingClientRect(), s = pic.getBoundingClientRect(), k = s.width / 1470;
     // Төртінші блоктың сол жақ қыры, суреттің өз өлшемімен.
     const x = b.right - o.left, y = b.top + b.height / 2 - o.top, X = s.left - o.left + (452 - 236) * k, Y = s.top - o.top + (1052 - 236) * k, w = X - x;
-    const on = s.width > 0 && w > 50;
-    wire.classList.toggle("on", on);
+    // Телефонда сервер батырманың астында: сым төмен түсіп, жоғарғы блоктың оң қырына кіреді.
+    const down = s.width > 0 && s.top > b.bottom, on = down || (s.width > 0 && w > 50);
+    wire.classList.toggle("on", on); wire.classList.toggle("down", down);
     if (!on) return;
-    const d = `M${x} ${y}C${x + w * 0.46} ${y} ${x + w * 0.42} ${Y} ${X} ${Y}`;
+    let d = `M${x} ${y}C${x + w * 0.46} ${y} ${x + w * 0.42} ${Y} ${X} ${Y}`, a = x, z = X;
+    if (down) {
+      const e = s.left - o.left + (1480 - 236) * k, h = s.top - o.top + (612 - 236) * k, t = b.bottom - o.top;
+      a = Math.min(x - 16, Math.max(x - 44, e + 30)); z = e;
+      d = `M${a} ${t}V${h - 34}C${a} ${h - 8} ${a - 10} ${h} ${e} ${h}`;
+    }
     for (const p of wire.querySelectorAll("path")) p.setAttribute("d", d);
-    const g = wire.querySelector("linearGradient"); g.setAttribute("x1", x); g.setAttribute("x2", X); g.setAttribute("y1", 0); g.setAttribute("y2", 0);
+    const g = wire.querySelector("linearGradient"); const [y1, y2] = down ? [b.bottom - o.top, s.top - o.top + (612 - 236) * k] : [0, 0]; g.setAttribute("x1", down ? 0 : a); g.setAttribute("x2", down ? 0 : z); g.setAttribute("y1", y1); g.setAttribute("y2", y2);
     const line = wire.querySelector(".w-line"), len = line.getTotalLength();
-    dots.forEach((c, n) => { const at = line.getPointAtLength(len * [0.1, 0.25, 0.42, 0.63, 0.84][n]); c.setAttribute("transform", `translate(${at.x} ${at.y})`); });
+    dots.forEach((c, n) => { const at = line.getPointAtLength(len * (down ? [0.14, 0.14, 0.42, 0.72, 0.72] : [0.1, 0.25, 0.42, 0.63, 0.84])[n]); c.setAttribute("transform", `translate(${at.x} ${at.y})`); });
   };
   draw();
   const eye = new ResizeObserver(draw); eye.observe(box); eye.observe(from); eye.observe(pic);
