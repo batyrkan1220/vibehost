@@ -46,6 +46,16 @@ const projects = () => html`<section id="examples" class="wrap band"><div class=
 <ul class="ideas">${pictures().map(([id, art]) => { const i = IDEAS.get(id)!, later = soon(i); return html`<li class="${later ? "later" : "ready"}"><a href="/connect?idea=${id}"><div class="i-pic"><svg viewBox="0 0 280 192" aria-hidden="true">${art}</svg></div><h3>${i.name}${i.server && html`<em>${later ? "Скоро" : "Про"}</em>`}</h3><p>${i.text}</p><div class="i-end"><span>${later ? "Скоро" : i.server ? "Тариф «Про»" : html`<code>${config.siteLabel(id)} · ${i.time}</code>`}</span>${arrow()}</div></a></li>`; })}</ul>
 <div class="launch"><div><h3>Запустите первый проект за 5 минут</h3><p>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</p></div><a class="btn" href="/signup?next=%2Fconnect">Начать бесплатно</a></div></section>`;
 
+/** Платформа панелі: кабинеттегі нақты бөліктер (күй, нұсқалар, логтар) дәл сол түрінде. Сандары мысал ретінде. */
+const VERSIONS: [string, string, string, boolean][] = [["Новая коллекция на главной", "v7", "2 мин назад", true], ["Добавлена страница доставки", "v6", "вчера", false], ["Первая версия сайта", "v5", "3 дня назад", false]];
+const LOG: [string, string, string, string?][] = [["14:02:11", "INFO", "Начинаем публикацию"], ["14:02:11", "INFO", "Файлы проверены"], ["14:02:12", "INFO", "Версия 7: 12 файлов, 84 КБ"], ["14:02:12", "OK", "Версия 7 опубликована"], ["14:02:40", "200", "GET /", "12 мс"], ["14:02:41", "200", "GET /css/style.css", "4 мс"], ["14:03:05", "200", "GET /dostavka.html", "9 мс"]];
+const control = () => html`<section id="panel" class="wrap band tint"><div class="intro"><h2>Каждый деплой под&nbsp;вашим&nbsp;контролем</h2><p>Статус, версии, логи и скорость ответа в одной панели. Что-то пошло не так? Вернитесь к прошлой версии одной кнопкой.</p></div>
+<figure class="pan"><figcaption class="sr">Панель проекта: статус, версии с откатом и логи</figcaption><div aria-hidden="true">
+<div class="pan-top"><div><b>Магазин одежды</b><span class="live mono">Live · 200 OK</span></div><code>${config.siteLabel("odezhda")}</code></div>
+<dl class="facts">${[["Версия", "v7"], ["Ответ, среднее", "12 мс"], ["Ошибки, 24 ч", "0"], ["HTTPS", "Включён"]].map(([k, x]) => html`<div><dt>${k}</dt><dd>${x}</dd></div>`)}</dl>
+<div class="pan-in"><div><h3>Версии</h3><ul>${VERSIONS.map(([t, n, at, on]) => html`<li><div><b>${t}</b><small><code>${n}</code>${at}</small></div>${on ? html`<span class="live">На сайте</span>` : html`<span class="pan-back">Откатить</span>`}</li>`)}</ul></div>
+<div><h3>Логи</h3><div class="term box"><ol>${LOG.map(([t, k, x, ms]) => html`<li class="${k === "OK" ? "ok" : ""}"><time>${t}</time><i>${k}</i><span>${x}</span>${ms && html`<small>${ms}</small>`}</li>`)}</ol></div></div></div></div></figure></section>`;
+
 /** Жоба картасы: тоғыз бөлік және олардың байланысы. Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен.
  *  Күйі: up – қазір жұмыс істейді, apps – серверлік бөлік (сервисте қосылғанда өзі «Live» болады), later – әлі жасалмаған. */
 type Part = [name: string, kind: string, icon: ReturnType<typeof html>, state: "up" | "apps" | "later", lines: string];
@@ -57,21 +67,10 @@ const parts = (): Part[] => {
     ["Agents", "Background worker", icon("worker"), "apps", "d"], ["Code runner", "Sandboxes", own("M12 3l4 2.300v4.600l-4 2.300-4-2.300V5.300zM8 12l4 2.300v4.500L8 21l-4-2.200v-4.500zM16 12l4 2.300v4.500L16 21l-4-2.200v-4.500zM8 5.300l4 2.300 4-2.300M12 7.600v4.600M4 14.300l4 2.300 4-2.300 4 2.300 4-2.300M8 16.600V21M16 16.600V21"), "later", "d"], ["Cache", "Key Value", icon("keyvalue"), "apps", ""],
   ];
 };
-const map = () => { const on = config.appsEnabled; return html`<section id="map" class="wrap band tint"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${on ? "Сайт, сервер, база данных и фоновые задачи связаны между собой и управляются из одной панели." : "Статические сайты работают уже сейчас. Серверы, базы данных и фоновые задачи подключим следующими."}</p></div>
+const map = () => { const on = config.appsEnabled; return html`<section id="map" class="wrap band"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${on ? "Сайт, сервер, база данных и фоновые задачи связаны между собой и управляются из одной панели." : "Статические сайты работают уже сейчас. Серверы, базы данных и фоновые задачи подключим следующими."}</p></div>
 <div class="map"><ul>${parts().map(([name, kind, ic, state, lines]) => { const up = state === "up" || (on && state === "apps"); return html`<li class="${up ? "up" : "next"} ${lines}"><i>${ic}</i><div><b>${name}</b><small>${kind}</small></div>${up ? html`<span class="live">Live</span>` : html`<em>Скоро</em>`}</li>`; })}</ul></div></section>`; };
-
-const SELF = (): [string, string, string][] => [
-  ...(config.serverInKz ? [["Сервер в Казахстане", "Сайт быстро открывается у местных посетителей: ответ не идёт из-за границы.", "M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.01M7.5 17h.01"] as [string, string, string]] : []),
-  ["Автоматический SSL", "HTTPS включается сам и продлевается сам. Браузер не напишет «Не защищено».", "M7 11V8a5 5 0 0110 0v3M5 11h14v9H5z"],
-  ["Мгновенный откат версий", `Хранятся последние ${config.keepVersions}. Не понравилось новое, вернитесь одной кнопкой.`, "M9 14l-5-5 5-5M4 9h10a6 6 0 010 12h-3"],
-  ["Мониторинг 24/7", "Ошибки, скорость ответа и посетители видны в панели в любое время.", "M3 12h4l3-8 4 16 3-8h4"],
-  ["Готовый адрес", `Например, ${config.siteLabel("moy-magazin")}. Ссылку можно сразу отправить людям.`, "M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"],
-  ["Проект всегда включён", "Он открывается днём и ночью, даже если ваш компьютер выключен.", "M12 3v8M7.5 5.8a8 8 0 109 0"],
-];
-const self = () => html`<section id="self" class="wrap band"><h2>Остальное ${B} делает сам</h2>
-<ul class="self">${SELF().map(([t, d, path]) => html`<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><h3>${t}</h3><p>${d}</p></li>`)}</ul></section>`;
 
 const access = () => { const tick = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`; return html`<section id="access" class="wrap band"><div class="safe"><h2>Главный здесь вы, а не Claude</h2>
 <ul><li>${tick}<b>Claude не может удалить проект</b><span>Это делаете только вы.</span></li><li>${tick}<b>Claude не видит ваши пароли</b><span>Они хранятся в зашифрованном виде.</span></li><li>${tick}<b>Claude можно отключить в любой момент</b><span>Одной кнопкой. Сайт продолжит работать.</span></li></ul></div></section>`; };
 
-export const showcase = () => html`${projects()}${map()}${self()}${access()}`;
+export const showcase = () => html`${projects()}${control()}${map()}${access()}`;
