@@ -264,4 +264,13 @@ tr.fresh td{background:#eef8f2}
 
 
 /* Ұранның екі сөйлемі екі жолда тұрады, экран қандай болса да бөлінбейді. */
-.hero-in h1 span{display:block;white-space:nowrap}.hero-in h1{font-size:clamp(38px,4.75vw,58px);line-height:1.06}.hero-in .lead{max-width:34em;text-wrap:balance}@media(max-width:760px){.hero{padding-top:32px}.hero-in h1{font-size:clamp(25px,8.2vw,52px);line-height:1.1}}
+.hero-in h1 span{display:block;white-space:nowrap}.hero-in h1{font-size:clamp(38px,4.75vw,58px);line-height:1.06}.hero-in .lead{max-width:34em;text-wrap:balance}@media(max-width:760px){.hero-in h1{font-size:clamp(25px,8.2vw,52px);line-height:1.1}}
+
+/* Бірінші экранның ауасы: тақырып, сипаттама, батырма, ескерту және қара блок арасы бір жүйемен тұрады. */
+.hero{padding-top:44px}.hero-in{margin-bottom:60px}.hero-in h1{margin-bottom:20px}.hero-in .lead{margin-bottom:28px;color:#525252}
+.hero-in .cta{gap:14px 12px}.hero-in .cta .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;box-sizing:border-box;padding:0 22px;font-size:16px;line-height:24px}.btn.big,.head .btn{border-radius:8px}
+.hero-in .cta small{font-size:13px;line-height:18px;font-weight:400;color:#737373}
+.how{border-radius:20px}.how .h-box{border-radius:12px}
+.h-srv li{position:relative}.h-srv li.on::before{background:none;border:1.5px solid #7ee2ac}.h-srv li.on::after{content:"";position:absolute;left:6.5px;top:50%;width:3.5px;height:7px;margin-top:-5.5px;border:solid #7ee2ac;border-width:0 1.5px 1.5px 0;rotate:45deg}
+@media(max-width:760px){.hero{padding-top:40px}.hero-in{margin-bottom:48px}.hero-in h1{margin-bottom:18px}.hero-in .lead{margin-bottom:26px}.how{padding:20px 16px 18px}}
+@media(max-width:560px){.hero-in .cta{grid-template-columns:auto auto;gap:14px 12px}.hero-in .cta .btn{padding:0 6px;font-size:14.5px;gap:6px}}@media(max-width:374px){.hero-in .cta{grid-template-columns:minmax(0,1fr);row-gap:12px}.hero-in .cta .btn{font-size:16px}}
