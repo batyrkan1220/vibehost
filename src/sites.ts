@@ -115,10 +115,8 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   const page = (code: number, title: string, body: string) => void res.status(code).set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").type("html").send(notice(title, body));
   if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");
   // Клиент журналына: беттер мен қателер ғана. Сұрақ белгісінен кейінгісі жазылмайды, онда жеке дерек болуы мүмкін.
-  // Кабинеттегі кіші терезе: иесінің өзі, сондықтан келуші де, сұрау да болып есептелмейді.
-  const preview = req.query._preview !== undefined;
   const t0 = Date.now();
-  if (!preview) res.on("finish", () => {
+  res.on("finish", () => {
     const type = String(res.getHeader("content-type") ?? ""), code = res.statusCode;
     if (code >= 400 || type.startsWith("text/html") || goesToService(site, sitePath)) logRequest(site.id, `${req.method} ${sitePath} ${code} ${Date.now() - t0} мс${code >= 400 ? `: ${WHY[code] ?? "ошибка в вашем коде"}` : ""}`, code >= 400);
   });
@@ -160,7 +158,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   }
 
   if (load === "heavy" && f.data.length >= MB) return page(503, "Файл временно недоступен", "У сайта закончился трафик на этот месяц.");
-  if (!preview && status === 200 && ext(name) === "html") countVisit(req, site.id, name);
+  if (status === 200 && ext(name) === "html") countVisit(req, site.id, name);
   res.status(status).set({
     "Content-Type": MIME[ext(name)] ?? "application/octet-stream",
     ETag: `"${f.hash}"`,

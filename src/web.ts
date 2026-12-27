@@ -8,7 +8,7 @@ import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as P from "./projects.js";
-import { deployLogs, failedDeploys, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
+import { deployLogs, failedDeploys, health, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
 import * as S from "./services.js";
 import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
@@ -30,10 +30,8 @@ const safeNext = (v: unknown) => {
   return u.origin === config.origin ? u.pathname + u.search : "/dashboard";
 };
 
-/** Кабинетте клиент сайтының кіші терезесі көрсетіледі. */
-const FRAMES = config.sitesPathMode ? new URL(config.sitesUrl("x")).origin : new URL(config.sitesUrl("x")).origin.replace("//x.", "//*.");
 function csp(res: Response, formAction = "'self'") {
-  res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; frame-src ${FRAMES}; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
+  res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
 }
 web.use((req, res, next) => {
   csp(res);
@@ -131,10 +129,10 @@ web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
-  if (["visits", "logs"].includes(s(req.query.tab))) await flushVisits();
+  if (["visits", "logs", ""].includes(s(req.query.tab))) await flushVisits();
   const lf = logFilter(req), lr = logRange(req), tab = V.tabOf(s(req.query.tab));
-  const [stats, files, versions, domains, services, env, used, pending, events, failed] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p), failedDeploys(p.id)]);
-  page(req, res, p.title, V.projectPage({ p, stats, logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!) }), { project: { slug: p.slug, title: p.title, tab } });
+  const [stats, files, versions, domains, services, env, used, pending, events, failed, load] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p), failedDeploys(p.id), health(p.id)]);
+  page(req, res, p.title, V.projectPage({ p, stats, logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, load, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!) }), { project: { slug: p.slug, title: p.title, tab } });
 });
 const logFilter = (req: Request): LogFilter => (Object.hasOwn(LOG_FILTERS, s(req.query.show)) ? (s(req.query.show) as LogFilter) : "all");
 const logRange = (req: Request): LogRange => (Object.hasOwn(LOG_RANGES, s(req.query.range)) ? (s(req.query.range) as LogRange) : "7d");

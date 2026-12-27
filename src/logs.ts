@@ -51,3 +51,11 @@ export async function readLogs(projectId: string, f: LogFilter, range: LogRange,
   return (await q<LogLine>(`select id, at, kind, text from logs where project_id = $1 and at > now() - make_interval(hours => $2) and ${REAL} and ${WHERE[f]} order by id desc limit 1000`, [projectId, LOG_RANGES[range][1]])).reverse();
 }
 export const lastLogId = async (projectId: string): Promise<string> => (await one<{ id: string }>("select coalesce(max(id),0)::text as id from logs where project_id = $1", [projectId]))!.id;
+
+/** Соңғы 24 сағаттағы жүктеме: журналдағы нақты сұраулардан есептеледі. */
+export interface Health { hits: number; errors: number; ms: number | null }
+export const health = async (projectId: string): Promise<Health> => (await one<Health>(
+  `select (count(*) filter (where hit) + coalesce(sum(substring(text from '^И ещё запросов: (\\d+)')::int), 0))::int as hits,
+     count(*) filter (where hit and text ~ '^[A-Z]+ \\S+ [45]\\d\\d ')::int as errors,
+     round(avg(substring(text from ' (\\d+) мс')::int) filter (where hit))::int as ms
+   from (select text, text ~ '^[A-Z]+ \\S+ \\d{3} \\d+ мс' as hit from logs where project_id = $1 and at > now() - interval '24 hours') t`, [projectId]))!;

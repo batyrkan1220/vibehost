@@ -328,9 +328,9 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   assert.match(p, /Есть неопубликованные изменения<\/b>, 3 файла/); assert.ok(p.includes("Первая &#60;b&#62;"));
   await call("deploy", { project: "kab", note: "Новая цена" });
   p = (await get("/projects/kab")).body;
-  assert.doesNotMatch(p, /неопубликованные/); assert.match(p, /файлы: добавлено 1, изменено 1, удалено 1/); assert.match(p, /через Claude/); assert.match(p, /<iframe src="[^"]*_preview=1"[^>]*sandbox/); assert.match(p, /name="number" value="1"/);
+  assert.doesNotMatch(p, /неопубликованные/); assert.match(p, /файлы: добавлено 1, изменено 1, удалено 1/); assert.match(p, /через Claude/); assert.match(p, /На сайте/); assert.match(p, /<code>v2<\/code>/); assert.match(p, /name="number" value="1"/);
   const v2 = (await get("/projects/kab/deploys/2")).body;
-  assert.match(v2, /Логи публикации[^]*Начинаем публикацию «Новая цена»[^]*Версия 2 опубликована/); assert.ok(!v2.includes("Удалено файлов: 1. old.js")); assert.match(v2, /\+ new\.js/); assert.match(v2, /~ index\.html/); assert.match(v2, /- old\.js/); assert.ok(!v2.includes("a.css"));
+  assert.match(v2, /Логи публикации[^]*начинаем публикацию «Новая цена»[^]*Версия 2 опубликована/); assert.ok(!v2.includes("Удалено файлов: 1. old.js")); assert.match(v2, /\+ new\.js/); assert.match(v2, /~ index\.html/); assert.match(v2, /- old\.js/); assert.ok(!v2.includes("a.css"));
   assert.match((await get("/projects/kab/deploys/1")).body, /Вернуть эту версию/);
   for (const n of ["9", "x", "99999999999999"]) assert.equal((await get("/projects/kab/deploys/" + n)).status, 400);
   await post("/projects/kab/rollback", { number: "1" }, u.cookie);
@@ -382,7 +382,7 @@ test("ZIP арқылы дайын сайт, атын өзгерту, уақыт�
   await post("/projects/zipsait/pause", { on: "0" }, u.cookie);
   assert.equal((await site("zipsait")).status, 200);
   const page = (await raw("/projects/zipsait", { headers: { cookie: u.cookie } })).body;
-  assert.match(page, /Где сервер<\/dt><dd>Казахстан/); assert.match(page, /Статический сайт/);
+  assert.match(page, /Регион<\/dt><dd>Казахстан/); assert.match(page, /<dd>Static<\/dd>/);
 });
 
 test("тарифтер: шектеу, өтінім, төлем, қалған күнді қайта есептеу", async () => {
@@ -485,15 +485,16 @@ test("логи: нақты оқиғалар, қателер, сұраулар, �
   const page = (await get("/projects/logsait?tab=logs")).body;
   assert.ok(page.includes("Проект «Лог &#60;b&#62;» создан") && !page.includes("Лог <b>"));
   const after = await lastLogId(id);
-  await site("logsait", "/?_preview=1"); await flushVisits(); assert.equal(await lastLogId(id), after, "кабинеттегі кіші терезе журналға түспейді");
   assert.match((await raw("/faq")).body, /Вопросы и ответы/); assert.ok(!(await get("/dashboard")).body.includes("Если не получается"));
   await site("logsait", "/?token=qupia"); await site("logsait", "/a.css"); await site("logsait", "/<script>");
   const j = JSON.parse((await get(`/projects/logsait/logs?after=${after}`)).body).html as string;
-  assert.match(j, /Открыли главную страницу<\/span><small>200, \d+ мс/); assert.match(j, /class="error hit"[^]*такой страницы нет<\/span><small>404/); assert.ok(!j.includes("qupia") && !j.includes("a.css") && !j.includes("<script>"));
+  assert.match(j, /<i>200<\/i><span>GET \/<\/span><small>\d+ мс/); assert.match(j, /class="error hit"[^]*<i>404<\/i>[^]*такой страницы нет/);
+  const { health } = await import("../src/logs.js"); const h = await health(id); assert.deepEqual([h.hits, h.errors], [2, 1]); assert.ok(h.ms !== null && h.ms >= 0); assert.ok(!j.includes("qupia") && !j.includes("a.css") && !j.includes("<script>"));
   assert.equal((await texts("req")).length, 2); assert.equal((await texts("error")).length, 3); assert.equal((await texts("work")).length, 8);
   for (let i = 0; i < 60; i++) await site("logsait");
   await flushVisits();
   assert.equal((await texts("req")).length, 2 + 41); assert.match((await texts("req")).at(-1)!, /И ещё запросов: 20/);
+  assert.equal((await health(id)).hits, 62, "шектен асқан сұраулар да саналады");
   assert.equal((await get("/projects/logsait/logs?after=x")).status, 400);
   assert.equal((await raw(`/projects/logsait/logs?after=0`, { headers: { cookie: (await signup()).cookie } })).status, 400);
   await cleanup();
