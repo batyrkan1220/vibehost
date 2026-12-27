@@ -289,6 +289,55 @@ const migrations: string[] = [
   // Жылдамдық: соңғы 24 сағаттың жүктемесі мен қателері бүкіл журналды қарамай табылады.
   `create index on logs (project_id, at);
   create index on logs (project_id, id) where kind = 'error';`,
+  // Workflows: қадамдары сақталатын процестер. Sandboxes: бөтен кодты оқшау орындау. system: платформаның өзін-өзі тексеретін аккаунты.
+  `alter table services drop constraint services_type_check;
+  alter table services add constraint services_type_check check (type in ('web','private','worker','cron','postgres','keyvalue','workflow','sandbox'));
+  alter table users add system boolean not null default false;
+  alter table builds add steps jsonb;
+  create table workflow_runs (
+    id bigint generated always as identity primary key,
+    service_id bigint not null references services on delete cascade,
+    number int not null,
+    status text not null default 'queued' check (status in ('queued','running','ok','failed','cancelled')),
+    source text not null default '',
+    image text not null,
+    steps jsonb not null,
+    input text not null default 'null',
+    output text not null default 'null',
+    scheduled_at timestamptz,
+    created_at timestamptz not null default now(),
+    started_at timestamptz,
+    finished_at timestamptz,
+    unique (service_id, number),
+    unique (service_id, scheduled_at)
+  );
+  create index on workflow_runs (service_id) where status in ('queued','running');
+  create table workflow_steps (
+    run_id bigint not null references workflow_runs on delete cascade,
+    idx int not null,
+    name text not null,
+    status text not null check (status in ('running','waiting','ok','failed')),
+    attempt int not null default 0,
+    log text not null default '',
+    output text not null default 'null',
+    started_at timestamptz not null default now(),
+    finished_at timestamptz,
+    primary key (run_id, idx)
+  );
+  create table sandbox_runs (
+    id bigint generated always as identity primary key,
+    service_id bigint not null references services on delete cascade,
+    status text not null check (status in ('ok','failed','timeout')),
+    source text not null default '',
+    code text not null,
+    output text not null default '',
+    exit_code int not null,
+    ms int not null,
+    created_at timestamptz not null default now()
+  );
+  create index on sandbox_runs (service_id, id);
+  create trigger live_workflows after insert or update of status on workflow_runs for each row execute function live_build();
+  create trigger live_crons after insert or update of status on cron_runs for each row execute function live_build();`,
 ];
 
 export async function migrate(): Promise<void> {

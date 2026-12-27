@@ -180,7 +180,7 @@ export async function setExtras(userId: string, i: { memory: number; database: n
     if (u.plan !== "pro" || !plan(u).active) throw new UserError("Пакеты можно добавить только к действующему тарифу «Про»");
     const mb = PLANS.pro.computeMb + i.memory * 1024;
     if (mb < (await S.usedMb(userId, c))) throw new UserError("Клиент уже использует больше памяти. Пусть сначала удалит лишние сервисы");
-    const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1", [userId], c)).n;
+    const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1 and not system", [userId], c)).n;
     if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ. Сначала увеличьте сервер`);
     const next = { extra_mem: i.memory, extra_db: i.database };
     const amount = checkAmount(i.amount ?? extraPrice(u, next));
@@ -216,7 +216,7 @@ export async function recordPayment(userId: string, i: { plan: string; months: n
       if (want && !config.appsEnabled) throw new UserError("Тариф «Про» пока нельзя включить: серверный код и базы работают только на своём сервере");
       mb = want ? Math.max(mb, want) : 0;
       if (mb < (await S.usedMb(userId, c))) throw new UserError("У клиента работают серверные сервисы. Пусть сначала удалит их");
-      const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1", [userId], c)).n;
+      const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1 and not system", [userId], c)).n;
       if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ`);
     }
     // Тариф ауысса, қалған күндер бағасына қарай қайта есептеледі: арзан жылдық қымбат тарифке тегін айналмайды.

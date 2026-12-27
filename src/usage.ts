@@ -2,6 +2,7 @@ import { dateFmt } from "./util.js";
 import { config } from "./config.js";
 import { one, pool, q, type Db } from "./db.js";
 import { limits, type PlanId } from "./plans.js";
+import { holdMb, type ServiceType } from "./services.js";
 
 export const MB = 1024 * 1024, GB = 1024 * MB;
 /** Бір база пакеті қосатын орын. */
@@ -24,15 +25,14 @@ export async function usage(u: Who): Promise<Meter[]> {
   const [disk, traffic, svc] = await Promise.all([
     diskOf(u.id),
     one<{ n: number }>("select bytes::float8 as n from traffic where user_id = $1 and month = $2", [u.id, thisMonth()]),
-    q<{ type: string; db_bytes: number }>("select s.type, s.db_bytes::float8 as db_bytes from services s join projects p on p.id = s.project_id where p.user_id = $1", [u.id]),
+    q<{ type: ServiceType; db_bytes: number }>("select s.type, s.db_bytes::float8 as db_bytes from services s join projects p on p.id = s.project_id where p.user_id = $1", [u.id]),
   ]);
   const out: Meter[] = [
     { key: "disk", name: "Место для файлов", used: disk, limit: lim.diskMb * MB },
     { key: "traffic", name: "Трафик в этом месяце", used: traffic?.n ?? 0, limit: lim.trafficGb * GB },
   ];
   if (config.appsEnabled && u.compute_mb > 0) {
-    const used = await one<{ n: number }>("select coalesce(sum(case when s.type = 'keyvalue' then 96 else 256 end),0)::int as n from services s join projects p on p.id = s.project_id where p.user_id = $1", [u.id]);
-    out.push({ key: "memory", name: "Память сервисов", used: used!.n * MB, limit: u.compute_mb * MB });
+    out.push({ key: "memory", name: "Память сервисов", used: svc.reduce((a, s) => a + holdMb(s.type), 0) * MB, limit: u.compute_mb * MB });
     const dbs = svc.filter((s) => s.type === "postgres");
     if (dbs.length) out.push({ key: "db", name: "Базы данных", used: dbs.reduce((a, s) => a + s.db_bytes, 0), limit: dbs.length * config.dbMaxMb * MB + u.extra_db * DB_PACK_GB * GB });
   }

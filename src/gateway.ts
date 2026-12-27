@@ -1,5 +1,6 @@
 /** Клиент сайттарының кіреберісі: статикалық файлды береді немесе сұрауды қызметке өткізеді. */
 import express from "express";
+import { api, isApi } from "./api.js";
 import { q } from "./db.js";
 import { flushVisits } from "./stats.js";
 import { proxyUpgrade, serveSite } from "./sites.js";
@@ -9,6 +10,7 @@ app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use((req, res, next) => {
   if (req.hostname === "gateway" && req.path === "/healthz") return void q("select 1").then(() => res.send("ok"), next);
+  if (isApi(req)) return void api(req, res, next);
   serveSite(req, res).catch(next);
 });
 app.use((e: any, _req: express.Request, res: express.Response, _n: express.NextFunction) => {

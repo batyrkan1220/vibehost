@@ -36,6 +36,7 @@ UNIT
   exec 9>"$state/lock"; flock -n 9 || return 0
   cd "$dir"
   switch_domain "$state" || true
+  enable_apps "$state" || true
   timeout 60 git fetch -q origin main || { echo "GitHub-қа қосыла алмадық, кейін қайталаймыз"; return 0; }
   old=$(git rev-parse HEAD); new=$(git rev-parse origin/main)
   [ "$old" != "$new" ] || return 0
@@ -81,5 +82,41 @@ switch_domain() {
   if [ "$code" = 200 ]; then echo "Домен дайын: https://$want"; return 0; fi
   echo "ҚАТЕ: https://$want ашылмады ($code), $cur қайтарылады"; docker compose logs --tail 20 caddy app || true
   cp -p "$state/env.before-domain" .env; touch "$state/domain-failed"; start "" || true
+}
+# Серверлік бөлікті (код, база, бот, процесс, песочница) өзі қосады. Жад пен дискі жетсе ғана, алдымен брандмауэрді орнатып.
+# Іске қосылмаса, баптауды бұрынғысына қайтарып, бір сағаттан кейін қайталайды. Сервер жады өзгерсе, шектерді қайта есептейді.
+# Мүлде қоспау үшін: touch /var/lib/tapcloud/apps-off
+enable_apps() {
+  local state="$1" mem free compute build i ok=
+  [ -f .env ] && [ ! -e "$state/apps-off" ] || return 0
+  [ -z "$(find "$state/apps-failed" -mmin -60 2>/dev/null)" ] || return 0
+  mem=$(( $(awk '/^MemTotal/{print $2}' "${MEMINFO:-/proc/meminfo}") / 1024 ))
+  [ "$mem" -ge 1700 ] || return 0
+  # Кіші серверде тек сынаққа жетеді; үлкенінде платформаның өзіне 2 ГБ қалдырамыз.
+  if [ "$mem" -lt 3400 ]; then compute=1536 build=512; else compute=$(( mem - 2048 )) build=1024; [ "$compute" -ge 1536 ] || compute=1536; fi
+  if grep -q '^COMPOSE_PROFILES=.*apps' .env; then
+    # Біз қойған шек болса ғана жаңартамыз: қолмен қойылғанға тимейміз.
+    [ -f "$state/apps-mem" ] && [ "$(cat "$state/apps-mem")" != "$compute" ] || return 0
+  elif [ -f "$state/apps-mem" ]; then return 0; fi
+  [ "$(sed -n 's/^SECRETS_KEY=//p' .env | tr -d '\n' | wc -c)" -ge 32 ] || return 0
+  free=$(df -Pm /var/lib/docker 2>/dev/null | awk 'NR==2{print $4}'); [ "${free:-0}" -ge 6000 ] || { echo "Серверлік бөлік қосылмады: дискіде кемінде 6 ГБ бос орын керек (${free:-0} МБ)"; touch "$state/apps-failed"; return 0; }
+  echo "Серверлік бөлік қосылады: жад $mem МБ, клиенттерге $compute МБ"
+  cp -p .env "$state/env.before-apps"
+  put_env() { if grep -q "^$1=" .env; then sed -i "s|^$1=.*|$1=$2|" .env; else printf '%s=%s\n' "$1" "$2" >> .env; fi; }
+  mkdir -p backups/clients
+  if sh deploy/firewall.sh install && iptables -w -C DOCKER-USER -s 10.200.0.0/14 -j VH-FWD && iptables -w -C INPUT -s 10.200.0.0/14 -j VH-IN; then
+    for i in node:22-slim python:3.13-slim postgres:16-alpine valkey/valkey:8-alpine; do timeout 600 docker pull -q "$i" >/dev/null || { i=fail; break; }; done
+    if [ "$i" != fail ]; then
+      put_env COMPOSE_PROFILES apps; put_env SERVER_COMPUTE_MB "$compute"; put_env BUILD_MEMORY_MB "$build"
+      if docker compose build -q && start ""; then
+        # runner тірі болса, базаға әр 20 секунд сайын белгі қалдырады.
+        for i in $(seq 1 24); do sleep 5; if docker compose exec -T db psql -U vibehost -tAc "select 1 from settings where key='runner' and (value::json->>'at')::timestamptz > now() - interval '60 seconds'" 2>/dev/null | grep -q 1; then ok=1; break; fi; done
+      fi
+    fi
+  fi
+  if [ -n "$ok" ]; then echo "$compute" > "$state/apps-mem"; rm -f "$state/apps-failed"; echo "Серверлік бөлік дайын"; return 0; fi
+  echo "ҚАТЕ: серверлік бөлік қосылмады, бұрынғы баптау қайтарылады"; docker compose logs --tail 30 runner app 2>&1 || true
+  docker compose rm -sf runner >/dev/null 2>&1 || true
+  cp -p "$state/env.before-apps" .env; touch "$state/apps-failed"; start "" || true
 }
 main "$@"

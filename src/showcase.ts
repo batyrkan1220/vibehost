@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { isUp, product, type ProductId } from "./products.js";
 import { plural } from "./util.js";
 import { html, icon } from "./views.js";
 
@@ -30,21 +31,20 @@ const control = () => html`<section id="panel" class="wrap band tint joined"><di
 <div class="pan-in"><div><h3>Версии</h3><ul>${VERSIONS.map(([t, n, at, on]) => html`<li><div><b>${t}</b><small><code>${n}</code>${at}</small></div>${on ? html`<span class="live">На сайте</span>` : html`<span class="pan-back">Откатить</span>`}</li>`)}</ul></div>
 <div><h3>Логи</h3><div class="term box"><ol>${LOG.map(([t, k, x, ms]) => html`<li class="${k === "OK" ? "ok" : ""}"><time>${t}</time><i>${k}</i><span>${x}</span>${ms && html`<small>${ms}</small>`}</li>`)}</ol></div></div></div></div></figure><p class="go-free"><a class="btn big" href="/signup?next=%2Fconnect">Начать бесплатно <span aria-hidden="true">→</span></a><small>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</small></p></section>`;
 
-/** Жоба картасы: тоғыз бөлік және олардың байланысы. Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен.
- *  Күйі: up – қазір жұмыс істейді, apps – серверлік бөлік (сервисте қосылғанда өзі «Live» болады), later – әлі жасалмаған. */
-type Part = [name: string, kind: string, icon: ReturnType<typeof html>, state: "up" | "apps" | "later", lines: string];
-const parts = (): Part[] => {
-  const own = (d: string) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-  return [
-    ["Storefront", "Static site", icon("static"), "up", "r"], ["Orders", "Workflows", own("M12 3l7.800 4.500v9L12 21l-7.800-4.500v-9zM12 8.500l3 1.750v3.500l-3 1.750-3-1.750v-3.500zM12 3v5.500M19.800 16.500L15 13.750M4.200 16.500L9 13.750"), "later", "r d"], ["ETL", "Cron job", icon("cron"), "apps", ""],
-    ["API", "Web service", icon("web"), "apps", "r d"], ["Database", "Postgres", icon("postgres"), "apps", "d"], ["Records", "Private service", icon("private"), "apps", ""],
-    ["Agents", "Background worker", icon("worker"), "apps", "d"], ["Code runner", "Sandboxes", own("M12 3l4 2.300v4.600l-4 2.300-4-2.300V5.300zM8 12l4 2.300v4.500L8 21l-4-2.200v-4.500zM16 12l4 2.300v4.500L16 21l-4-2.200v-4.500zM8 5.300l4 2.300 4-2.300M12 7.600v4.600M4 14.300l4 2.300 4-2.300 4 2.300 4-2.300M8 16.600V21M16 16.600V21"), "later", "d"], ["Cache", "Key Value", icon("keyvalue"), "apps", ""],
-  ];
-};
-const map = () => { const on = config.appsEnabled; return html`<section id="map" class="wrap band"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${on ? "Сайт, сервер, база данных и фоновые задачи связаны между собой и управляются из одной панели." : "Статические сайты работают уже сейчас. Серверы, базы данных и фоновые задачи подключим следующими."}</p></div>
-<div class="map"><ul>${parts().map(([name, kind, ic, state, lines]) => { const up = state === "up" || (on && state === "apps"); return html`<li class="${up ? "up" : "next"} ${lines}"><i>${ic}</i><div><b>${name}</b><small>${kind}</small></div>${up ? html`<span class="live">Live</span>` : html`<em>Скоро</em>`}</li>`; })}</ul></div></section>`; };
+/** Жоба картасы: тоғыз бөлік және олардың байланысы. Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен. */
+const PARTS: [string, ProductId, string][] = [
+  ["Storefront", "static", "r"], ["Orders", "workflow", "r d"], ["ETL", "cron", ""],
+  ["API", "web", "r d"], ["Database", "postgres", "d"], ["Records", "private", ""],
+  ["Agents", "worker", "d"], ["Code runner", "sandbox", "d"], ["Cache", "keyvalue", ""],
+];
+const map = () => html`<section id="map" class="wrap band"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${config.appsEnabled ? "Сайт, сервер, база данных и фоновые задачи связаны между собой и управляются из одной панели." : "Статические сайты работают уже сейчас. Серверы, базы данных и фоновые задачи подключим следующими."}</p></div>
+<div class="map"><ul>${PARTS.map(([name, id, lines]) => { const p = product(id), up = isUp(id); return html`<li class="${up ? "up" : "next"} ${lines}"><i>${icon(id)}</i><div><b><a href="/products/${p.slug}">${name}</a></b><small>${p.en}</small></div>${up ? html`<span class="live">Live</span>` : html`<em>Скоро</em>`}</li>`; })}</ul></div><p class="map-end"><a href="/products">Что умеет каждый сервис</a>${config.appsEnabled && html`<a href="/status">Результаты проверки сервисов</a>`}</p></section>`;
+
+/** Техникалық деректер: әзірлеуші мен инвестор сұрайтын нақты сандар. */
+const specs = () => { const row = (t: string, l: [string, string][]) => html`<div><h3>${t}</h3><dl>${l.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></div>`; return html`<section id="specs" class="wrap band"><div class="intro"><h2>Что под капотом</h2><p>Стандартные технологии: код и данные можно в любой момент забрать с собой.</p></div>
+<div class="specs">${row("Код", [["Node.js", "22"], ["Python", "3.13"], ["Сборка", "сама, без Dockerfile"], ["GitHub", "публикация при push"]])}${row("Данные", [["PostgreSQL", "16"], ["Key Value", "Valkey 8, протокол Redis"], ["Копии базы", "каждую ночь, 7 дней"], ["Переменные", "шифрование AES-256"]])}${row("Сеть", [["HTTPS", "включается сам"], ["WebSocket", "поддерживается"], ["Проекты", "изолированы друг от друга"], ["Свой домен", "подключается в панели"]])}${row("Работа", [["Обновление", "без остановки сервиса"], ["Откат", `последние ${config.keepVersions} версий сайта`], ["Логи", "7 дней"], ["Проверка", "все сервисы каждую ночь"]])}</div><p class="map-end"><a href="/docs">Открыть документацию</a><a href="/security">Как устроена безопасность</a></p></section>`; };
 
 const access = () => { const tick = html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`; return html`<section id="access" class="wrap band"><div class="safe"><h2>Главный здесь вы, а не Claude</h2>
 <ul><li>${tick}<b>Claude не может удалить проект</b><span>Это делаете только вы.</span></li><li>${tick}<b>Claude не видит ваши пароли</b><span>Они хранятся в зашифрованном виде.</span></li><li>${tick}<b>Claude можно отключить в любой момент</b><span>Одной кнопкой. Сайт продолжит работать.</span></li></ul></div></section>`; };
 
-export const showcase = () => html`${control()}${map()}${access()}`;
+export const showcase = () => html`${control()}${map()}${access()}${specs()}`;

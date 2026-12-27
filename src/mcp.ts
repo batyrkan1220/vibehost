@@ -31,12 +31,15 @@ const noApps = `
 const apps = (mb: number, used: number) => `
 
 Серверный код и базы данных включены. Память аккаунта: занято ${used} из ${mb} МБ.
-Типы сервисов (create_service): web — сервер с публичным адресом; private — внутренний сервер, доступен соседям по проекту как http://<имя>:${S.PORT}; worker — постоянный процесс (Telegram-бот через polling); cron — запуск по расписанию (время Астаны, не чаще раза в 5 минут, до 10 минут на запуск); postgres — база данных; keyvalue — кэш, совместимый с Redis, данные не сохраняются при перезапуске.
+Типы сервисов (create_service): web — сервер с публичным адресом; private — внутренний сервер, доступен соседям по проекту как http://<имя>:${S.PORT}; worker — постоянный процесс (Telegram-бот через polling); cron — запуск по расписанию (время Астаны, не чаще раза в 5 минут, до 10 минут на запуск); postgres — база данных; keyvalue — кэш, совместимый с Redis, данные не сохраняются при перезапуске; workflow — процесс из шагов, где каждый шаг при ошибке повторяется, а состояние сохраняется (обработка заказа, рассылка, импорт); sandbox — изолированный запуск чужого или созданного ИИ кода без интернета и доступа к проекту.
 Порядок: create_project → create_service (сначала postgres, если нужна база) → write_files в папку services/<имя>/ → deploy_service → service_status.
 Правила для кода:
 - Среда: Node.js 22 или Python 3.13. Зависимости в package.json или requirements.txt устанавливаются сами, для Node выполняется скрипт build, если он есть. Dockerfile не нужен.
 - web и private должны слушать 0.0.0.0 и порт из переменной PORT.
 - Платформа сама задаёт DATABASE_URL (без SSL), REDIS_URL, APP_SECRET (постоянный секрет проекта для подписи сессий) и PUBLIC_URL. Не проси их у пользователя.
+- workflow: в папке сервиса нужен workflow.json: {"steps":[{"name":"check","run":"node check.js","retries":3,"timeout":60}]}. До 20 шагов, retries до 5, timeout до 600 секунд. Шаг читает WORKFLOW_INPUT (вход процесса) и STEP_INPUT (результат прошлого шага), оба в JSON. Результат шага — последняя строка stdout в JSON. Код выхода не 0 означает ошибку и повтор, поэтому шаги пиши так, чтобы повторный запуск не навредил. Проверка: run_workflow.
+- sandbox: публиковать нечего, выполняй код через run_code. Стандартная библиотека, без сторонних пакетов.
+- Код проекта может сам запускать процесс и песочницу: POST ${S.API_URL}/v1/workflows/<имя>/runs (тело — вход в JSON, ответ {"run":1}), GET ${S.API_URL}/v1/workflows/<имя>/runs/<номер>, POST ${S.API_URL}/v1/sandboxes/<имя>/run с телом {"code":"...","stdin":"","timeout":30}. Адрес бери из TAPCLOUD_API, заголовок Authorization: Bearer из TAPCLOUD_TOKEN. Никогда не передавай этот ключ в браузер.
 - Таблицы создавай при запуске через create table if not exists. Прямого доступа к базе снаружи нет.
 - Диск только для чтения, кроме /tmp (64 МБ, очищается). Данные храни в Postgres, SQLite не подойдёт. На сервис 256 МБ памяти.
 - Токены и ключи (BOT_TOKEN и подобные) никогда не пиши в файлы и не проси прислать в чат. Пользователь вводит их сам: ${config.origin}/projects/<проект>?tab=env. Они общие для всех сервисов проекта, значения тебе не видны. Попроси сделать это до deploy_service, иначе сервис не запустится.
@@ -162,16 +165,21 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function describe(p: P.Project, s: S.Service, withLogs: boolean): Promise<string> {
   const lines = [`${s.name} (${s.type}): ${S.STATUS[s.status] ?? s.status}`];
   if (s.type === "web") lines.push(`Адрес: ${S.serviceUrl(p.slug, s.name)}`);
-  if (s.type === "cron") lines.push(`Расписание: ${s.schedule}`);
+  if (S.isJob(s.type) && s.schedule) lines.push(`Расписание: ${s.schedule}`);
   if (s.detail) lines.push(s.detail);
+  if (withLogs && s.type === "sandbox") for (const r of (await S.listSandboxRuns(s.id)).slice(0, 3)) lines.push(`Запуск ${r.created_at.toISOString()}: ${r.status}, ${r.ms} мс\n${r.output.slice(-1000)}`);
   if (!withLogs || !S.isCode(s.type)) return lines.join("\n");
   const [builds, env] = [await S.listBuilds(s.id), (await S.listEnv(s.project_id)).map((e) => e.key)];
-  lines.push(`Команда запуска: ${s.start_cmd}`, `Переменные проекта: ${env.join(", ") || "нет"}`);
+  if (s.start_cmd) lines.push(`Команда запуска: ${s.start_cmd}`);
+  lines.push(`Переменные проекта: ${env.join(", ") || "нет"}`);
   if (builds[0]) lines.push(`Публикация №${builds[0].number}: ${builds[0].status}`, ...(builds[0].status === "failed" ? [builds[0].log.slice(-5000)] : []));
   if (s.type === "cron") for (const r of (await S.listRuns(s.id)).slice(0, 3)) lines.push(`Запуск ${r.scheduled_at.toISOString()}: ${r.status}\n${r.log.slice(-1500)}`);
+  else if (s.type === "workflow") for (const r of await S.listWorkflowRuns(s.id, 3)) lines.push(describeRun(r));
   else lines.push(`Последние записи журнала:\n${(await S.runtimeLogs(s)).slice(-5000) || "пусто"}`);
   return lines.join("\n");
 }
+
+const describeRun = (r: S.WorkflowRun) => [`Запуск №${r.number}: ${r.status}`, ...r.steps.map((x, i) => { const d = r.done.find((y) => y.idx === i); return `- ${x.name}: ${d?.status ?? "pending"}${d ? `, попыток ${d.attempt}` : ""}${d && d.status !== "ok" ? `\n${d.log.trim().slice(-1500)}` : ""}`; }), ...(r.output !== "null" ? [`Результат: ${r.output.slice(0, 4000)}`] : [])].join("\n");
 
 function registerServices(s: McpServer, uid: string, run: Run): void {
   const project = z.string().describe("Адрес проекта");
@@ -180,15 +188,16 @@ function registerServices(s: McpServer, uid: string, run: Run): void {
     title: "Создать сервис", description: "Добавляет в проект серверный код, базу данных или кэш.",
     inputSchema: {
       project, name: z.string().describe("Латинские буквы, цифры, дефис, 2–20 символов. Например: api, bot, db"),
-      type: z.enum(["web", "private", "worker", "cron", "postgres", "keyvalue"]),
-      runtime: z.enum(["node", "python"]).optional().describe("Обязательно для web, private, worker, cron"),
-      start: z.string().optional().describe('Команда запуска, например "node server.js". Обязательно для кода'),
-      schedule: z.string().optional().describe('Только для cron, пять полей: "0 9 * * *"'),
+      type: z.enum(["web", "private", "worker", "cron", "postgres", "keyvalue", "workflow", "sandbox"]),
+      runtime: z.enum(["node", "python"]).optional().describe("Обязательно для всех, кроме postgres и keyvalue"),
+      start: z.string().optional().describe('Команда запуска, например "node server.js". Обязательно для web, private, worker, cron'),
+      schedule: z.string().optional().describe('Для cron обязательно, для workflow по желанию. Пять полей: "0 9 * * *"'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, (a) => run(async () => {
     const x = await S.createService(uid, a.project, a);
-    return S.isCode(x.type) ? `Сервис "${x.name}" создан. Запиши код в services/${x.name}/ и вызови deploy_service.` : `Сервис "${x.name}" создаётся, это занимает до минуты. Переменная ${x.type === "postgres" ? "DATABASE_URL" : "REDIS_URL"} появится в коде сама.`;
+    if (x.type === "sandbox") return `Песочница "${x.name}" создаётся. Через несколько секунд выполняй код командой run_code.`;
+    return S.isCode(x.type) ? `Сервис "${x.name}" создан. Запиши код в services/${x.name}/${x.type === "workflow" ? " вместе с workflow.json" : ""} и вызови deploy_service.` : `Сервис "${x.name}" создаётся, это занимает до минуты. Переменная ${x.type === "postgres" ? "DATABASE_URL" : "REDIS_URL"} появится в коде сама.`;
   }, true)());
   s.registerTool("update_service", {
     title: "Изменить настройки сервиса", description: "Меняет команду запуска или расписание и перезапускает сервис.",
@@ -210,6 +219,25 @@ function registerServices(s: McpServer, uid: string, run: Run): void {
     const text = await describe(p, await S.getService(p, a.service), true);
     if (b?.status === "failed") throw new UserError(`Публикация не удалась.\n${text}`);
     return b?.status === "live" ? `Сервис опубликован.\n${text}` : `Сборка ещё идёт. Проверь через минуту командой service_status.\n${text}`;
+  }, true)());
+  s.registerTool("run_workflow", {
+    title: "Запустить процесс", description: "Запускает workflow и до 40 секунд ждёт результат. Показывает состояние каждого шага.",
+    inputSchema: { project, service, input: z.string().optional().describe('Входные данные в JSON, например {"order": 15}') },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+  }, (a) => run(async () => {
+    const n = await S.startWorkflow(uid, a.project, a.service, a.input ?? "", "Claude"), x = await S.getService(await P.getProject(uid, a.project), a.service);
+    let r: S.WorkflowRun | undefined;
+    for (let i = 0; i < 20; i++) { await sleep(2000); [r] = await S.listWorkflowRuns(x.id, 1, n); if (!r || !["queued", "running"].includes(r.status)) break; }
+    if (!r) return "Запуск не найден.";
+    return ["queued", "running"].includes(r.status) ? `Процесс ещё идёт, проверь позже через service_status.\n${describeRun(r)}` : describeRun(r);
+  }, true)());
+  s.registerTool("run_code", {
+    title: "Выполнить код в песочнице", description: "Выполняет код в сервисе sandbox: новый контейнер без интернета и доступа к проекту. Возвращает вывод программы.",
+    inputSchema: { project, service, code: z.string().describe("Текст программы для среды этой песочницы: Node.js или Python"), stdin: z.string().optional(), timeout: z.number().int().min(1).max(S.MAX_SECONDS).optional().describe("Секунды, по умолчанию 30") },
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+  }, (a) => run(async () => {
+    const r = await S.runSandbox(await S.getService(await P.getProject(uid, a.project), a.service), a, "Claude");
+    return `${r.ok ? "Выполнено" : r.timed_out ? "Время вышло" : `Ошибка, код выхода ${r.exit_code}`} за ${r.ms} мс\nstdout:\n${r.stdout.slice(-20_000) || "(пусто)"}${r.stderr ? `\nstderr:\n${r.stderr.slice(-10_000)}` : ""}`;
   }, true)());
   s.registerTool("service_status", {
     title: "Состояние сервисов", description: "Без имени показывает все сервисы проекта, с именем — состояние, журнал сборки и работы.",

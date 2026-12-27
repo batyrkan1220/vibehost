@@ -15,6 +15,11 @@ import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
+import * as A from "./admin-views.js";
+import * as D from "./admin.js";
+import * as I from "./pages.js";
+import { PRODUCTS } from "./products.js";
+import { lastDone, lastTest, selfTest, testing, testLog } from "./selftest.js";
 import { IDEAS, soon } from "./showcase.js";
 import { GUIDES } from "./guides.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
@@ -56,13 +61,13 @@ web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) 
 const warmable = (req: Request) => !!req.user && req.get("x-warm") === "1" && Object.keys(req.query).every((k) => k === "tab") &&
   (/^\/(dashboard|connect|plan|faq)$/.test(req.path) || (/^\/projects\/[^/]+$/.test(req.path) && ["", "visits", "services"].includes(s(req.query.tab))));
 
-const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { project?: V.ProjectNav; flash?: V.Flash; status?: number; bare?: boolean; description?: string; seo?: V.Seo; exact?: boolean } = {}) => {
+const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { project?: V.ProjectNav; flash?: V.Flash; status?: number; bare?: boolean; pub?: boolean; description?: string; seo?: V.Seo; exact?: boolean } = {}) => {
   const code = s(req.query.ok);
   const flash = o.flash ?? (Object.hasOwn(OK, code) ? { kind: "ok" as const, text: OK[code]! } : undefined);
   if (!o.status && !flash && warmable(req)) res.set("Cache-Control", "private, max-age=300").vary("Cookie");
   if (!o.status) res.set("Speculation-Rules", `"${config.origin}/assets/next.json"`);
   if (!o.seo) res.set("X-Robots-Tag", "noindex");
-  res.status(o.status ?? 200).send(V.layout({ title: o.exact ? title : `${title} | ${config.brand}`, seo: o.seo, at: req.at!, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.description && { description: o.description }) }));
+  res.status(o.status ?? 200).send(V.layout({ title: o.exact ? title : `${title} | ${config.brand}`, seo: o.seo, at: req.at!, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.pub && { pub: true }), ...(o.description && { description: o.description }) }));
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
@@ -72,7 +77,7 @@ const OK: Record<string, string> = {
   asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
-  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Серверный код подхватит их за несколько секунд.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
+  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Серверный код подхватит их за несколько секунд.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", testing: "Проверка началась. Обновите страницу через пару минут.", cancelled: "Запуск отменён.", ran: "Код выполнен, результат ниже.", bye: "Аккаунт и все данные удалены.",
 };
 /** Claude-тан алғаш келген адамға бірден тіркелу беті ашылады. */
 const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/${req.path === "/connect/approve" && !U.isKnown(req) ? "signup" : "login"}?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
@@ -97,7 +102,7 @@ const INDEXNOW = "67ecc2320478419ba465c2769803922d";
 web.get(`/${INDEXNOW}.txt`, (_q, res) => void res.type("text/plain").send(INDEXNOW));
 web.get("/sitemap.xml", (_q, res) => void res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...["/", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
+${[...["/", "/products", ...PRODUCTS.map((p) => `/products/${p.slug}`), "/docs", "/security", "/status", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
 </urlset>
 `));
 for (const g of GUIDES) web.get(g.path, (req, res) => page(req, res, g.title, V.guidePage(g), { description: g.description, seo: { path: g.path, lang: g.lang, article: g.date, ...(g.pair && { pair: g.pair }), ld: [
@@ -105,6 +110,11 @@ for (const g of GUIDES) web.get(g.path, (req, res) => page(req, res, g.title, V.
 
 /* ---------- Ашық ---------- */
 web.get("/", (req, res) => page(req, res, `${config.brand}: облако для деплоя проектов из Claude`, V.landing(req.user), { bare: true, exact: true, seo: { path: "/", ld: [ORG(), SITE()] }, description: `Создавайте в Claude, запускайте на ${config.brand}. Облачная платформа для AI-проектов: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.${config.serverInKz ? " Сервер в Казахстане." : ""}` }));
+web.get("/products", (req, res) => page(req, res, "Сервисы для проектов из Claude", I.productsPage(), { pub: true, seo: { path: "/products" }, description: `Сервисы ${config.brand}: сайты, серверы, базы данных, боты, задачи по расписанию, процессы и песочницы для кода.` }));
+for (const p of PRODUCTS) web.get(`/products/${p.slug}`, (req, res) => page(req, res, `${p.name} (${p.en})`, I.productPage(p), { pub: true, seo: { path: `/products/${p.slug}` }, description: p.description }));
+web.get("/docs", (req, res) => page(req, res, "Документация", I.docsPage(), { pub: true, seo: { path: "/docs" }, description: `Документация ${config.brand}: устройство проекта, сервисы, переменные, внутренний API и лимиты.` }));
+web.get("/security", (req, res) => page(req, res, "Безопасность", I.securityPage(), { pub: true, seo: { path: "/security" }, description: `Как ${config.brand} изолирует проекты, шифрует ключи и ограничивает доступ Claude.` }));
+web.get("/status", async (req, res) => page(req, res, "Статус сервисов", I.statusPage(await lastDone(), await testLog()), { pub: true, seo: { path: "/status" }, description: `Состояние сервисов ${config.brand} по результатам автоматической проверки.` }));
 web.get("/terms", (req, res) => page(req, res, "Условия использования", V.termsPage(), { seo: { path: "/terms" }, description: `Условия использования сервиса ${config.brand}.` }));
 web.get("/faq", (req, res) => page(req, res, "Вопросы и ответы", V.faqPage(req.user), { seo: { path: "/faq" }, description: `Как опубликовать сайт из Claude на ${config.brand}, изменить его, вернуть версию и оплатить хостинг.` }));
 web.get("/privacy", (req, res) => page(req, res, "Конфиденциальность", V.privacyPage(), { seo: { path: "/privacy" }, description: `Какие данные хранит ${config.brand} и как их защищает.` }));
@@ -226,8 +236,8 @@ web.get("/projects/:slug/services/:name", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   const x = await S.getService(p, svc(req));
   const code = S.isCode(x.type);
-  const [builds, runs, logs, backups] = await Promise.all([code ? S.listBuilds(x.id) : [], x.type === "cron" ? S.listRuns(x.id) : [], code ? S.runtimeLogs(x) : "", x.type === "postgres" ? backupsOf(x.id) : []]);
-  page(req, res, x.name, V.servicePage(p, x, { builds, runs, logs, backups }), { project: { slug: p.slug, title: p.title, tab: "services", page: x.name } });
+  const [builds, runs, logs, backups, flows, boxes] = await Promise.all([code ? S.listBuilds(x.id) : [], x.type === "cron" ? S.listRuns(x.id) : [], code && !S.isJob(x.type) ? S.runtimeLogs(x) : "", x.type === "postgres" ? backupsOf(x.id) : [], x.type === "workflow" ? S.listWorkflowRuns(x.id) : [], x.type === "sandbox" ? S.listSandboxRuns(x.id) : []]);
+  page(req, res, x.name, V.servicePage(p, x, { builds, runs, logs, backups, flows, boxes }), { project: { slug: p.slug, title: p.title, tab: "services", page: x.name } });
 });
 const act = (path: string, ok: string, fn: (req: Request) => Promise<unknown>, needPaid = true) =>
   web.post(`/projects/:slug/services/:name/${path}`, authed, ...(needPaid ? [paidOnly] : []), form, async (req, res) => { await fn(req); res.redirect(303, `${svcPath(req)}?ok=${ok}`); });
@@ -235,6 +245,13 @@ act("deploy", "building", (r) => S.deployService(uid(r), slugOf(r), svc(r)));
 act("settings", "saved", (r) => S.updateService(uid(r), slugOf(r), svc(r), { start: s(r.body?.start), ...(r.body?.schedule !== undefined && { schedule: s(r.body.schedule) }) }));
 act("restart", "saved", (r) => S.restart(uid(r), slugOf(r), svc(r)));
 act("run", "started", (r) => S.runCronNow(uid(r), slugOf(r), svc(r)));
+act("start", "started", (r) => S.startWorkflow(uid(r), slugOf(r), svc(r), s(r.body?.input), "панель"));
+act("cancel", "cancelled", (r) => S.cancelWorkflow(uid(r), slugOf(r), svc(r), Number(r.body?.number) || 0), false);
+web.post("/projects/:slug/services/:name/exec", authed, paidOnly, limit(1, 30, (r) => "exec:" + uid(r)), express.urlencoded({ extended: false, limit: "600kb" }), async (req, res) => {
+  const x = await S.getService(await P.getProject(uid(req), slugOf(req)), svc(req));
+  await S.runSandbox(x, { code: s(req.body?.code), stdin: s(req.body?.stdin), timeout: 30 }, "панель");
+  res.redirect(303, `${svcPath(req)}?ok=ran`);
+});
 act("rollback", "saved", (r) => S.rollbackService(uid(r), slugOf(r), svc(r), Number(r.body?.number) || 0));
 act("suspend", "done", (r) => S.setSuspended(uid(r), slugOf(r), svc(r), true), false);
 act("resume", "done", (r) => S.setSuspended(uid(r), slugOf(r), svc(r), false));
@@ -385,39 +402,51 @@ web.post("/account/delete", authed, limit(15, 10), form, async (req, res) => {
 
 /* ---------- Админ ---------- */
 web.get("/admin", admin, async (req, res) => {
-  const search = s(req.query.q).trim();
-  const [stats, users, reports, recent, log] = await Promise.all([
-    one(`select (select count(*)::int from users where not is_admin) users, (select count(*)::int from users where paid_until > now()) paying,
-      (select coalesce(sum(amount_kzt),0)::int from payments where created_at >= date_trunc('month', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty') revenue,
-      (select count(*)::int from projects where active_version_id is not null) sites,
-      (select coalesce(sum(compute_mb),0)::int from users) compute, (select coalesce(sum(size),0)::float8 from blobs) disk, (select coalesce(sum(bytes),0)::float8 from traffic where month = $1) traffic`, [thisMonth()]),
-    q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects, coalesce((select bytes from traffic where user_id = u.id and month = $3), 0)::float8 traffic from users u
-       where $1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0) order by wants_at desc nulls last, created_at desc limit 100`, [search, search.replace(/\D/g, ""), thisMonth()]),
-    q("select * from reports where not resolved order by id desc limit 50"),
-    q("select p.id, p.slug, p.title, p.blocked, u.email, v.created_at from projects p join versions v on v.id = p.active_version_id join users u on u.id = p.user_id order by v.created_at desc limit 30"),
-    q("select a.*, u.email from audit a left join users u on u.id = a.user_id order by a.id desc limit 100"),
-  ]);
-  for (const u of users) u.disk = await diskOf(u.id);
+  const tab = A.ADMIN_TABS.has(s(req.query.tab)) ? s(req.query.tab) : "", search = s(req.query.q).trim();
+  const sections: Record<string, () => Promise<ReturnType<typeof V.landing>>> = {
+    "": async () => {
+      const [k, h, runner, test, done, log, signups, deploys, failed] = await Promise.all([D.kpi(thisMonth()), D.host(), D.runnerState(), lastTest(), lastDone(), testLog(), D.signups(), D.deploys(),
+        one<{ n: number }>("select count(*)::int n from services s join projects p on p.id = s.project_id join users u on u.id = p.user_id where not u.system and s.status in ('failed','crashing')")]);
+      return A.overview({ k, host: h, runner, test, done, log, testing: testing(), signups, deploys, failed: failed!.n });
+    },
+    clients: async () => {
+      const users = await q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects, coalesce((select bytes from traffic where user_id = u.id and month = $3), 0)::float8 traffic from users u
+        where not system and ($1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0)) order by wants_at desc nulls last, created_at desc limit 100`, [search, search.replace(/\D/g, ""), thisMonth()]);
+      for (const u of users) u.disk = await diskOf(u.id);
+      return A.clients(users, search);
+    },
+    services: async () => A.allServices(await D.services(), await D.runnerState()),
+    sites: async () => A.sites(await q("select p.id, p.slug, p.title, p.blocked, u.email, v.created_at from projects p join versions v on v.id = p.active_version_id join users u on u.id = p.user_id where not u.system order by v.created_at desc limit 50"), await q("select * from reports where not resolved order by id desc limit 50")),
+    money: async () => A.money(await D.payments(), await D.kpi(thisMonth())),
+    log: async () => A.journal(await q("select a.*, u.email from audit a left join users u on u.id = a.user_id where u.system is not true order by a.id desc limit 200")),
+    setup: async () => V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()),
+  };
+  const body = await sections[tab]!();
   csp(res, `'self' ${config.githubWeb}`);
-  page(req, res, "Администратор", V.adminPage({ stats, users, reports, recent, log, search, github: V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()) }));
+  page(req, res, "Администратор", A.adminFrame(tab, body));
+});
+web.post("/admin/selftest", admin, limit(10, 5), async (req, res) => {
+  void selfTest().catch((e) => console.error("өзін-өзі тексеру", e.message));
+  await audit(uid(req), "запущена проверка сервисов");
+  res.redirect(303, "/admin?ok=testing#checks");
 });
 web.get("/admin/github/created", admin, async (req, res) => {
   if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
   await G.createApp(s(req.query.code), uid(req));
-  res.redirect(303, "/admin?ok=gh_app");
+  res.redirect(303, "/admin?tab=setup&ok=gh_app");
 });
 web.post("/admin/users/:id/pay", admin, form, async (req, res) => {
   const sum = s(req.body?.amount).replace(/\s/g, "");
   const until = await U.recordPayment(idParam(req.params.id), { plan: s(req.body?.plan), months: Number(req.body?.months), amount: sum ? Number(sum) : undefined }, uid(req));
   console.log(`төлем: клиент #${req.params.id}, ${fmtDate(until)} дейін`);
-  res.redirect(303, "/admin?ok=paid");
+  res.redirect(303, "/admin?tab=clients&ok=paid");
 });
 web.post("/admin/users/:id/extras", admin, form, async (req, res) => {
   const sum = s(req.body?.amount).replace(/\s/g, "");
   await U.setExtras(idParam(req.params.id), { memory: Number(req.body?.memory), database: Number(req.body?.database), amount: sum ? Number(sum) : undefined }, uid(req));
-  res.redirect(303, "/admin?ok=done");
+  res.redirect(303, "/admin?tab=clients&ok=done");
 });
-web.post("/admin/users/:id/trial", admin, async (req, res) => { await U.extendTrial(idParam(req.params.id), uid(req)); res.redirect(303, "/admin?ok=done"); });
+web.post("/admin/users/:id/trial", admin, async (req, res) => { await U.extendTrial(idParam(req.params.id), uid(req)); res.redirect(303, "/admin?tab=clients&ok=done"); });
 web.post("/admin/users/:id/reset", admin, async (req, res) => {
   const u = await one<U.User>("select * from users where id = $1", [idParam(req.params.id)]);
   if (!u) throw new UserError("Клиент не найден");
@@ -427,7 +456,7 @@ web.post("/admin/users/:id/reset", admin, async (req, res) => {
 web.post("/admin/users/:id/block", admin, async (req, res) => {
   const u = await one("update users set blocked = not blocked where id = $1 and not is_admin returning email, blocked", [idParam(req.params.id)]);
   if (u) await audit(uid(req), u.blocked ? "клиент заблокирован" : "клиент разблокирован", u.email);
-  res.redirect(303, "/admin?ok=done");
+  res.redirect(303, "/admin?tab=clients&ok=done");
 });
 web.post("/admin/users/:id/compute", admin, form, async (req, res) => {
   const id = idParam(req.params.id), mb = Number(req.body?.mb);
@@ -436,21 +465,21 @@ web.post("/admin/users/:id/compute", admin, form, async (req, res) => {
     await q("select pg_advisory_xact_lock(727275)", [], c);
     const u = await one("select compute_mb, email from users where id = $1 for update", [id], c);
     if (!u) throw new UserError("Клиент не найден");
-    const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1", [id], c)).n;
+    const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1 and not system", [id], c)).n;
     if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ`);
     const used = await S.usedMb(id, c);
     if (mb < used) throw new UserError(`Клиент уже использует ${used} МБ. Сначала он должен удалить лишние сервисы`);
     await q("update users set compute_mb = $1 where id = $2", [mb, id], c);
     await audit(uid(req), "память изменена", `${u.email}: ${mb} МБ`, c);
   });
-  res.redirect(303, "/admin?ok=done");
+  res.redirect(303, "/admin?tab=clients&ok=done");
 });
 web.post("/admin/projects/:id/block", admin, async (req, res) => {
   const p = await one("update projects set blocked = not blocked where id = $1 returning slug, blocked", [idParam(req.params.id)]);
   if (p) await audit(uid(req), p.blocked ? "сайт закрыт" : "сайт снова открыт", p.slug);
-  res.redirect(303, "/admin?ok=done");
+  res.redirect(303, "/admin?tab=sites&ok=done");
 });
-web.post("/admin/reports/:id/resolve", admin, async (req, res) => { await q("update reports set resolved = true where id = $1", [idParam(req.params.id)]); res.redirect(303, "/admin?ok=done"); });
+web.post("/admin/reports/:id/resolve", admin, async (req, res) => { await q("update reports set resolved = true where id = $1", [idParam(req.params.id)]); res.redirect(303, "/admin?tab=sites&ok=done"); });
 
 web.use((req, res) => page(req, res, "Страница не найдена", V.errorPage("Страница не найдена", "Проверьте адрес."), { status: 404 }));
 web.use((e: any, req: Request, res: Response, _n: NextFunction) => {

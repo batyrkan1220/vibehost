@@ -171,7 +171,70 @@ test("панель беттері және админнің жад беруі", 
   assert.equal((await post(`/admin/users/${u.id}/compute`, { mb: "8192" }, admin)).status, 400, "сервер жадынан аспайды");
   await q("update users set compute_mb = 0 where id not in ($1,$2)", [u.id, a.id]);
   assert.equal((await post(`/admin/users/${u.id}/compute`, { mb: "2048" }, admin)).status, 303);
-  assert.equal((await raw("/admin", undefined, { headers: { cookie: admin } })).status, 200);
+  for (const t of ["", "clients", "services", "sites", "money", "log", "setup", "joq"]) { const r = await raw(`/admin?tab=${t}`, undefined, { headers: { cookie: admin } }); assert.equal(r.status, 200, t); assert.ok(!/undefined|\[object|NaN/.test(r.body), t); assert.equal((await raw(`/admin?tab=${t}`, undefined, { headers: { cookie } })).status, 404, t); }
+  assert.equal((await post("/admin/selftest", {}, cookie)).status, 404);
+});
+
+test("workflow: қадам файлы, кезек, болдырмау, ішкі API", async () => {
+  const good = { steps: [{ name: "a", run: "node a.js" }, { name: "b", run: "node b.js", retries: 0, timeout: 600 }] };
+  assert.deepEqual(S.parseSteps("\uFEFF" + JSON.stringify(good)), [{ name: "a", run: "node a.js", retries: 3, timeout: 300 }, { name: "b", run: "node b.js", retries: 0, timeout: 600 }]);
+  for (const bad of ["", "{}", "[]", "null", '{"steps":[]}', '{"steps":[null]}', '{"steps":[{"name":"a"}]}', '{"steps":[{"name":"a b","run":"x"}]}', '{"steps":[{"name":"a","run":"x\\ny"}]}', '{"steps":[{"name":"a","run":"x","retries":6}]}', '{"steps":[{"name":"a","run":"x","timeout":0}]}', '{"steps":[{"name":"a","run":"x"},{"name":"a","run":"y"}]}', JSON.stringify({ steps: Array.from({ length: 21 }, (_, i) => ({ name: `s${i}`, run: "x" })) })]) assert.throws(() => S.parseSteps(bad), /./, bad);
+  await q("update users set compute_mb = 0");
+  const u = await user(), thief = await user(), cookie = await cookieFor(u.email);
+  await P.createProject(u.id, "flow", ""); await P.createProject(thief.id, "thief", "");
+  const w = await S.createService(u.id, "flow", { name: "orders", type: "workflow", runtime: "node" });
+  assert.equal(await S.usedMb(u.id), 64);
+  await P.writeFiles(u.id, "flow", [file("services/orders/a.js")]);
+  await assert.rejects(S.deployService(u.id, "flow", "orders"), /workflow\.json/);
+  await P.writeFiles(u.id, "flow", [file("services/orders/workflow.json", JSON.stringify(good))]);
+  await S.deployService(u.id, "flow", "orders");
+  await assert.rejects(S.startWorkflow(u.id, "flow", "orders", "", "t"), /опубликуйте/);
+  await q("update builds set image = 'x:1', status = 'live' where service_id = $1", [w.id]); await q("update services set image = 'x:1', status = 'live' where id = $1", [w.id]);
+  assert.equal(await S.startWorkflow(u.id, "flow", "orders", '{ "n": 1 }', "t"), 1);
+  await assert.rejects(S.startWorkflow(u.id, "flow", "orders", "{", "t"), /JSON/);
+  await assert.rejects(S.startWorkflow(thief.id, "flow", "orders", "", "t"), /не найден/);
+  await assert.rejects(S.startWorkflow(u.id, "flow", "orders", JSON.stringify("x".repeat(70_000)), "t"), /64 КБ/);
+  // Кестенің бір минуты екі рет кезекке түспейді.
+  const at = new Date("2026-12-28T04:00:00Z"), x = await S.getService(await P.getProject(u.id, "flow"), "orders");
+  await S.queueWorkflow(x, "null", "расписание", at); await S.queueWorkflow(x, "null", "расписание", at);
+  const nums = await Promise.all([1, 2, 3].map(() => S.startWorkflow(u.id, "flow", "orders", "", "t")));
+  assert.equal(new Set(nums).size, 3, "қатар қосылса, нөмір қайталанбайды");
+  assert.equal((await S.listWorkflowRuns(w.id)).length, 5);
+  await S.cancelWorkflow(u.id, "flow", "orders", 1); await assert.rejects(S.cancelWorkflow(u.id, "flow", "orders", 1), /закончился/);
+  // Ішкі API: кілтсіз, бөтен кілтпен, сырттан кірмейді.
+  const { api, isApi } = await import("../src/api.js"), express = (await import("express")).default, app = express();
+  app.use((req, res, next) => (isApi(req) ? void api(req, res, next) : void res.status(418).end()));
+  const srv = app.listen(3998); await new Promise((r) => srv.once("listening", r));
+  const call = (path: string, o: { method?: string; headers?: Record<string, string>; body?: string } = {}) => new Promise<{ status: number; json: any }>((ok, bad) => { const r = http.request({ host: "127.0.0.1", port: 3998, path, method: o.method ?? "GET", headers: { host: "tapcloud:3000", ...o.headers } }, (m) => { let b = ""; m.on("data", (d) => (b += d)); m.on("end", () => ok({ status: m.statusCode!, json: b ? JSON.parse(b) : null })); }); r.on("error", bad); r.end(o.body); });
+  const key = { authorization: `Bearer ${S.apiToken(w.project_id)}` }, other = { authorization: `Bearer ${S.apiToken((await P.getProject(thief.id, "thief")).id)}` };
+  try {
+    assert.equal((await call("/v1/workflows/orders/runs", { method: "POST" })).status, 401);
+    assert.equal((await call("/v1/workflows/orders/runs", { method: "POST", headers: { ...key, "x-forwarded-for": "1.1.1.1" } })).status, 418);
+    assert.equal((await call("/v1/workflows/orders/runs", { method: "POST", headers: other })).status, 400, "бөтен жобаның процесі көрінбейді");
+    const r = await call("/v1/workflows/orders/runs", { method: "POST", headers: key, body: '{"q":5}' }); assert.deepEqual([r.status, r.json], [202, { run: 6, status: "queued" }]);
+    assert.deepEqual((await call("/v1/workflows/orders/runs/6", { headers: key })).json, { run: 6, status: "queued", input: { q: 5 }, output: null, steps: [{ name: "a", status: "pending", attempts: 0 }, { name: "b", status: "pending", attempts: 0 }] });
+    for (const n of ["0", "99", "x", "99999999999"]) assert.equal((await call(`/v1/workflows/orders/runs/${n}`, { headers: key })).status, 404, n);
+    assert.equal((await call("/v1/workflows/orders/runs", { method: "POST", headers: key, body: "{" })).status, 400);
+    await q("update users set blocked = true where id = $1", [u.id]); assert.equal((await call("/v1/workflows/orders/runs/6", { headers: key })).status, 403); await q("update users set blocked = false where id = $1", [u.id]);
+  } finally { srv.close(); srv.closeAllConnections(); }
+  await q("insert into workflow_steps (run_id, idx, name, status, attempt, log) select id, 0, 'a', 'failed', 2, '<b>қате</b>' from workflow_runs where service_id = $1 and number = 6", [w.id]);
+  const b = (await raw("/projects/flow/services/orders", undefined, { headers: { cookie } })).body;
+  assert.ok(b.includes("Попыток: 2") && !b.includes("<b>қате</b>") && !/undefined|\[object/.test(b));
+  assert.equal((await post("/projects/flow/services/orders/start", { input: '{"z":1}' }, cookie)).status, 303);
+  assert.equal((await post("/projects/flow/services/orders/start", { input: "{" }, cookie)).status, 400);
+});
+
+test("sandbox: шектер және runner жауабы", async () => {
+  await q("update users set compute_mb = 0");
+  const u = await user(), cookie = await cookieFor(u.email); await P.createProject(u.id, "sbox", "");
+  await assert.rejects(S.createService(u.id, "sbox", { name: "box", type: "sandbox" }), /среду/);
+  const x = await S.createService(u.id, "sbox", { name: "box", type: "sandbox", runtime: "python" });
+  await assert.rejects(S.deployService(u.id, "sbox", "box"), /запускается сам/);
+  for (const i of [{ code: " " }, { code: "a\0" }, { code: "x".repeat(100_001) }, { code: "x", timeout: 61 }, { code: "x", timeout: 0 }, { code: "x", timeout: 1.5 }]) await assert.rejects(S.runSandbox(x, i, "t"), Error, JSON.stringify(i).slice(0, 40));
+  await assert.rejects(S.runSandbox(x, { code: "print(1)" }, "t"), /временно недоступна/);
+  await q("insert into sandbox_runs (service_id, status, source, code, output, exit_code, ms) values ($1,'ok','панель','print(\"<i>\")','<i>',0,12)", [x.id]);
+  const b = (await raw("/projects/sbox/services/box", undefined, { headers: { cookie } })).body;
+  assert.ok(b.includes("12 мс") && !b.includes("<i></") && !/undefined|\[object/.test(b));
 });
 
 test("Про тарифі жадты өзі береді, төмендегенде жұмыс істеп тұрған сервисті өшірмейді", async () => {

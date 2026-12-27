@@ -54,7 +54,7 @@ document.addEventListener("submit", (e) => {
 });
 
 for (const f of document.querySelectorAll("[data-service]")) {
-  const sync = () => { for (const d of f.querySelectorAll("[data-for]")) { d.hidden = !d.dataset.for.split(" ").includes(f.elements.type.value); for (const i of d.querySelectorAll("input")) i.required = !d.hidden; } };
+  const sync = () => { for (const d of f.querySelectorAll("[data-for]")) { d.hidden = !d.dataset.for.split(" ").includes(f.elements.type.value); for (const i of d.querySelectorAll("input")) i.required = !d.hidden && i.dataset.free !== f.elements.type.value; } };
   f.elements.type.addEventListener("change", sync);
   sync();
 }
@@ -398,9 +398,11 @@ if (plist) {
   pick([...body.children].some((r) => r.dataset.on === "on") ? "on" : "all");
 }
 
+// Телефонда құжаттаманың мазмұны жиналып тұрады, мәтін бірден көрінеді.
+if (innerWidth < 961) for (const d of document.querySelectorAll(".docs-nav details")) d.open = false;
 // Ашылмалы мәзірлер (телефондағы және аккаунт): сілтеме басылса не сыртынан түртілсе жабылады.
-for (const box of document.querySelectorAll(".burger,.acct")) {
-  addEventListener("click", (e) => { if (box.open && (e.target.closest("nav a,.acct-menu a") || !box.contains(e.target))) box.open = false; });
+for (const box of document.querySelectorAll(".burger,.acct,.drop")) {
+  addEventListener("click", (e) => { if (box.open && (e.target.closest(".burger nav a,.acct-menu a,.drop-in a") || !box.contains(e.target))) box.open = false; });
   addEventListener("keydown", (e) => { if (e.key === "Escape" && box.open) { box.open = false; box.firstElementChild.focus(); } });
 }
 
