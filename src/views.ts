@@ -52,7 +52,7 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
 
 /** Клиент домендерінде көрсетілетін дербес бет. */
 export const notice = (title: string, body: string) => "<!doctype html>" + html`<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;box-sizing:border-box;font:18px/1.5 system-ui,sans-serif;color:#000;background:#fff}h1{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 8px}p{margin:0;max-width:46ch}a{color:#000}footer{margin-top:32px;font-size:15px}</style>
+<style>body{margin:0;min-height:100vh;display:grid;place-content:center;padding:24px;box-sizing:border-box;font:18px/1.5 system-ui,sans-serif;color:#000;background:#fff}h1{font-size:32px;font-weight:600;letter-spacing:-.03em;line-height:1.15;margin:0 0 8px}p{margin:0;max-width:46ch}a{color:#4330e0}footer{margin-top:32px;font-size:15px}</style>
 <h1>${title}</h1><p>${body}</p><footer><a href="${config.origin}">${B}</a></footer></html>`.s;
 
 /* ---------- Ашық беттер ---------- */
@@ -143,7 +143,7 @@ const askClaude = (prompt: string) => `https://claude.ai/new?${new URLSearchPara
 
 /** Дайын промттар. Сурет – болашақ сайттың нобайы. */
 const IDEAS: { title: string; prompt: string; bg: string; art: Html }[] = [
-  { title: "Сайт-визитка", bg: "#e8ecff", art: html`<circle cx="160" cy="62" r="26" fill="#1f45e6"/><rect x="100" y="100" width="120" height="13" rx="3" fill="#14246b"/><rect x="118" y="122" width="84" height="8" rx="3" fill="#8fa1ee"/><rect x="118" y="142" width="84" height="20" rx="3" fill="#1f45e6"/>`,
+  { title: "Сайт-визитка", bg: "#eceafe", art: html`<circle cx="160" cy="62" r="26" fill="#4330e0"/><rect x="100" y="100" width="120" height="13" rx="3" fill="#1e1468"/><rect x="118" y="122" width="84" height="8" rx="3" fill="#a49bf3"/><rect x="118" y="142" width="84" height="20" rx="3" fill="#4330e0"/>`,
     prompt: `Сделай мне сайт-визитку и опубликуй на ${B}. Сначала спроси имя, профессию, услуги и телефон.` },
   { title: "Магазин с заказами в WhatsApp", bg: "#fff1ee", art: html`<g fill="#fff"><rect x="34" y="42" width="76" height="98" rx="4"/><rect x="122" y="42" width="76" height="98" rx="4"/><rect x="210" y="42" width="76" height="98" rx="4"/></g><path fill="#e8436a" d="M50 62l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#ffb92e" d="M138 62l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#f4703a" d="M226 62l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><g fill="#23683f"><rect x="46" y="118" width="52" height="12" rx="3"/><rect x="134" y="118" width="52" height="12" rx="3"/><rect x="222" y="118" width="52" height="12" rx="3"/></g>`,
     prompt: `Сделай интернет-магазин и опубликуй на ${B}. Заказ должен приходить мне в WhatsApp готовым текстом. Сначала спроси название, товары с ценами и номер WhatsApp.` },
