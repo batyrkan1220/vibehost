@@ -71,7 +71,8 @@ async function connect(cookie: string) {
   assert.equal(a.status, 302);
   const loc = a.headers.location!;
   const anon = await raw(loc);
-  assert.match(anon.headers.location!, /^\/login\?next=/);
+  assert.match(anon.headers.location!, /^\/signup\?next=/, "жаңа адамға тіркелу беті");
+  assert.match((await raw(loc, { headers: { cookie: "known=1" } })).headers.location!, /^\/login\?next=/, "бұрын кірген адамға кіру беті");
   const consent = await raw(loc, { headers: { cookie } });
   assert.equal(consent.status, 200);
   assert.match(consent.headers["content-security-policy"] as string, /form-action 'self' https:\/\/claude\.ai/);
@@ -115,6 +116,24 @@ test("Claude-қа қосу беті: дайын сілтеме дұрыс құр
   assert.ok(!body.includes('style="'), "CSP ішкі стильді бұғаттайды");
   assert.equal((await raw("/assets/video/connect.mp4", { headers: { range: "bytes=0-99" } })).status, 206);
   for (const f of ["style.css", "app.js", "video/connect.mp4"]) assert.match(body, new RegExp(`/assets/${f.replaceAll(".", "\\.")}\\?v=[0-9a-f]{10}"`), f);
+});
+
+test("Claude-тан келген жаңа адам: тіркелу, рұқсат, қайту", async () => {
+  const client = (await registerClient()).body.client_id;
+  const qs = new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: redirect, code_challenge: createHash("sha256").update("v".repeat(43)).digest("base64url"), code_challenge_method: "S256", state: "zz", resource: base + "/mcp" });
+  const loc = (await raw("/authorize?" + qs)).headers.location!, reg = (await raw(loc)).headers.location!;
+  const form = (await raw(reg)).body;
+  assert.match(form, /Claude почти подключён/); assert.match(form, /Создать и продолжить/);
+  assert.doesNotMatch((await raw("/signup")).body, /Claude почти подключён/);
+  const next = new URL(reg, base).searchParams.get("next")!;
+  const bad = await post("/signup", { next, name: "Ж", email: "jana@test.kz", phone: "87011234567", password: "1", terms: "1" });
+  assert.equal(bad.status, 400); assert.match(bad.body, /Claude почти подключён/, "қате болса да жолы жоғалмайды");
+  const ok = await post("/signup", { next, name: "Жаңа", email: "jana@test.kz", phone: "87011234567", password: "password1", terms: "1" });
+  assert.equal(ok.headers.location, next);
+  const cookie = cookieOf(ok);
+  assert.match((await raw(next, { headers: { cookie } })).body, /Разрешить/);
+  const back = new URL((await post("/connect/approve", { id: new URL(next, base).searchParams.get("id")!, answer: "yes" }, cookie)).headers.location!);
+  assert.equal(back.origin + back.pathname, redirect); assert.ok(back.searchParams.get("code")); assert.equal(back.searchParams.get("state"), "zz");
 });
 
 test("MCP: сайтты басынан аяғына дейін шығару", async () => {

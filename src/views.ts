@@ -149,16 +149,19 @@ export const faqPage = (u: User | undefined) => html`<div class="faq-page"><h1>�
 
 const field = (label: string, name: string, attrs: Html, hint?: string) => html`<label>${label}<input name="${name}" ${attrs}>${hint && html`<small>${hint}</small>`}</label>`;
 
-export const registerPage = (v: Record<string, string>, next: string) => html`<div class="form-page"><h1>Создать аккаунт</h1><p>${trial} бесплатно. Дальше хостинг платный, тарифы увидите в панели. Если не продлите, ничего не спишется, сайт просто остановится.</p>
+/** Claude ішінен келген адам қай қадамда тұрғанын көреді. */
+const fromClaude = (next: string) => next.startsWith("/connect/approve");
+const joinSteps = (now: 1 | 2) => html`<ol class="join" aria-label="Подключение Claude, шаг ${now} из 2"><li${now === 1 ? html` aria-current="step"` : html` class="done"`}>Аккаунт ${B}</li><li${now === 2 ? html` aria-current="step"` : ""}>Доступ для Claude</li></ol>`;
+export const registerPage = (v: Record<string, string>, next: string) => html`<div class="form-page">${fromClaude(next) && joinSteps(1)}<h1>Создать аккаунт</h1>${fromClaude(next) && html`<p>Claude почти подключён. Создайте аккаунт ${B}, в нём будут храниться ваши проекты.</p><p class="have">Уже есть аккаунт? <a class="btn line" href="/login?next=${encodeURIComponent(next)}">Войти</a></p>`}<p>${trial} бесплатно. Дальше хостинг платный, тарифы увидите в панели. Если не продлите, ничего не спишется, сайт просто остановится.</p>
 <form method="post" action="/signup"><input type="hidden" name="next" value="${next}">
 ${field("Имя", "name", html`required maxlength="80" autocomplete="name" value="${v.name}"`)}
 ${field("Email", "email", html`required type="email" autocomplete="email" value="${v.email}"`)}
 ${field("Телефон", "phone", html`required type="tel" autocomplete="tel" placeholder="+7 701 123 45 67" value="${v.phone}"`, "Напишем в WhatsApp по вопросам оплаты и помощи")}
 ${field("Пароль", "password", html`required type="password" minlength="8" autocomplete="new-password"`, "Не короче 8 символов")}
 <label class="check"><input type="checkbox" name="terms" value="1" required><span>Принимаю <a href="/terms" target="_blank">условия использования</a> и согласен на <a href="/privacy" target="_blank">обработку персональных данных</a></span></label>
-<button class="btn big">Создать аккаунт</button></form><p>Уже есть аккаунт? <a href="/login?next=${encodeURIComponent(next)}">Войти</a></p></div>`;
+<button class="btn big">${fromClaude(next) ? "Создать и продолжить" : "Создать аккаунт"}</button></form>${!fromClaude(next) && html`<p>Уже есть аккаунт? <a href="/login?next=${encodeURIComponent(next)}">Войти</a></p>`}</div>`;
 
-export const loginPage = (email: string, next: string) => html`<div class="form-page"><h1>Войти</h1><form method="post" action="/login"><input type="hidden" name="next" value="${next}">
+export const loginPage = (email: string, next: string) => html`<div class="form-page">${fromClaude(next) && joinSteps(1)}<h1>Войти</h1>${fromClaude(next) && html`<p>Войдите в ${B}, чтобы закончить подключение Claude.</p>`}<form method="post" action="/login"><input type="hidden" name="next" value="${next}">
 ${field("Email", "email", html`required type="email" autocomplete="email" value="${email}"`)}${field("Пароль", "password", html`required type="password" autocomplete="current-password"`)}
 <button class="btn big">Войти</button></form><p>Нет аккаунта? <a href="/signup?next=${encodeURIComponent(next)}">Создать</a></p>
 <p>Забыли пароль? ${config.whatsapp ? html`<a href="${wa("Здравствуйте! Я забыл пароль. Мой email: ")}">Напишите в WhatsApp</a>, пришлём ссылку для нового.` : "Напишите в поддержку."}</p></div>`;
@@ -282,7 +285,7 @@ ${config.appsEnabled && html`<div><dt>«Сохраняй заказы в баз�
 ${on && html`<details class="again"><summary>Подключить другой аккаунт Claude</summary>${guide(u)}</details>`}</div>`;
 };
 
-export const approvePage = (u: User, id: string, client: string, host: string) => html`<div class="form-page"><h1>Подключить ${client}?</h1><p>Вы вошли как <b>${u.email}</b>. Все сайты, созданные в этом Claude, попадут в этот аккаунт. Приложение просит доступ к его проектам. Оно сможет:</p>
+export const approvePage = (u: User, id: string, client: string, host: string) => html`<div class="form-page">${joinSteps(2)}<h1>Подключить ${client}?</h1><p>Вы вошли как <b>${u.email}</b>. Все сайты, созданные в этом Claude, попадут в этот аккаунт. Приложение просит доступ к его проектам. Оно сможет:</p>
 <ul><li>видеть ваши проекты и файлы;</li><li>создавать проекты и менять файлы;</li><li>публиковать сайты в интернете.</li></ul><p>Доступа к оплате, доменам и паролю у него не будет. После разрешения откроется <b>${host}</b>.</p>
 <form method="post" action="/connect/approve" class="row"><input type="hidden" name="id" value="${id}"><button class="btn big" name="answer" value="yes">Разрешить</button><button class="btn big line" name="answer" value="no">Отказать</button></form></div>`;
 

@@ -56,7 +56,8 @@ const OK: Record<string, string> = {
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
   removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Сервисы проекта сейчас перезапустятся.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
 };
-const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/login?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
+/** Claude-тан алғаш келген адамға бірден тіркелу беті ашылады. */
+const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/${req.path === "/connect/approve" && !U.isKnown(req) ? "signup" : "login"}?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
 const admin = (req: Request, res: Response, next: NextFunction) => (req.user?.is_admin ? next() : void page(req, res, "Страница не найдена", V.errorPage("Страница не найдена", "Проверьте адрес."), { status: 404 }));
 const limit = (minutes: number, max: number, key?: (r: Request) => string) =>
   rateLimit({ windowMs: minutes * 60_000, limit: max, standardHeaders: true, legacyHeaders: false, ...(key && { keyGenerator: key }),

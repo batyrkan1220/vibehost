@@ -93,7 +93,10 @@ export async function startSession(res: Response, userId: string): Promise<void>
   const t = token();
   await q("insert into sessions values ($1,$2, now() + make_interval(days => $3))", [sha256(t), userId, SESSION_DAYS]);
   res.cookie(cookieName, t, { ...cookieOpts, maxAge: SESSION_DAYS * 86400_000 });
+  // Құпия емес белгі: бұл браузерде аккаунт болған. Claude-тан қайта келсе, тіркелу емес, кіру беті ашылады.
+  res.cookie("known", "1", { ...cookieOpts, maxAge: 365 * 86400_000 });
 }
+export const isKnown = (req: Request): boolean => /(?:^|;\s*)known=1(?:;|$)/.test(req.headers.cookie ?? "");
 export async function endSession(req: Request, res: Response): Promise<void> {
   const t = sessionToken(req);
   if (t) await q("delete from sessions where token_hash = $1", [sha256(t)]);
