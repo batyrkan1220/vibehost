@@ -372,14 +372,14 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   let seen = false, held = false, run = 0, mine = 0;
   new IntersectionObserver((all) => { const part = all.at(-1).intersectionRatio; if (part >= 0.6) seen = true; else if (part <= 0.15 && seen) { seen = false; run++; } }, { threshold: [0, 0.15, 0.6, 0.65] }).observe(stage);
   pause.hidden = false;
-  pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; });
+  pause.addEventListener("click", () => { held = !held; pause.lastElementChild.textContent = held ? "Продолжить" : "Пауза"; pause.classList.toggle("held", held); });
   // Уақыт тек көрініс жүріп тұрғанда өтеді. fn 0-ден 1-ге дейінгі үлесін алады.
   const play = async (ms, fn) => { let t = 0, last = performance.now(); while (t < ms) { await new Promise(requestAnimationFrame); if (run !== mine) throw AGAIN; const now = performance.now(); if (!held && seen && !document.hidden) { t += Math.min(50, now - last); fn?.(Math.min(1, t / ms)); } last = now; } };
   const step = (n) => [steps, segs].forEach((all) => all.forEach((x, i) => (x.className = i < n ? "done" : i === n ? "now" : "")));
   const send = async (w) => { if (small.matches) return play(250); w.classList.add("run"); await play(800, (p) => w.style.setProperty("--x", p * p * (3 - 2 * p))); w.classList.remove("run"); };
   (async () => {
     for (;;) try {
-      mine = run; stage.classList.add("playing"); for (const w of ways) w.classList.remove("run"); [me, ai, ...files, ...rows].forEach((x) => x.classList.remove("on", "go")); box.className = "h-box h-site"; made.classList.remove("said", "down", "press"); tap.classList.remove("hit"); chat.className = "h-box h-chat"; draft.textContent = ""; me.textContent = ask;
+      mine = run; stage.classList.add("playing"); for (const w of ways) w.classList.remove("run"); [me, ai, ...files, ...rows].forEach((x) => x.classList.remove("on", "go")); box.className = "h-box h-site"; made.classList.remove("said"); tap.classList.remove("hit"); chat.className = "h-box h-chat"; draft.textContent = ""; me.textContent = ask;
       step(0); await play(500);
       await play(1500, (p) => (draft.textContent = ask.slice(0, Math.ceil(p * ask.length))));
       await play(350); draft.textContent = ""; chat.classList.add("sent"); me.classList.add("on"); await play(550); ai.classList.add("on"); await play(350);
@@ -388,7 +388,7 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       for (const r of rows) { r.classList.add("go"); await play(760); r.classList.remove("go"); r.classList.add("on"); }
       await play(900); await send(ways[1]); step(2); url.textContent = ""; box.classList.add("typed");
       await play(500, (p) => (url.textContent = link.slice(0, Math.ceil(p * link.length)))); box.classList.add("on");
-      await play(2200); made.classList.add("press"); await play(260); made.classList.remove("press"); made.classList.add("down"); await play(1900); tap.classList.add("hit"); await play(500); made.classList.add("said"); await play(3500);
+      await play(1900); tap.classList.add("hit"); await play(500); made.classList.add("said"); await play(3500);
     } catch (e) { if (e !== AGAIN) throw e; }
   })();
 }
