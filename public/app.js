@@ -2,9 +2,10 @@ for (const a of document.querySelectorAll(".side nav a")) if (!a.hash && (locati
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
+  const label = b.dataset.label ??= b.textContent;
   try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Скопировано"; }
-  catch { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Нажмите Ctrl+C"; }
-  setTimeout(() => (b.textContent = "Копировать"), 2000);
+  catch { if (b.previousElementSibling?.matches("code")) { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Нажмите Ctrl+C"; } else getSelection().selectAllChildren(b); }
+  setTimeout(() => (b.textContent = label), 2000);
 });
 document.addEventListener("submit", (e) => {
   const q = e.target.dataset.confirm;
@@ -56,8 +57,15 @@ if (tour) {
   const at = (li) => Number(li.dataset.at);
   tour.addEventListener("timeupdate", () => { const now = steps.findLast((s) => tour.currentTime >= at(s) - 0.05); for (const s of steps) s.classList.toggle("now", s === now); });
   for (const s of steps) s.addEventListener("click", (e) => { if (e.target.closest("a, button")) return; tour.currentTime = at(s) + 0.05; tour.play(); });
-  // Қозғалысты азайтуды сұраған адамға видео өзі қосылмайды.
-  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) tour.play().catch(() => {});
+  // GIF сияқты өзі айналады. Браузер бөгесе (мысалы, iPhone үнемдеу режимі), бет көрінгенде не алғаш түрткенде қайта қосамыз.
+  // Қозғалысты азайтуды сұраған адамға тек сурет тұрады, қадамды басса ғана жүреді.
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { tour.removeAttribute("autoplay"); tour.pause(); }
+  else {
+    const go = () => { if (tour.paused && !document.hidden) tour.play().catch(() => {}); };
+    for (const e of ["visibilitychange", "pointerdown", "touchstart", "scroll"]) document.addEventListener(e, go, { passive: true });
+    tour.addEventListener("canplay", go);
+    go();
+  }
 }
 
 // «Создать» басылса, жасыру тұрған форма ашылады.

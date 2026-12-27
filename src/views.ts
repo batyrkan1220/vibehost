@@ -161,11 +161,13 @@ export const connectPage = (u: User | undefined, connected: boolean) => html`<di
 ${connected && html`<p class="flash ok">Claude подключён. Можно сразу перейти к примерам ниже.</p>`}
 <section class="guide"><div class="guide-text"><h1>Создавайте сайты прямо в Claude</h1>
 <ol class="tour">
-<li data-at="0"><b>Откройте Connectors в Claude</b><span>Раздел Plugins в меню или <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">claude.ai/customize/connectors</a></span></li>
-<li data-at="3"><b>Добавьте коннектор</b><span>Add, затем Add custom connector. Вставьте ссылку, имя <i>${B}</i></span>${copyBox(config.mcpUrl.href)}</li>
-<li data-at="11.6"><b>Войдите и разрешите доступ</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
-<li data-at="16.3"><b>Напишите, какой сайт нужен</b><span>Claude сделает его и пришлёт ссылку</span></li></ol></div>
-<div class="film-col"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" muted loop playsinline controls preload="metadata" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video><figcaption>25 секунд, без звука. Нажмите на шаг, чтобы посмотреть его. Окно Claude показано схематично.</figcaption></figure><p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a><small>Самый быстрый способ: кнопка выполнит шаги 1 и 2, останется проверить поля и нажать Add</small></p></div></section>
+<li data-at="0"><b>Откройте «Плагины» в Claude</b><span>Пункт в меню слева или <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">claude.ai/customize/connectors</a></span></li>
+<li data-at="3"><b>Добавьте пользовательский коннектор</b><span>Назовите его ${B} и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></span></li>
+<li data-at="11.6"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
+<li data-at="16.3"><b>Напишите, какой сайт нужен</b><span>Claude сделает его и пришлёт ссылку</span></li></ol>
+<p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a></p></div>
+<figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure></section>
+<p class="fine">Кнопка сразу выполнит шаги 1 и 2: останется проверить поля и нажать «Добавить». Окно Claude в видео показано схематично. Если у вас английский интерфейс, ищите Plugins, Add и Add custom connector.</p>
 <section class="ideas-wrap" id="ideas"><h2>С чего начать</h2><p>Выберите пример. Claude откроется с готовым текстом и сам задаст вопросы.</p><ul class="ideas">${IDEAS.map((x) => html`<li><svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="${x.bg}"/>${x.art}</svg><h3>${x.title}</h3><p>${x.prompt}</p><div class="row"><a class="btn" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">Открыть в Claude</a><button type="button" class="btn line" data-copy="${x.prompt}">Копировать</button></div></li>`)}</ul></section>
 <section><h2>Что ещё можно попросить</h2><dl class="say-list">
 <div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
@@ -174,10 +176,10 @@ ${connected && html`<p class="flash ok">Claude подключён. Можно с
 <div><dt>«Какие у меня сайты?»</dt><dd>Покажет список со ссылками.</dd></div>
 ${config.appsEnabled && html`<div><dt>«Сохраняй заказы в базу»</dt><dd>Добавит базу данных и серверный код, если они включены для вас.</dd></div>`}</dl></section>
 <section class="trouble" id="help"><h2>Если не получается</h2>
-<details><summary>Claude не видит ${B} в чате</summary><p>В окне чата нажмите «+», откройте Connectors и включите ${B}. Затем повторите просьбу.</p></details>
-<details><summary>Claude спрашивает разрешение на каждое действие</summary><p>Это обычная защита. Нажмите Allow. Если доверяете ${B}, выберите Allow always, и вопросов станет меньше.</p></details>
+<details><summary>Claude не видит ${B} в чате</summary><p>В окне чата нажмите «+», откройте «Коннекторы» (Connectors) и включите ${B}. Затем повторите просьбу.</p></details>
+<details><summary>Claude спрашивает разрешение на каждое действие</summary><p>Это обычная защита. Нажмите «Разрешить» (Allow). Если доверяете ${B}, выберите «Разрешать всегда» (Allow always), и вопросов станет меньше.</p></details>
 <details><summary>Не добавляется новый коннектор</summary><p>На бесплатном тарифе Claude доступен только один свой коннектор. Удалите старый или перейдите на платный тариф Claude.</p></details>
-<details><summary>Страница входа долго открывается или выдаёт ошибку</summary><p>Откройте <a href="/">главную страницу ${B}</a>, дождитесь загрузки и нажмите Connect в Claude ещё раз.</p></details>
+<details><summary>Страница входа долго открывается или выдаёт ошибку</summary><p>Откройте <a href="/">главную страницу ${B}</a>, дождитесь загрузки и нажмите «Подключить» (Connect) в Claude ещё раз.</p></details>
 <details><summary>Я работаю в Claude Code</summary><p>Выполните команду, затем введите /mcp и войдите:</p>${copyBox(`claude mcp add --transport http ${B.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${config.mcpUrl.href}`)}</details></section>
 ${connected && html`<form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn line">Отключить Claude</button></form>`}</div>`;
 
