@@ -1,18 +1,21 @@
 import http from "node:http";
+import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import type { Request, Response } from "express";
 import { config } from "./config.js";
 import { one } from "./db.js";
 import { ext, MIME } from "./projects.js";
 import { PORT } from "./services.js";
-import { countVisit } from "./stats.js";
+import { countBytes, countVisit } from "./stats.js";
+import type { PlanId } from "./plans.js";
+import { MB, thisMonth, trafficState } from "./usage.js";
 import { notice } from "./views.js";
 
-interface Site { id: string; version: string | null; blocked: boolean; active: boolean; has_web: boolean; container: string | null; named: boolean; paused: boolean; paused_text: string }
+interface Site { id: string; user_id: string; plan: PlanId; is_admin: boolean; traffic: number; version: string | null; blocked: boolean; active: boolean; has_web: boolean; container: string | null; named: boolean; paused: boolean; paused_text: string }
 
 /** $2 берілсе, сол атаулы web service, әйтпесе жобадағы ең бірінші ашылғаны. */
 const lookup = (where: string) => `
-  select p.id, p.paused, p.paused_text, p.active_version_id as version, p.blocked or u.blocked as blocked,
+  select p.id, p.user_id, u.plan, u.is_admin, coalesce((select bytes from traffic where user_id = u.id and month = $3::date), 0)::float8 as traffic, p.paused, p.paused_text, p.active_version_id as version, p.blocked or u.blocked as blocked,
          greatest(u.trial_ends_at, u.paid_until) > now() as active,
          w.id is not null as has_web, w.container, $2::text is not null as named
   from projects p join users u on u.id = p.user_id
@@ -21,11 +24,11 @@ const lookup = (where: string) => `
 
 async function find(host: string): Promise<Site | undefined> {
   const suffix = "." + config.sitesDomain;
-  if (!host.endsWith(suffix)) return one<Site>(lookup("p.id = (select project_id from domains where domain = $1 and verified_at is not null)"), [host, null]);
+  if (!host.endsWith(suffix)) return one<Site>(lookup("p.id = (select project_id from domains where domain = $1 and verified_at is not null)"), [host, null, thisMonth()]);
   const label = host.slice(0, -suffix.length);
   const i = label.indexOf("--");
-  if (i < 0) return one<Site>(lookup("p.slug = $1"), [label, null]);
-  const s = await one<Site>(lookup("p.slug = $1"), [label.slice(i + 2), label.slice(0, i)]);
+  if (i < 0) return one<Site>(lookup("p.slug = $1"), [label, null, thisMonth()]);
+  const s = await one<Site>(lookup("p.slug = $1"), [label.slice(i + 2), label.slice(0, i), thisMonth()]);
   return s?.has_web ? s : undefined;
 }
 
@@ -35,9 +38,10 @@ const goesToService = (s: Site, path: string) => s.named || (s.has_web && (!s.ve
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
 const strip = (h: http.IncomingHttpHeaders) => Object.fromEntries(Object.entries(h).filter(([k]) => !HOP.has(k)));
 
-function proxy(req: Request, res: Response, container: string): void {
+function proxy(req: Request, res: Response, container: string, userId: string): void {
   const up = http.request({ host: container, port: PORT, method: req.method, path: req.originalUrl, headers: { ...strip(req.headers), "x-forwarded-for": req.ip ?? "", "x-forwarded-proto": req.protocol, "x-forwarded-host": req.hostname }, timeout: 100_000 }, (r) => {
     res.writeHead(r.statusCode ?? 502, strip(r.headers) as http.OutgoingHttpHeaders);
+    r.on("data", (d: Buffer) => countBytes(userId, d.length));
     r.pipe(res);
     r.on("error", () => res.destroy());
   });
@@ -55,7 +59,7 @@ export async function proxyUpgrade(req: http.IncomingMessage, socket: Duplex, he
   socket.on("error", () => socket.destroy());
   const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(":")[0]!.toLowerCase();
   const s = await find(host);
-  if (!s || s.blocked || !s.active || !s.container || !goesToService(s, (req.url ?? "/").split("?")[0]!)) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+  if (!s || s.blocked || !s.active || s.paused || trafficState(s) === "stop" || !s.container || !goesToService(s, (req.url ?? "/").split("?")[0]!)) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
   const up = http.request({ host: s.container, port: PORT, method: "GET", path: req.url, headers: req.headers });
   up.on("error", () => socket.destroy());
   up.on("response", () => socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"));
@@ -65,7 +69,7 @@ export async function proxyUpgrade(req: http.IncomingMessage, socket: Duplex, he
     if (peerHead.length) socket.write(peerHead);
     if (head.length) peer.write(head);
     peer.on("error", () => socket.destroy()).on("close", () => socket.destroy());
-    socket.on("close", () => peer.destroy());
+    socket.on("close", () => { countBytes(s.user_id, (peer as Socket).bytesRead ?? 0); peer.destroy(); });
     peer.pipe(socket).pipe(peer);
   });
   up.end();
@@ -110,8 +114,10 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
   if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
   if (site.paused) return page(503, "Сайт временно закрыт", site.paused_text || "Скоро откроемся снова.");
+  const load = trafficState(site);
+  if (load === "stop") return page(503, "Сайт временно остановлен", "Закончился трафик на этот месяц. Владелец может увеличить тариф.");
   if (goesToService(site, sitePath)) {
-    return site.container ? proxy(req, res, site.container) : page(503, "Сервис ещё не запущен", "Владелец его готовит. Загляните позже.");
+    return site.container ? proxy(req, res, site.container, site.user_id) : page(503, "Сервис ещё не запущен", "Владелец его готовит. Загляните позже.");
   }
   if (req.method !== "GET" && req.method !== "HEAD") return void res.status(405).set("Allow", "GET, HEAD").end();
   if (!site.version) return page(404, "Сайт ещё не опубликован", "Владелец его готовит. Загляните позже.");
@@ -142,6 +148,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
     if (!f) return page(404, "Страница не найдена", "Её удалили или она переехала на другой адрес.");
   }
 
+  if (load === "heavy" && f.data.length >= MB) return page(503, "Файл временно недоступен", "У сайта закончился трафик на этот месяц.");
   if (status === 200 && ext(name) === "html") countVisit(req, site.id, name);
   res.status(status).set({
     "Content-Type": MIME[ext(name)] ?? "application/octet-stream",
@@ -155,7 +162,9 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   if (range === -1) return void res.status(416).set("Content-Range", `bytes */${f.data.length}`).end();
   if (Array.isArray(range) && range.type === "bytes" && range.length === 1) {
     const { start, end } = range[0]!;
+    if (req.method === "GET") countBytes(site.user_id, end + 1 - start);
     return void res.status(206).set("Content-Range", `bytes ${start}-${end}/${f.data.length}`).send(f.data.subarray(start, end + 1));
   }
   res.send(f.data);
+  if (req.method === "GET" && res.statusCode !== 304) countBytes(site.user_id, f.data.length);
 }

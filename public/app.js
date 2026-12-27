@@ -114,3 +114,10 @@ for (const f of document.querySelectorAll("[data-pay]")) {
   const sum = () => { const m = Number(e.months.value) || 0; e.amount.placeholder = String(Number(e.plan.selectedOptions[0].dataset.price) * (m - Math.floor(m / 12) * 2)); };
   e.plan.addEventListener("change", sum); e.months.addEventListener("input", sum); sum();
 }
+
+// Пакет мерзім ортасында қосылса, қалған күнге ғана есептейді.
+for (const f of document.querySelectorAll("[data-extras]")) {
+  const e = f.elements, d = f.dataset;
+  const sum = () => { e.amount.placeholder = String(Math.max(0, Math.round((((e.memory.value - d.mem) * d.pmem + (e.database.value - d.db) * d.pdb) * d.extras) / 30))); };
+  e.memory.addEventListener("input", sum); e.database.addEventListener("input", sum); sum();
+}

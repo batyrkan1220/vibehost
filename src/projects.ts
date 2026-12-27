@@ -5,6 +5,7 @@ import { domainToASCII } from "node:url";
 import type { PoolClient } from "pg";
 import { config } from "./config.js";
 import { limits, type PlanId } from "./plans.js";
+import { diskOf, MB } from "./usage.js";
 import { audit, one, pool, q, tx, type Db } from "./db.js";
 import { fmtSize, sha256, token, UserError } from "./util.js";
 
@@ -86,6 +87,13 @@ export async function listProjects(userId: string) {
   );
 }
 
+/** Қай жоба қанша орын алып тұр. Жобалар арасында ортақ файл екеуінде де көрінеді. */
+export const projectDisk = (userId: string) =>
+  q<{ slug: string; title: string; size: number; versions: number }>(
+    `select p.slug, p.title, (select count(*)::int from versions where project_id = p.id) as versions, (select coalesce(sum(size),0)::float8 from blobs where hash in (
+       select hash from draft_files where project_id = p.id union select f.hash from version_files f join versions v on v.id = f.version_id where v.project_id = p.id)) as size
+     from projects p where user_id = $1 order by size desc`, [userId]);
+
 export async function createProject(userId: string, slugIn: string, titleIn: string): Promise<Project> {
   const slug = cleanSlug(slugIn);
   const title = titleIn.trim().slice(0, 100) || slug;
@@ -126,6 +134,8 @@ async function putFiles(p: Project, files: FileInput[], c: PoolClient): Promise<
   const t = await one("select count(*)::int n, coalesce(sum(b.size),0)::bigint::float8 size from draft_files d join blobs b using (hash) where project_id = $1", [p.id], c);
   if (t.n > config.maxFiles) throw new UserError(`В проекте может быть не больше ${config.maxFiles} файлов`);
   if (t.size > config.maxProjectBytes) throw new UserError(`Размер проекта превышает лимит ${fmtSize(config.maxProjectBytes)}`);
+  const lim = limits((await one<{ plan: PlanId; is_admin: boolean }>("select plan, is_admin from users where id = $1", [p.user_id], c))!);
+  if ((await diskOf(p.user_id, c)) > lim.diskMb * MB) throw new UserError(`Место на тарифе «${lim.name}» закончилось: ${fmtSize(lim.diskMb * MB)} вместе со старыми версиями. Очистите старые версии или смените тариф: ${config.origin}/plan`);
 }
 
 export async function writeFiles(userId: string, slug: string, files: FileInput[]): Promise<void> {
@@ -285,6 +295,15 @@ export async function rollback(userId: string, slug: string, number?: number): P
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await audit(userId, "возврат к версии", `${p.slug} v${v.number}`, c);
     return { project: p, number: v.number };
+  });
+}
+
+/** Ескі нұсқаларды өшіріп, орын босатады. Сайттағы нұсқа мен соңғы екеуі қалады. */
+export async function trimVersions(userId: string, slug: string): Promise<void> {
+  await tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    const r = await q("delete from versions where project_id = $1 and id is distinct from $2 and number not in (select number from versions where project_id = $1 order by number desc limit 2) returning id", [p.id, p.active_version_id], c);
+    if (r.length) await audit(userId, "старые версии удалены", `${p.slug}: ${r.length}`, c);
   });
 }
 

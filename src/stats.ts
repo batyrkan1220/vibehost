@@ -2,11 +2,16 @@ import { createHmac } from "node:crypto";
 import type { Request } from "express";
 import { config } from "./config.js";
 import { q, tx } from "./db.js";
+import { thisMonth } from "./usage.js";
 
 const BOT = /bot|crawl|spider|slurp|preview|monitor|curl|wget|python|headless|lighthouse|facebookexternalhit|okhttp|axios|node-fetch|^$/i;
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Almaty" }).format(new Date());
 let pages = new Map<string, number>();
 let people = new Set<string>();
+let bytes = new Map<string, number>();
+
+/** Клиент сайттары жіберген көлем. */
+export const countBytes = (userId: string, n: number): void => void bytes.set(userId, (bytes.get(userId) ?? 0) + n);
 
 /** Беттің ашылуын санайды. IP сақталмайды: тек бір күндік, қайтарып анықтауға келмейтін белгі. */
 export function countVisit(req: Request, projectId: string, path: string): void {
@@ -21,6 +26,11 @@ export function countVisit(req: Request, projectId: string, path: string): void 
 
 /** Жадтағы санды базаға жинап жазады: әр кірген адамға бөлек сұрау жібермейміз. */
 export async function flushVisits(): Promise<void> {
+  if (bytes.size) {
+    const b = [...bytes]; bytes = new Map();
+    await q(`insert into traffic select x.id, $3::date, x.n from unnest($1::bigint[], $2::bigint[]) x(id, n) join users u on u.id = x.id order by 1
+      on conflict (user_id, month) do update set bytes = traffic.bytes + excluded.bytes`, [b.map((r) => r[0]), b.map((r) => r[1]), thisMonth()]);
+  }
   if (!pages.size) return;
   const p = [...pages].map(([k, n]) => [...(JSON.parse(k) as string[]), n]), w = [...people].map((k) => JSON.parse(k) as string[]);
   pages = new Map(); people = new Set();

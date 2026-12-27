@@ -9,6 +9,7 @@ import http from "node:http";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { pack } from "tar-stream";
+import { dbState } from "./usage.js";
 import { config } from "./config.js";
 import { parseCron } from "./cron.js";
 import { one, pool, q } from "./db.js";
@@ -250,15 +251,18 @@ async function checkDatabases(rows: Row[]): Promise<void> {
   for (const s of rows.filter((r) => r.type === "postgres" && r.should_run && r.container)) {
     try {
       const size = Number(await psql(s.container!, "select pg_database_size('app')"));
-      const limit = config.dbMaxMb * 1024 * 1024;
-      const over = size > limit;
       await q("update services set db_bytes = $2 where id = $1", [s.id, size]);
-      if (over !== Number(s.db_bytes) > limit) {
+      const a = (await one<{ packs: number; excess: number; locked: boolean }>(
+        `select u.extra_db as packs, x.db_locked as locked, (select coalesce(sum(greatest(0, y.db_bytes - $2::bigint)),0)::float8 from services y join projects r on r.id = y.project_id where r.user_id = u.id and y.type = 'postgres') as excess
+         from services x join projects p on p.id = x.project_id join users u on u.id = p.user_id where x.id = $1`, [s.id, config.dbMaxMb * 1024 * 1024]))!;
+      const st = dbState(size, a.excess, a.packs), over = st !== "ok";
+      if (over !== a.locked) {
         await psql(s.container!, `alter role app ${over ? "set default_transaction_read_only = on" : "reset default_transaction_read_only"}`);
         if (over) await psql(s.container!, "select count(pg_terminate_backend(pid)) from pg_stat_activity where usename = 'app'");
-        await setStatus(s.id, "live", over ? `База больше ${config.dbMaxMb} МБ и работает только на чтение. Напишите в поддержку, чтобы увеличить лимит.` : "");
+        await q("update services set db_locked = $2 where id = $1", [s.id, over]);
+        await setStatus(s.id, "live", over ? "Место в базе закончилось, она работает только на чтение. Данные целы. Добавьте место на странице «Тариф»." : "");
       }
-      if (size > limit * 2) await q("update services set suspended = true where id = $1", [s.id]);
+      if (st === "stop") await q("update services set suspended = true where id = $1", [s.id]);
 
       const dir = join(config.clientBackupsDir, s.id);
       const file = join(dir, `${day}.dump`);

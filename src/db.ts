@@ -239,6 +239,12 @@ const migrations: string[] = [
     add wants_plan text, add wants_months int, add wants_at timestamptz;
   update users set plan = 'business' where paid_until is not null;
   alter table payments add plan text not null default '';`,
+  `alter table users add extra_mem int not null default 0, add extra_db int not null default 0, add wants_extra text;
+  alter table payments drop constraint if exists payments_months_check;
+  alter table payments add constraint payments_months_check check (months between 0 and 24);
+  alter table services add db_locked boolean not null default false;
+  -- Жобаға емес, клиентке байланған: жобаны өшіріп қайта ашқанмен, шек жаңармайды.
+  create table traffic (user_id bigint not null references users on delete cascade, month date not null, bytes bigint not null, primary key (user_id, month));`,
 ];
 
 export async function migrate(): Promise<void> {

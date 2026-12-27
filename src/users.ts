@@ -2,10 +2,11 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { config } from "./config.js";
-import { isPaidPlan, PLANS, priceFor, type PlanId } from "./plans.js";
+import { isPaidPlan, monthly, PLANS, priceFor, type PlanId } from "./plans.js";
 import * as S from "./services.js";
+import { diskOf, MB } from "./usage.js";
 import { audit, one, q, tx, type Db } from "./db.js";
-import { fmtDate, plural, sha256, token, UserError } from "./util.js";
+import { fmtDate, plural, sha256, token, UserError, fmtSize } from "./util.js";
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
 const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -26,6 +27,9 @@ export interface User {
   wants_plan: PlanId | null;
   wants_months: number | null;
   wants_at: Date | null;
+  wants_extra: "memory" | "database" | null;
+  extra_mem: number;
+  extra_db: number;
   claude?: ClaudeState;
 }
 /** on: қосулы, lost: бұрын қосылған, мерзімі біткен, off: қосылмаған не өзі ажыратқан. */
@@ -156,19 +160,52 @@ async function mustFit(u: User, plan: PlanId, c: Db): Promise<void> {
   const p = PLANS[plan];
   const n = (await one("select count(*)::int n from projects where user_id = $1", [u.id], c)).n;
   if (n > p.projects) throw new UserError(`У клиента сайтов: ${n}, а на тарифе «${p.name}» доступно ${p.projects}. Пусть удалит лишние или возьмёт тариф выше`);
+  const disk = await diskOf(u.id, c);
+  if (disk > p.diskMb * MB) throw new UserError(`Файлы клиента занимают ${fmtSize(disk)}, а на тарифе «${p.name}» ${fmtSize(p.diskMb * MB)}. Пусть очистит старые версии или возьмёт тариф выше`);
   if (!p.domain && (await one("select 1 from domains d join projects p on p.id = d.project_id where p.user_id = $1", [u.id], c))) throw new UserError(`У клиента подключён свой домен, на тарифе «${p.name}» его нет. Пусть отключит домен или возьмёт тариф выше`);
+}
+
+const checkAmount = (n: number) => { if (!Number.isInteger(n) || n < 0 || n > 100_000_000) throw new UserError("Проверьте сумму"); return n; };
+
+/** «Про» пакеттері. Мерзім ортасында қосылса, қалған күнге ғана төлейді. */
+export async function setExtras(userId: string, i: { memory: number; database: number; amount?: number | undefined }, adminId: string): Promise<void> {
+  for (const n of [i.memory, i.database]) if (!Number.isInteger(n) || n < 0 || n > 64) throw new UserError("Укажите число пакетов от 0 до 64");
+  await tx(async (c) => {
+    await q("select pg_advisory_xact_lock(727275)", [], c);
+    const u = await one<User>("select * from users where id = $1 for update", [userId], c);
+    if (!u) throw new UserError("Клиент не найден");
+    if (u.plan !== "pro" || !plan(u).active) throw new UserError("Пакеты можно добавить только к действующему тарифу «Про»");
+    const mb = PLANS.pro.computeMb + i.memory * 1024;
+    if (mb < (await S.usedMb(userId, c))) throw new UserError("Клиент уже использует больше памяти. Пусть сначала удалит лишние сервисы");
+    const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1", [userId], c)).n;
+    if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ. Сначала увеличьте сервер`);
+    const next = { extra_mem: i.memory, extra_db: i.database };
+    const amount = checkAmount(i.amount ?? extraPrice(u, next));
+    await q("update users set extra_mem = $1, extra_db = $2, compute_mb = $3, wants_extra = null where id = $4", [i.memory, i.database, mb, userId], c);
+    if (amount) await q("insert into payments (user_id, months, amount_kzt, paid_until, recorded_by, plan) values ($1,0,$2,$3,$4,'extra')", [userId, amount, u.paid_until, adminId], c);
+    await audit(adminId, "пакеты изменены", `${u.email}: память +${i.memory} ГБ, база +${i.database * 5} ГБ, ${amount} ₸`, c);
+  });
+}
+/** Мерзім соңына дейін қосымша төленетін сома. */
+export const extraPrice = (u: User, next: { extra_mem: number; extra_db: number }) =>
+  Math.max(0, Math.round(((monthly("pro", next) - monthly("pro", u)) * plan(u).daysLeft) / 30));
+
+export async function requestExtra(userId: string, kind: string): Promise<void> {
+  if (kind !== "memory" && kind !== "database") throw new UserError("Выберите пакет");
+  if (!(await one("update users set wants_extra = $1 where id = $2 and plan = 'pro' returning id", [kind, userId]))) throw new UserError("Пакеты доступны на тарифе «Про»");
 }
 
 export async function recordPayment(userId: string, i: { plan: string; months: number; amount?: number | undefined }, adminId: string): Promise<Date> {
   const { plan: id, months } = i;
   if (!isPaidPlan(id)) throw new UserError("Выберите тариф");
   if (!Number.isInteger(months) || months < 1 || months > 24) throw new UserError("Укажите от 1 до 24 месяцев");
-  const amount = i.amount ?? priceFor(id, months);
-  if (!Number.isInteger(amount) || amount < 0 || amount > 100_000_000) throw new UserError("Проверьте сумму");
   return tx(async (c) => {
     await q("select pg_advisory_xact_lock(727275)", [], c);
     const u = await one<User>("select * from users where id = $1 for update", [userId], c);
     if (!u) throw new UserError("Клиент не найден");
+    // Пакеттер тек «Про» ішінде: басқа тарифке ауысса, бірге тоқтайды.
+    const extra = id === "pro" && u.plan === "pro" ? { extra_mem: u.extra_mem, extra_db: u.extra_db } : { extra_mem: 0, extra_db: 0 };
+    const amount = checkAmount(i.amount ?? priceFor(id, months, extra));
     await mustFit(u, id, c);
     let mb = u.compute_mb;
     if (id !== u.plan) {
@@ -181,10 +218,10 @@ export async function recordPayment(userId: string, i: { plan: string; months: n
     }
     // Тариф ауысса, қалған күндер бағасына қарай қайта есептеледі: арзан жылдық қымбат тарифке тегін айналмайды.
     const now = Date.now(), left = u.paid_until ? Math.max(0, u.paid_until.getTime() - now) : 0;
-    const rate = u.plan === id || !PLANS[u.plan].price ? 1 : PLANS[u.plan].price / PLANS[id].price;
+    const rate = u.plan === id || !PLANS[u.plan].price ? 1 : monthly(u.plan, u) / monthly(id, extra);
     const from = new Date(Math.max(now + left * rate, u.trial_ends_at.getTime()));
     const until = (await one<{ d: Date }>("select $1::timestamptz + make_interval(months => $2) as d", [from, months], c))!.d;
-    await q("update users set plan = $1, paid_until = $2, compute_mb = $3, wants_plan = null, wants_months = null, wants_at = null where id = $4", [id, until, mb, userId], c);
+    await q("update users set plan = $1, paid_until = $2, compute_mb = $3, wants_plan = null, wants_months = null, wants_at = null, extra_mem = $5, extra_db = $6 where id = $4", [id, until, mb, userId, extra.extra_mem, extra.extra_db], c);
     await q("insert into payments (user_id, months, amount_kzt, paid_until, recorded_by, plan) values ($1,$2,$3,$4,$5,$6)", [userId, months, amount, until, adminId, id], c);
     await audit(adminId, "оплата отмечена", `клиент #${userId}, ${PLANS[id].name}, ${months} мес., ${amount} ₸`, c);
     return until;

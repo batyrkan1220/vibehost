@@ -170,3 +170,30 @@ test("Про тарифі жадты өзі береді, төмендегенд
   await q("update users set compute_mb = 1024 where id = $1", [a.id]);
   await assert.rejects(U2.recordPayment(v.id, { plan: "pro", months: 1 }, a.id), /не хватает памяти/);
 });
+
+test("«Про» пакеттері: бағасы, жады шегі, база орны", async () => {
+  const U2 = await import("../src/users.js"), { dbState, GB, MB, usage } = await import("../src/usage.js"), { monthly, priceFor } = await import("../src/plans.js");
+  await q("update users set compute_mb = 0, plan = 'trial', paid_until = null, extra_mem = 0, extra_db = 0"); await q("delete from services");
+  const u = await user(0), a = await user(0), row = async () => (await one("select * from users where id = $1", [u.id])) as any;
+  await assert.rejects(U2.setExtras(u.id, { memory: 1, database: 0 }, a.id), /«Про»/);
+  await q("update users set trial_ends_at = now() where id = $1", [u.id]);
+  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
+  await U2.requestExtra(u.id, "memory");
+  const days = U2.plan(await row()).daysLeft;
+  await U2.setExtras(u.id, { memory: 1, database: 1 }, a.id);
+  let r = await row();
+  assert.deepEqual([r.compute_mb, r.extra_mem, r.extra_db, r.wants_extra], [2048, 1, 1, null]);
+  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, Math.round((14980 * days) / 30));
+  assert.equal(monthly("pro", r), 34970); assert.equal(priceFor("pro", 12, r), 349700);
+  await assert.rejects(U2.setExtras(u.id, { memory: 2, database: 1 }, a.id), /увеличьте сервер/);
+  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
+  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, 34970, "ұзартқанда пакет те төленеді");
+  await P.createProject(u.id, "pack", "P"); await S.createService(u.id, "pack", { name: "db", type: "postgres" });
+  assert.equal((await usage(await row())).find((m) => m.key === "db")!.limit, 512 * MB + 5 * GB);
+  assert.equal((await usage(await row())).find((m) => m.key === "memory")!.used, 256 * MB);
+  assert.deepEqual([dbState(500 * MB, 0, 0), dbState(600 * MB, 88 * MB, 0), dbState(600 * MB, 88 * MB, 1), dbState(6 * GB, 5.5 * GB, 1), dbState(7 * GB, 6.5 * GB, 1)], ["ok", "readonly", "ok", "readonly", "stop"]);
+  await q("delete from services");
+  await U2.recordPayment(u.id, { plan: "business", months: 1 }, a.id);
+  r = await row();
+  assert.deepEqual([r.compute_mb, r.extra_mem, r.extra_db], [0, 0, 0]);
+});

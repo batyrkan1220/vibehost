@@ -424,3 +424,40 @@ test("тарифтер: шектеу, өтінім, төлем, қалған к�
   assert.ok((await one("select trial_ends_at > now() + interval '20 days' as ok from users where id = $1", [n.id])).ok);
   for (const p of [`/admin/users/${n.id}/trial`, `/admin/users/${n.id}/pay`]) assert.equal((await post(p, { plan: "pro", months: "12" }, n.cookie)).status, 404);
 });
+
+test("ресурс шегі: орын, трафик, ескі нұсқаларды тазалау", async () => {
+  const { flushVisits, countBytes } = await import("../src/stats.js");
+  const { usage, GB, MB, diskOf, thisMonth } = await import("../src/usage.js");
+  const u = await signup(), get = async (p: string) => (await raw(p, { headers: { cookie: u.cookie } })).body;
+  await P.createProject(u.id, "auyr", "Ауыр");
+  const big = (n: number) => randomBytes(n);
+  await P.writeFiles(u.id, "auyr", [{ path: "index.html", data: Buffer.from("<h1>a</h1>") }, { path: "v.mp4", data: big(MB) }]);
+  await P.deploy(u.id, "auyr");
+  await site("auyr"); await site("auyr", "/v.mp4"); await site("auyr", "/v.mp4", { range: "bytes=0-99" });
+  await flushVisits();
+  assert.equal((await usage((await one("select * from users where id = $1", [u.id])) as any)).find((m) => m.key === "traffic")!.used, 10 + MB + 100);
+  // 4 нұсқа, әрқайсысында жаңа 1 МБ файл.
+  for (let i = 0; i < 4; i++) { await P.writeFiles(u.id, "auyr", [{ path: "v.mp4", data: big(MB) }]); await P.deploy(u.id, "auyr"); }
+  assert.equal(await diskOf(u.id), 5 * MB + 10);
+  assert.match(await get("/plan"), /Удалить старые версии/);
+  assert.equal((await post("/projects/auyr/trim", {}, u.cookie)).headers.location, "/plan?ok=trimmed");
+  assert.equal(await diskOf(u.id), 2 * MB + 10);
+  // Орын бітсе, жаңа файл жазылмайды, бірақ сайт ашық тұрады.
+  const { PLANS } = await import("../src/plans.js"), was = PLANS.trial.diskMb;
+  PLANS.trial.diskMb = 2;
+  await assert.rejects(P.writeFiles(u.id, "auyr", [{ path: "b.txt", data: big(100) }]), /закончилось/);
+  assert.match(await get("/dashboard"), /Место для файлов: закончилось/);
+  PLANS.trial.diskMb = was;
+  assert.equal((await site("auyr")).status, 200);
+  // Трафик: 100%-да ауыр файл, 150%-да бүкіл сайт тоқтайды. Жобаны өшіргенмен шек жаңармайды.
+  const set = (gb: number) => q("update traffic set bytes = $1 where user_id = $2 and month = $3", [Math.round(gb * GB), u.id, thisMonth()]);
+  await set(20.5);
+  assert.equal((await site("auyr", "/v.mp4")).status, 503);
+  assert.equal((await site("auyr")).status, 200);
+  await set(31);
+  assert.equal((await site("auyr")).status, 503);
+  await P.deleteProject(u.id, "auyr"); await P.createProject(u.id, "auyr2", "2"); await P.writeFiles(u.id, "auyr2", [{ path: "index.html", data: Buffer.from("x") }]); await P.deploy(u.id, "auyr2");
+  assert.equal((await site("auyr2")).status, 503);
+  countBytes("999999999", 5); await flushVisits();
+  assert.equal((await raw("/projects/auyr2/trim", { method: "POST", headers: { origin: base, cookie: (await signup()).cookie } })).status, 400);
+});

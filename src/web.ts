@@ -10,6 +10,7 @@ import { join } from "node:path";
 import * as P from "./projects.js";
 import * as S from "./services.js";
 import { flushVisits, visits } from "./stats.js";
+import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
@@ -49,7 +50,7 @@ const page = (req: Request, res: Response, title: string, body: ReturnType<typeo
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
-  asked: "Заявка отправлена.",
+  asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
   removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
@@ -122,7 +123,7 @@ const paidOnly = (req: Request, _res: Response, next: NextFunction) => { const p
 const slugOf = (req: Request) => s(req.params.slug);
 const uid = (req: Request) => req.user!.id;
 
-web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await P.recentDeploys(uid(req)), await stamp(req.user!))));
+web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await P.recentDeploys(uid(req)), await stamp(req.user!), await usage(req.user!))));
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
@@ -244,7 +245,9 @@ const idParam = (v: unknown) => { if (!/^\d{1,18}$/.test(s(v))) throw new UserEr
 web.post("/projects/:slug/domains/:id/verify", authed, limit(10, 20), async (req, res) => { await P.verifyDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=verified`); });
 web.post("/projects/:slug/domains/:id/delete", authed, async (req, res) => { await P.removeDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=removed`); });
 
-web.get("/plan", authed, async (req, res) => page(req, res, "Тариф", V.planPage(req.user!, (await one<{ n: number }>("select count(*)::int n from projects where user_id = $1", [uid(req)]))!.n)));
+web.get("/plan", authed, async (req, res) => { await flushVisits(); page(req, res, "Тариф", V.planPage(req.user!, await usage(req.user!), await P.projectDisk(uid(req)), (await one<{ n: number }>("select count(*)::int n from projects where user_id = $1", [uid(req)]))!.n)); });
+web.post("/plan/extra", authed, limit(60, 20), form, async (req, res) => { await U.requestExtra(uid(req), s(req.body?.kind)); res.redirect(303, "/plan?ok=asked"); });
+web.post("/projects/:slug/trim", authed, async (req, res) => { await P.trimVersions(uid(req), slugOf(req)); res.redirect(303, "/plan?ok=trimmed"); });
 web.post("/plan", authed, limit(60, 20), form, async (req, res) => { await U.requestPlan(uid(req), s(req.body?.plan), Number(req.body?.months)); res.redirect(303, "/plan?ok=asked"); });
 web.get("/account", authed, (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!)));
 const needPassword = async (req: Request, value: unknown) => { if (!(await U.checkPassword(s(value).slice(0, 200), req.user!.password_hash))) throw new UserError("Неверный пароль"); };
@@ -270,13 +273,14 @@ web.get("/admin", admin, async (req, res) => {
     one(`select (select count(*)::int from users where not is_admin) users, (select count(*)::int from users where paid_until > now()) paying,
       (select coalesce(sum(amount_kzt),0)::int from payments where created_at >= date_trunc('month', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty') revenue,
       (select count(*)::int from projects where active_version_id is not null) sites,
-      (select coalesce(sum(compute_mb),0)::int from users) compute`),
-    q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects from users u
-       where $1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0) order by wants_at desc nulls last, created_at desc limit 100`, [search, search.replace(/\D/g, "")]),
+      (select coalesce(sum(compute_mb),0)::int from users) compute, (select coalesce(sum(size),0)::float8 from blobs) disk, (select coalesce(sum(bytes),0)::float8 from traffic where month = $1) traffic`, [thisMonth()]),
+    q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects, coalesce((select bytes from traffic where user_id = u.id and month = $3), 0)::float8 traffic from users u
+       where $1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0) order by wants_at desc nulls last, created_at desc limit 100`, [search, search.replace(/\D/g, ""), thisMonth()]),
     q("select * from reports where not resolved order by id desc limit 50"),
     q("select p.id, p.slug, p.title, p.blocked, u.email, v.created_at from projects p join versions v on v.id = p.active_version_id join users u on u.id = p.user_id order by v.created_at desc limit 30"),
     q("select a.*, u.email from audit a left join users u on u.id = a.user_id order by a.id desc limit 100"),
   ]);
+  for (const u of users) u.disk = await diskOf(u.id);
   page(req, res, "Администратор", V.adminPage({ stats, users, reports, recent, log, search }));
 });
 web.post("/admin/users/:id/pay", admin, form, async (req, res) => {
@@ -284,6 +288,11 @@ web.post("/admin/users/:id/pay", admin, form, async (req, res) => {
   const until = await U.recordPayment(idParam(req.params.id), { plan: s(req.body?.plan), months: Number(req.body?.months), amount: sum ? Number(sum) : undefined }, uid(req));
   console.log(`төлем: клиент #${req.params.id}, ${fmtDate(until)} дейін`);
   res.redirect(303, "/admin?ok=paid");
+});
+web.post("/admin/users/:id/extras", admin, form, async (req, res) => {
+  const sum = s(req.body?.amount).replace(/\s/g, "");
+  await U.setExtras(idParam(req.params.id), { memory: Number(req.body?.memory), database: Number(req.body?.database), amount: sum ? Number(sum) : undefined }, uid(req));
+  res.redirect(303, "/admin?ok=done");
 });
 web.post("/admin/users/:id/trial", admin, async (req, res) => { await U.extendTrial(idParam(req.params.id), uid(req)); res.redirect(303, "/admin?ok=done"); });
 web.post("/admin/users/:id/reset", admin, async (req, res) => {
