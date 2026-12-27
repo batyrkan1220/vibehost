@@ -12,7 +12,7 @@
 @font-face{font-family:Plex Mono;src:url(fonts/ibm-plex-mono-cyrillic-ext-500-normal.woff2);font-weight:500;font-display:swap;unicode-range:U+0460-048F,U+0492-04AF,U+04B2-04B9,U+04BC-052F}
 :root{--ink:#0d0d0d;--mid:#5e5e5e;--line:#e5e5e5;--edge:#c4c4c4;--soft:#fafafa;--pale:#eeeeee;--acc:#0d0d0d;--deep:#0d0d0d;--vio:#5b3df5;--green:#0b6b43;--mint:#e3f3ea;--red:#b3261e;--r:2px;--mono:"Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:72px}
+html{scroll-padding-top:72px}html.soft{scroll-behavior:smooth}
 body{margin:0;font:15px/1.5 Onest,system-ui,sans-serif;color:var(--ink);background:#fff}
 h1,h2,h3{line-height:1.2;text-wrap:balance;margin:0 0 .5em;font-weight:500;letter-spacing:-.02em}
 h1{font-size:26px}h2{font-size:18px;letter-spacing:-.01em}h3{font-size:16px;letter-spacing:-.01em}
@@ -99,7 +99,7 @@ details{border-bottom:1px solid var(--line);padding:11px 0}summary{cursor:pointe
 @media(max-width:860px){.wrap{padding-inline:16px}.opt{display:none}.faq,.guide{grid-template-columns:minmax(0,1fr)}.faq{gap:6px}.cta small{margin:0;flex-basis:100%}
 h1{font-size:23px}.facts,.facts:has(>:nth-child(8)){grid-template-columns:1fr 1fr!important}
 .term li{grid-template-columns:60px 40px minmax(0,1fr);gap:6px;padding-inline:10px;font-size:12px}.term small{display:none}.log-bar input:not([type=hidden]){flex-basis:100%}.log-bar select{flex:1}.env-head{display:none}.env-row,#env-new .env-row{grid-template-columns:minmax(0,1fr);gap:6px}.say-list div{grid-template-columns:minmax(0,1fr)}.grid td:first-child{min-width:170px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){html.soft{scroll-behavior:auto}}
 .join{list-style:none;counter-reset:j;display:flex;gap:8px 18px;flex-wrap:wrap;margin:0 0 20px;padding:0 0 14px;border-bottom:1px solid var(--line);font-size:14px;color:var(--mid)}.join li{counter-increment:j;display:flex;align-items:center;gap:8px}.join li::before{content:counter(j);display:grid;place-items:center;width:22px;height:22px;border-radius:var(--r);background:#ededed;font:500 12px var(--mono)}.join [aria-current]{color:var(--ink);font-weight:500}.join [aria-current]::before{background:var(--acc);color:#fff}.join .done::before{content:"✓";background:var(--mint);color:var(--green)}.have{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:9px 10px 9px 14px;margin-bottom:16px}
 /* Claude қосып жатқанда басқа жаққа кетіп қалмауы үшін */
 body:has(.join) :is(.top nav,.top-end){display:none}

@@ -64,6 +64,19 @@ if (tour) {
   }
 }
 
+// Беттің ішіндегі сілтеме (#access) орнына жеткен соң адрестен белгіні аламыз. Әйтпесе телефонда бетті тартып жаңартқанда
+// браузер сол белгіге қайта секіріп, адамды төмен лақтырады. Біртіндеп жылжу да тек адам басқанда ғана қосылады.
+{
+  const root = document.documentElement, marked = () => location.hash.length > 1 && location.hash !== "#new";
+  const clean = () => { if (marked()) history.replaceState(history.state, "", location.pathname + location.search); };
+  let timer;
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { clean(); root.classList.remove("soft"); }, 1200); };
+  if (marked() && performance.getEntriesByType("navigation")[0]?.type === "reload") { history.scrollRestoration = "manual"; clean(); addEventListener("load", () => setTimeout(() => { scrollTo(0, 0); history.scrollRestoration = "auto"; }, 60), { once: true }); }
+  else if (marked()) addEventListener("load", later, { once: true });
+  addEventListener("click", (e) => { if (e.target.closest?.('a[href*="#"]')) { root.classList.add("soft"); later(); } }, true);
+  addEventListener("hashchange", later);
+}
+
 // «Создать» басылса, жасыру тұрған форма ашылады.
 const openNew = () => { const d = document.getElementById("new"); if (d && location.hash === "#new") { d.open = true; d.querySelector("input")?.focus(); } };
 addEventListener("hashchange", openNew);
