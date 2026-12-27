@@ -86,21 +86,18 @@ const live = html`<span class="live">Live</span>`;
 const live200 = html`<span class="live mono">Live · 200 OK</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
 export const claudeMark = (n: number) => html`<img src="${asset("claude.webp")}" width="${n}" height="${n}" alt="">`;
-/** Басты беттегі түсіндірме: чатқа жаздыңыз, платформа іске қосты, адамдар сілтемемен ашты. JS жоқ болса, дайын күйі тұрады. */
-const ASK = { ask: "Создай мне сайт магазина одежды", files: ["Главная", "Каталог", "Корзина"], slug: "odezhda" };
+/** Басты беттегі түсіндірме: үш қадам қатар, дайын күйінде тұрады. Анимациясы тек бір рет, баяу шығу. */
+const ASK = { ask: "Создай мне сайт магазина одежды", slug: "odezhda" };
 /** Үшінші қадамдағы дүкен: ақ фондағы жеңіл макет, фотосыз. Бағасы жазылмайды. */
 const CART = html`<svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5zM9 8V7a3 3 0 016 0v1"/></svg>`;
 const WEAR = ["M9 3L3 6.500 5 11l2.500-1v11h9V10l2.500 1 2-4.500L15 3c-1 2.500-5 2.500-6 0z", "M9 4c0-3 6-3 6 0l4 3 2 11-3 .500-1.500-6V21h-9v-8.500L6 18.500 3 18 5 7z", "M7 3h10l1.500 18h-4.500L12 9.500 10 21H5.500z"];
 const wear = html`<div class="shop"><p class="s-top"><b>DALA</b><s></s><s></s><span>${CART}<em></em></span></p>
 <div class="s-ban"><div><b>Новая коллекция</b><u></u><i>Смотреть</i></div><svg viewBox="0 0 24 24"><path d="${WEAR[0]}"/></svg></div>
-<ul>${WEAR.map((d, k) => html`<li><div><svg viewBox="0 0 24 24"><path d="${d}"/></svg></div><u></u><u></u><i${k === 1 ? html` data-tap` : ""}><svg viewBox="0 0 24 24"><path class="plus" d="M12 6v12M6 12h12"/>${k === 1 && html`<path class="ok" d="M6 12.500l4 4 8-9"/>`}</svg></i></li>`)}</ul></div>`;
-const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" data-url="${config.siteLabel(ASK.slug)}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
-<ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-hi">Что сделаем сегодня?</p><p class="h-me on">${ASK.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${ASK.files.map((f) => html`<li class="on">${f}</li>`)}</ul><p class="h-in"><span data-ph="Напишите, что нужно"></span><i></i></p></div></li>
-<li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>2</i>${B} запускает проект</h2><div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><img class="h-pic" src="${asset("server.webp")}" width="1000" height="1068" alt="" loading="lazy"><ul>${["Файлы получены", "Адрес и HTTPS включены", "Проект работает"].map((t) => html`<li class="on">${t}</li>`)}</ul></div></li>
-<li class="h-way" aria-hidden="true"><i></i></li>
-<li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><b><svg viewBox="0 0 24 24"><path d="M7.500 11V8a4.500 4.500 0 019 0v3M5.500 11h13v9h-13z"/></svg><span>${config.siteLabel(ASK.slug)}</span><i></i></b></p><div class="made">${wear}</div><div class="skel"><i></i><i></i><i></i><i></i><i></i></div></div></li></ol>
-<div class="h-bar" aria-hidden="true"><i></i><i></i><i></i></div><button type="button" id="st-pause" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="p-on" d="M9 6v12M15 6v12"/><path class="p-off" d="M8 5.500v13l11-6.500z"/></svg><span>Пауза</span></button></figure>`;
+<ul>${WEAR.map((d, k) => html`<li><div><svg viewBox="0 0 24 24"><path d="${d}"/></svg></div><u></u><u></u><i${k === 1 ? html` class="in"` : ""}><svg viewBox="0 0 24 24"><path d="${k === 1 ? "M6 12.500l4 4 8-9" : "M12 6v12M6 12h12"}"/></svg></i></li>`)}</ul></div>`;
+const stage = () => { const step = (n: number, title: string, text: string, box: Html) => html`<li><h2><i>${n}</i>${title}</h2><p class="h-say">${text}</p>${box}</li>`; return html`<figure class="how" id="stage"><figcaption class="sr">Как это работает</figcaption><ol>
+${step(1, "Вы пишете в чат Claude", "Обычными словами, без кода.", html`<div class="h-box h-chat" aria-hidden="true"><p class="h-me">${ASK.ask}</p><p class="h-ai">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><p class="h-in">Напишите, что нужно<i></i></p></div>`)}
+${step(2, `${B} запускает проект`, "Сервер настраивать не нужно.", html`<div class="h-box h-srv" aria-hidden="true"><img src="${asset("icon.svg")}" width="54" height="54" alt=""><ul>${["Файлы получены", "Адрес и HTTPS включены", "Проект работает"].map((t) => html`<li>${t}</li>`)}</ul></div>`)}
+${step(3, "Ваш сайт в браузере", "Ссылку можно сразу отправить.", html`<div class="h-box h-site" aria-hidden="true"><p class="h-url"><b><svg viewBox="0 0 24 24"><path d="M7.500 11V8a4.500 4.500 0 019 0v3M5.500 11h13v9h-13z"/></svg><span>${config.siteLabel(ASK.slug)}</span><i></i></b></p>${wear}</div>`)}</ol></figure>`; };
 export const landing = (u?: User) => html`
 <section class="hero wrap"><div class="hero-in"><div><h1><span>Создавайте в <em>Claude</em>.</span> <span>Запускайте на ${config.brand}.</span></h1>
 <p class="lead">Облачная платформа для <span class="nw">AI-проектов</span>: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.</p>
