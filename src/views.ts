@@ -89,22 +89,60 @@ const OFFER: [string, string, string, boolean][] = [
   ["Postgres", "База данных с ежедневной копией", "PostgreSQL 16", true],
   ["Key Value", "Кэш и очереди", "совместим с Redis", true],
 ];
-/** Басты беттегі тірі схема: жобаның үлгісі. */
+/** Басты беттегі тірі көрініс: Claude код жазады, код серверге ұшады, сервер жанады, сұраулар келеді. JS жоқ болса, дайын күйі тұрады. */
+const SCENES: { file: string; unit: string; ask: string; code: string; run: string[]; hits: string[] }[] = [
+  { file: "server.js", unit: "api", ask: "Сделай сервер для заявок с базой данных", code: `import http from "node:http";
+import pg from "pg";
+
+const db = new pg.Pool({
+  connectionString: process.env.DATABASE_URL,
+});
+
+http.createServer(async (req, res) => {
+  const { rows } = await db.query(
+    "select * from orders order by id desc"
+  );
+  res.setHeader("content-type", "application/json");
+  res.end(JSON.stringify(rows));
+}).listen(process.env.PORT, "0.0.0.0");`, run: ["deploy_service api", "Среда: Node.js 22", "npm install", "Запускаем на порту 8080", "Сервис api работает"], hits: ["GET /api/orders", "POST /api/orders", "GET /api/orders"] },
+  { file: "report.py", unit: "cron", ask: "Каждое утро считай заявки за вчера", code: `import os
+import psycopg
+
+# запускается каждый день в 09:00
+with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+    row = db.execute(
+        """
+        select count(*), sum(total)
+        from orders
+        where created_at >= current_date - 1
+        """
+    ).fetchone()
+
+print(f"Заявок: {row[0]}, сумма: {row[1]}")`, run: ["deploy_service report", "Среда: Python 3.13", "pip install -r requirements.txt", "Расписание: 0 9 * * *", "Задача report включена"], hits: ["Заявок: 48", "Следующий запуск 09:00"] },
+  { file: "index.html", unit: "site", ask: "Покажи заявки на странице", code: `<main>
+  <h1>Заявки</h1>
+  <ul id="list"></ul>
+</main>
+
+<script type="module">
+  const res = await fetch("/api/orders");
+  const orders = await res.json();
+
+  for (const o of orders) {
+    const li = document.createElement("li");
+    li.textContent = o.name + ", " + o.phone;
+    list.append(li);
+  }
+</script>`, run: ["deploy zayavki", "Проверяем файлы", "Создана версия 7", "Включаем https", "Версия 7 опубликована"], hits: ["GET /", "GET /api/orders", "GET /"] },
+];
 const stage = () => {
-  const node = (id: string, ic: V, name: string, sub: string, st: string, wires = "") => html`<li class="node" data-node="${id}">${wires.split(" ").filter(Boolean).map((w) => html`<i class="wire ${w}"></i>`)}<span class="nic">${ic}</span><div><b>${name}</b><small data-sub>${sub}</small></div><span class="live" data-st>${st}</span></li>`;
-  return html`<figure class="stage" id="stage"><svg class="land" viewBox="0 0 1200 560" preserveAspectRatio="none" aria-hidden="true"><path fill="#e6e6e6" d="M0 210L330 60Q400 28 470 60L1200 390V560H0z"/><path fill="#bdbdbd" d="M0 330L640 170Q720 150 800 172L1200 290V560H0z"/><path fill="#5c5c5c" d="M0 420L250 350Q330 330 410 352L1200 470V560H0z"/><path fill="#333333" d="M0 520L760 420Q840 410 920 424L1200 480V560H0z"/></svg>
-<div class="st-top"><p>katalog-2027</p><span>Пример проекта</span><button type="button" id="st-pause" class="btn line" hidden>Пауза</button></div>
-<ul class="nodes" aria-label="Claude пишет код, ${B} публикует его и держит сайт в работе">
-${node("claude", claudeMark(22), "Claude", "Ваш чат", "Подключён", "h v")}
-${node("deploy", line("M12 16V5M7.500 9.500L12 5l4.500 4.500M5 19h14"), "Публикация", "Версия 6", "Готово", "h v")}
-${node("site", line(GLYPH.domain!), "Сайт", "Static", "Работает", "v")}
-${node("files", line(GLYPH.files!), "Файлы", "18 файлов", "Записаны", "vd")}
-${node("versions", line(GLYPH.projects!), "Версии", "Хранится 6 версий", "Сохранены", "vd")}
-${node("people", line(GLYPH.visits!), "Посетители", "Сегодня 128", "Считаются", "vd")}
-${node("worker", icon("worker"), "Telegram-бот", "Background worker", "Работает")}
-${node("web", icon("web"), "CRM и API", "Web service", "Работает")}
-${node("db", icon("postgres"), "База данных", "Postgres", "Работает")}</ul>
-<div class="term" aria-hidden="true"><ol id="st-log">${([["ok", "OK", "Версия 6 опубликована"], ["req hit", "200", "GET /"], ["req hit", "200", "GET /catalog"]] as const).map(([k, l, x]) => html`<li class="${k}"><time>12:04:32</time><i>${l}</i><span>${x}</span></li>`)}</ol></div></figure>`;
+  const s = SCENES[0]!, lamps = html`<span class="lamps">${Array.from({ length: 14 }, () => html`<i></i>`)}</span>`;
+  const unit = (id: string, name: string, env: string) => html`<li data-unit="${id}" class="lit"><b>${name}</b><small>${env}</small>${lamps}<em>работает</em></li>`;
+  return html`<figure class="live-code" id="stage" data-scenes="${JSON.stringify(SCENES)}"><figcaption class="sr">Пример: Claude пишет код, код отправляется на ${B}, сервер запускается и отвечает на запросы.</figcaption>
+<div class="lc-top"><ol class="lc-steps">${["Код", "Отправка", "Запуск", "Запросы"].map((t) => html`<li class="done">${t}</li>`)}</ol><button type="button" id="st-pause" hidden>Пауза</button></div>
+<div class="lc-body" aria-hidden="true"><div class="lc-ed"><p class="lc-ask">${claudeMark(18)}<span>${s.ask}</span></p><div class="lc-file"><span>${s.file}</span><small>Claude</small></div><pre>${s.code}</pre></div>
+<div class="lc-side"><div class="rack"><p><b>zayavki</b><span>Пример проекта</span></p><ul>${unit("site", "site", "HTML, CSS, JS")}${unit("api", "api", "Node.js 22")}${unit("cron", "report", "Python 3.13")}${unit("db", "db", "Postgres 16")}</ul></div>
+<div class="lc-term"><ol>${s.run.map((t, n) => html`<li class="${n === 0 ? "cmd" : n === s.run.length - 1 ? "ok" : ""}">${t}</li>`)}</ol></div></div></div><canvas aria-hidden="true"></canvas></figure>`;
 };
 /** Қазақстан картасы: нүктелері бөлек файлда. Қалалардан серверге сызық сервер шынымен елде тұрғанда ғана тартылады. */
 const CITIES: [string, number, number, "s" | "m" | "e"][] = [["Алматы", 765, 446, "s"], ["Астана", 604, 171, "s"], ["Шымкент", 573, 495, "e"], ["Караганда", 646, 218, "s"], ["Актобе", 276, 192, "s"], ["Атырау", 133, 286, "s"], ["Актау", 90, 406, "s"], ["Костанай", 430, 98, "s"], ["Усть-Каменогорск", 865, 182, "m"]];

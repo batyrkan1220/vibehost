@@ -212,37 +212,84 @@ if (envAdd) {
 }
 
 
-// Басты беттегі тірі схема: Claude жазады, жарияланады, сайт жаңарады. Көрінбей тұрғанда не «Пауза» басылса тоқтайды.
+// Басты беттегі тірі код: жазылады, әріптері серверге ұшады, сервер жанады, сұраулар келеді. Көрінбегенде не «Пауза» кезінде тұрады.
 const stage = document.getElementById("stage");
 if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const node = (n) => stage.querySelector(`[data-node="${n}"]`), log = document.getElementById("st-log"), pause = document.getElementById("st-pause");
-  let ver = 6, files = 18, people = 128, seen = false, held = false;
-  const state = (n, text, busy = false) => { const el = node(n), t = el.querySelector("[data-st]"); t.textContent = text; t.className = busy ? "tag go" : "live"; el.classList.toggle("busy", busy); };
-  const sub = (n, text) => { node(n).querySelector("[data-sub]").textContent = text; };
-  const run = (n, w) => { const el = node(n).querySelector(`.wire.${w}`); el.classList.remove("run"); void el.offsetWidth; el.classList.add("run"); };
-  const say = (kind, level, text) => {
-    const li = document.createElement("li"); li.className = `${kind} fresh`;
-    for (const [tag, v] of [["time", new Date().toLocaleTimeString("ru-RU")], ["i", level], ["span", text]]) li.append(Object.assign(document.createElement(tag), { textContent: v }));
-    log.append(li); while (log.children.length > 3) log.firstElementChild.remove();
-  };
-  const plural = (n) => ({ one: "файл", few: "файла" })[new Intl.PluralRules("ru").select(n)] ?? "файлов";
-  const visit = (path) => { people++; run("site", "v"); if (path !== "/") setTimeout(() => run("people", "vd"), 600); sub("people", `Сегодня ${people}`); say("req hit", "200", `GET ${path}`); };
-  const STEPS = [
-    [1200, () => { state("claude", "Пишет код", true); say("info", "INFO", "Claude: вносит правки в проект"); }],
-    [1500, () => { run("claude", "v"); state("files", "Запись", true); }],
-    [1200, () => { files = files > 30 ? 18 : files + 1; sub("files", `${files} ${plural(files)}`); state("files", "Записаны"); state("claude", "Подключён"); say("info", "INFO", "Записано файлов: 2. index.html, css/style.css"); }],
-    [900, () => { ver++; run("claude", "h"); sub("deploy", `Версия ${ver}`); state("deploy", "Публикуется", true); say("info", "INFO", `Начинаем публикацию версии ${ver}`); }],
-    [1700, () => { run("deploy", "v"); sub("versions", `Хранится ${Math.min(ver, 10)} версий`); say("info", "INFO", "Проверяем файлы: index.html на месте"); }],
-    [900, () => { run("deploy", "h"); state("site", "Обновляется", true); }],
-    [1100, () => { state("deploy", "Готово"); state("site", "Работает"); say("ok", "OK", `Версия ${ver} опубликована`); }],
-    [1500, () => visit("/")], [1300, () => visit("/catalog")], [1700, () => visit("/")], [1200, () => visit("/contacts")], [1800, () => visit("/catalog")],
-  ];
-  let at = 0;
-  const tick = () => { if (seen && !held && !document.hidden) { STEPS[at][1](); at = (at + 1) % STEPS.length; } setTimeout(tick, STEPS[at][0]); };
-  new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.2 }).observe(stage);
+  const $ = (s) => stage.querySelector(s), scenes = JSON.parse(stage.dataset.scenes);
+  const pre = $("pre"), term = $(".lc-term ol"), steps = [...stage.querySelectorAll(".lc-steps li")], pause = $("#st-pause"), canvas = $("canvas"), ctx = canvas.getContext("2d");
+  let seen = false, held = false;
+  const idle = () => held || !seen || document.hidden;
+  new IntersectionObserver(([e]) => (seen = e.isIntersecting), { threshold: 0.15 }).observe(stage);
   pause.hidden = false;
-  pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; });
-  tick();
+  pause.addEventListener("click", () => { held = !held; pause.textContent = held ? "Продолжить" : "Пауза"; stage.classList.toggle("held", held); });
+  const frame = () => new Promise(requestAnimationFrame);
+  // Уақыт тек көрініс жүріп тұрғанда өтеді. fn берілсе, 0-ден 1-ге дейінгі үлесін алады.
+  const play = async (ms, fn) => { let t = 0, last = performance.now(); while (t < ms) { await frame(); const now = performance.now(); if (!idle()) { t += Math.min(50, now - last); fn?.(Math.min(1, t / ms)); } last = now; } };
+  const step = (n, ms) => steps.forEach((li, i) => { li.className = i < n ? "done" : ""; if (i === n) { li.style.setProperty("--t", `${ms}ms`); void li.offsetWidth; li.className = "now"; } });
+  const TOKEN = /(#(?!list)[^\n]*|\/\/[^\n]*)|("""[\s\S]*?"""|"[^"\n]*")|\b(import|from|const|new|async|await|for|of|with|as|print|def|return)\b|(<\/?[a-z][a-z0-9]*|>)|([{}()[\];,.=]+)/g;
+  const paint = (code) => {
+    const out = []; let at = 0;
+    for (const m of code.matchAll(TOKEN)) {
+      if (m.index > at) out.push(code.slice(at, m.index));
+      out.push(Object.assign(document.createElement("span"), { className: m[1] ? "c" : m[2] ? "s" : m[3] || m[4] ? "k" : "p", textContent: m[0] }));
+      at = m.index + m[0].length;
+    }
+    out.push(code.slice(at));
+    return out;
+  };
+  const caret = Object.assign(document.createElement("i"), { className: "caret" });
+  const line = (cls, text, right) => {
+    const li = document.createElement("li"); li.className = cls;
+    li.append(Object.assign(document.createElement("span"), { textContent: text })); if (right) li.append(Object.assign(document.createElement("small"), { textContent: right }));
+    term.append(li); while (term.children.length > 6) term.firstElementChild.remove(); return li;
+  };
+  const unit = (id) => $(`[data-unit="${id}"]`);
+  const lamp = (u, k) => [...u.querySelectorAll(".lamps i")].forEach((x, n, all) => x.classList.toggle("on", n < k * all.length));
+  // Код әріптерін экрандағы орнынан алып, сервер жолына ұшырамыз.
+  const fly = async (u, ms) => {
+    const box = stage.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = box.width * dpr; canvas.height = box.height * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = `${getComputedStyle(pre).fontSize} "Plex Mono", monospace`; ctx.textBaseline = "middle";
+    const goal = u.querySelector(".lamps").getBoundingClientRect(), gx = goal.left - box.left + goal.width / 2, gy = goal.top - box.top + goal.height / 2, view = pre.getBoundingClientRect();
+    const spots = [], walk = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT), range = document.createRange();
+    for (let t; (t = walk.nextNode()); ) for (let i = 0; i < t.length; i++) if (t.data[i].trim()) spots.push([t, i]);
+    const every = Math.max(1, Math.floor(spots.length / 170)), bits = [];
+    for (let i = 0; i < spots.length; i += every) {
+      const [t, n] = spots[i]; range.setStart(t, n); range.setEnd(t, n + 1); const r = range.getBoundingClientRect();
+      if (r.right > view.right || r.bottom > view.bottom) continue;
+      bits.push({ ch: t.data[n], x: r.left - box.left, y: r.top - box.top + r.height / 2, wait: (i / spots.length) * 0.55, bend: (Math.random() - 0.5) * 120 });
+    }
+    await play(ms, (p) => {
+      ctx.clearRect(0, 0, box.width, box.height); let home = 0;
+      for (const b of bits) {
+        const k = Math.max(0, Math.min(1, (p - b.wait) / 0.45)); if (k === 0) continue; if (k === 1) { home++; continue; }
+        const e = k * k * (3 - 2 * k), mx = (b.x + gx) / 2, my = (b.y + gy) / 2 + b.bend, q = 1 - e;
+        const x = q * q * b.x + 2 * q * e * mx + e * e * gx, y = q * q * b.y + 2 * q * e * my + e * e * gy;
+        ctx.globalAlpha = k < 0.1 ? k * 10 : 1; ctx.fillStyle = e > 0.45 ? "#7ee2ac" : "#ffffff";
+        if (e > 0.72) ctx.fillRect(x - 2.5, y - 2.5, 5, 5); else ctx.fillText(b.ch, x, y);
+      }
+      ctx.globalAlpha = 1; lamp(u, home / bits.length);
+    });
+    ctx.clearRect(0, 0, box.width, box.height); lamp(u, 1);
+  };
+  (async () => {
+    for (let n = 0; ; n = (n + 1) % scenes.length) {
+      const s = scenes[n], u = unit(s.unit), word = u.querySelector("em"), ed = $(".lc-ed");
+      ed.classList.remove("sent"); $(".lc-ask span").textContent = s.ask; $(".lc-file span").textContent = s.file; pre.replaceChildren(caret); term.replaceChildren();
+      u.className = "wait"; word.textContent = "ждёт код"; lamp(u, 0);
+      step(0, 5200); await play(700);
+      await play(4500, (p) => { pre.replaceChildren(...paint(s.code.slice(0, Math.ceil(p * s.code.length))), caret); });
+      pre.replaceChildren(...paint(s.code));
+      step(1, 3300); line("cmd", s.run[0]); u.className = "wait hot"; word.textContent = "приём"; ed.classList.add("sent");
+      await fly(u, 3300);
+      step(2, 3000); word.textContent = "запуск";
+      for (const t of s.run.slice(1, -1)) { line("", t); await play(800); }
+      line("ok", s.run.at(-1)); u.className = "lit hot"; word.textContent = "работает"; lamp(u, 0); await play(600);
+      step(3, 5000);
+      for (let k = 0; k < 5; k++) { const t = s.hits[k % s.hits.length], web = /^(GET|POST)/.test(t); if (!web && k >= s.hits.length) { await play(1000); continue; } line("", t, web ? `${t.startsWith("POST") ? 201 : 200}, ${4 + ((k * 7 + n * 3) % 9)} мс` : ""); await play(1000); }
+      u.className = "lit";
+    }
+  })();
 }
 
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
