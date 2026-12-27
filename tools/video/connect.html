@@ -1,0 +1,73 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>Видео: подключение к Claude</title>
+<!-- Әр кадр render(t) арқылы уақыт бойынша салынады. Claude терезесі – жеңілдетілген сызба, түпнұсқа скриншот емес. -->
+<style>
+@font-face{font-family:Onest;src:url(../../public/fonts/onest-cyrillic-wght-normal.woff2);font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:Onest;src:url(../../public/fonts/onest-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
+*{box-sizing:border-box;margin:0}body{width:960px;height:540px;overflow:hidden;font:500 14px/1.35 Onest;color:#111;background:#1f45e6;position:relative}
+#clip{position:absolute;inset:0 0 86px;overflow:hidden}#w{position:absolute;left:40px;top:22px;width:880px;height:432px;transform-origin:0 0;background:#fff;border-radius:10px;overflow:hidden}
+.top{height:32px;background:#dfe5f3;display:flex;align-items:center;gap:7px;padding:0 13px}.top i{width:9px;height:9px;border-radius:50%;background:#aab4cb}.top span{background:#fff;border-radius:9px;padding:2px 14px;margin-left:10px;font-size:11.500px;color:#444;width:420px}
+.sc{position:absolute;inset:32px 0 0;background:#fff;opacity:0}
+.side{position:absolute;left:0;top:0;bottom:0;width:168px;background:#f5f5f4;border-right:1px solid #e4e4e2;padding:14px 10px}.side b{display:block;font-size:17px;font-weight:600;margin:0 8px 12px}.side p{padding:6px 10px;border-radius:7px;margin-bottom:2px}.on{background:#e3e3e0}
+.ask{position:absolute;left:290px;top:120px;width:470px}.ask h2{font-size:26px;font-weight:500;text-align:center;margin-bottom:18px;letter-spacing:-.02em}.ask div{border:1px solid #d6d6d4;border-radius:14px;height:86px;padding:15px 18px;color:#777}
+.pg{position:absolute;left:206px;right:70px;top:22px}.pg h2{font-size:24px;font-weight:600;letter-spacing:-.02em;margin-bottom:14px}
+.tb{display:flex;gap:10px;align-items:center;margin-bottom:18px}.tb .s{flex:1;background:#f0f0ef;border-radius:7px;padding:6px 12px;color:#777}.tb .g{background:#e9e9e7;border-radius:7px;padding:6px 12px}
+.k{display:inline-block;background:#111;color:#fff;border-radius:7px;padding:6px 14px;font-weight:600}.k.l{background:#ececea;color:#222}
+.it{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #e6e6e4}.it u{width:26px;height:26px;border-radius:7px;background:#d5d9e3}.it s{height:9px;border-radius:5px;background:#dcdcda;width:120px}.it s+s{margin-left:auto;width:26px}.it b{font-weight:600}.it em{font-style:normal;margin-left:auto;color:#0b6b43;background:#dcf3e7;border-radius:5px;padding:3px 9px;font-size:12.500px}.it svg{width:26px;height:26px;flex:none}
+#menu{position:absolute;right:0;top:82px;width:196px;background:#fff;border:1px solid #ddd;border-radius:10px;box-shadow:0 8px 26px #0002;padding:6px;opacity:0}#menu p{padding:6px 11px;border-radius:6px}
+.dim{position:absolute;inset:0;background:#0007;opacity:0}
+.md{position:absolute;left:220px;top:58px;width:440px;background:#fff;border-radius:14px;padding:20px 22px;opacity:0;box-shadow:0 12px 44px #0004}.md h3{font-size:18px;font-weight:600;margin-bottom:8px}.md>p{font-size:12.500px;color:#666;margin-bottom:14px}
+.f{display:grid;grid-template-columns:96px 1fr;align-items:center;margin-bottom:11px}.f div{height:33px;background:#f1f1f0;border:1.500px solid #f1f1f0;border-radius:8px;padding:5px 11px;white-space:nowrap;overflow:hidden}.f .pl{color:#999}.fo{border-color:#4a7dde!important;background:#fff!important}
+.r{display:flex;justify-content:flex-end;gap:9px;margin-top:16px}
+.cs{position:absolute;left:270px;top:26px;width:340px;background:#fff;border:1px solid #d9d9d9;border-radius:6px;padding:22px 26px}.cs h3{font-size:23px;font-weight:600;letter-spacing:-.03em;margin:12px 0 8px}.cs p{color:#444;margin-bottom:5px}.cs p b{color:#0b6b43}
+.k.t{border-radius:4px;padding:9px 18px;font-size:15px}
+.toast{position:absolute;right:18px;top:14px;background:#fff;border:1px solid #ddd;border-radius:9px;box-shadow:0 6px 22px #0002;padding:9px 15px;font-weight:600;opacity:0}.toast b{color:#12a05c}
+.me{position:absolute;left:30px;top:22px;width:390px;background:#eef2ff;border-radius:14px;padding:14px 18px;font-size:20px;min-height:84px}
+.tl{position:absolute;left:34px;font-size:19px;opacity:0}.tl b{color:#0b6b43;margin-right:10px}
+#site{position:absolute;right:28px;top:20px;width:380px;height:356px;border:1px solid #cfcfcf;border-radius:8px;overflow:hidden;background:#fff1ee;text-align:center;opacity:0;box-shadow:0 10px 34px #0002}#site .u{background:#fff;padding:9px;font-size:15px;border-bottom:1px solid #ddd}#site h3{font-size:38px;font-weight:700;letter-spacing:-.04em;margin:30px 0 2px}#site p{font-size:17px}#site svg{position:absolute;left:16px;bottom:0;width:346px}
+.cap{position:absolute;left:0;right:0;bottom:0;height:86px;background:#1f45e6;color:#fff;display:flex;align-items:center;gap:18px;padding:0 40px;font-size:29px;font-weight:600;letter-spacing:-.02em;opacity:0;white-space:nowrap}.cap b{flex:none;width:46px;height:46px;border-radius:5px;background:#fff;color:#1f45e6;display:grid;place-items:center;font-size:26px}
+#cur{position:absolute;width:34px;left:-6px;top:-3px;filter:drop-shadow(0 2px 3px #0006)}#rip{position:absolute;left:-32px;top:-32px;width:64px;height:64px;border-radius:50%;border:5px solid #1f45e6;opacity:0}
+</style>
+<svg width="0" height="0" style="position:absolute"><symbol id="lg" viewBox="0 0 24 24"><path d="M1 2h22v15H11l-5 5v-5H1z" fill="#1f45e6"/><path d="M8 6.500l4 5.500 4-5.500" fill="none" stroke="#fff" stroke-width="2.800"/></symbol></svg>
+<div id="clip"><div id="w"><div class="top"><i></i><i></i><i></i><span id="addr">claude.ai</span></div>
+<div class="sc" id="home"><div class="side"><b>Claude</b><p>New</p><p>Search</p><p>Projects</p><p id="plug">Plugins</p></div><div class="ask"><h2>Hello!</h2><div>How can I help you today?</div></div></div>
+<div class="sc" id="plugins"><div class="side"><b>Claude</b><p>New</p><p>Search</p><p>Projects</p><p class="on">Plugins</p></div><div class="pg"><h2>Plugins</h2><div class="tb"><span class="s">Search</span><span class="g">Connectors</span><span class="k" id="add">Add</span></div><div class="it" id="mine"><svg><use href="#lg"/></svg><b class="brand"></b><em>Connected</em></div><div class="it"><u></u><s></s><s></s></div><div class="it"><u></u><s style="width:88px"></s><s></s></div><div class="it"><u></u><s style="width:140px"></s><s></s></div><div id="menu"><p>Upload plugin</p><p id="cust">Add custom connector</p><p>Create a plugin</p></div></div>
+<div class="dim" id="dim"></div>
+<div class="md" id="m1"><h3>Add custom connector</h3><p>Connect Claude to a tool that isn’t in the directory.</p><div class="f">Server URL<div id="url"></div></div><div class="r"><span class="k l">Cancel</span><span class="k" id="cont">Continue</span></div></div>
+<div class="md" id="m2"><h3>Add custom connector</h3><div class="f" style="margin-top:14px">Server URL<div id="url2" style="background:none;border-color:transparent;padding-left:0"></div></div><div class="f">Name<div id="name" class="fo"></div></div><div class="r"><span class="k l">Cancel</span><span class="k" id="add2">Add</span></div></div>
+<div class="toast" id="toast"><b>✓</b> Connected to <i class="brand" style="font-style:normal"></i></div></div>
+<div class="sc" id="consent" style="background:#f3f4f7"><div class="cs"><svg style="width:36px;height:36px"><use href="#lg"/></svg><h3>Подключить Claude?</h3><p>Приложение сможет:</p><p><b>✓</b> видеть ваши проекты и файлы</p><p><b>✓</b> создавать и менять сайты</p><p><b>✓</b> публиковать их в интернете</p><div style="margin-top:16px;display:flex;gap:9px"><span class="k t" id="allow">Разрешить</span><span class="k t l">Отказать</span></div></div></div>
+<div class="sc" id="chat"><div class="me" id="me"></div><p class="tl" id="t1" style="top:136px"><b>✓</b>Проект создан</p><p class="tl" id="t2" style="top:174px"><b>✓</b>Файлы записаны</p><p class="tl" id="t3" style="top:212px"><b>✓</b>Сайт опубликован</p><div id="site"><div class="u" id="su"></div><h3>Цветочная лавка</h3><p>Тюльпаны, срезанные утром</p><svg viewBox="0 0 320 120"><g fill="none" stroke="#2f7d4f" stroke-width="5" stroke-linecap="round"><path d="M50 120V66M105 120V48M160 120V70M215 120V42M270 120V64"/><path d="M50 112q-18-6-22-26M105 106q18-8 22-28M160 114q-18-6-22-26M215 104q18-8 22-28M270 112q-18-6-22-26"/></g><path fill="#e8436a" d="M28 30l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0zM193 6l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#ffb92e" d="M83 12l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0zM248 28l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#f4703a" d="M138 34l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/></svg></div></div>
+</div><div id="rip"></div><svg id="cur" viewBox="0 0 24 24"><path d="M4 2l15 12-7 1 4 7-3 1.500-4-7-5 5z" fill="#000" stroke="#fff" stroke-width="1.500"/></svg></div>
+<script>
+const Q=new URLSearchParams(location.search),brand=Q.get("brand")||"Tapbase",host=Q.get("host")||"tapbase.onrender.com",$=i=>document.getElementById(i),url=`https://${host}/mcp`;
+document.querySelectorAll(".brand").forEach(e=>e.textContent=brand);$("su").textContent=Q.get("site")||"";$("url2").textContent=url;
+const CAPS=[[0,1,"Откройте Plugins в меню Claude"],[3,2,"Нажмите Add, затем Add custom connector"],[6.2,2,`Вставьте ссылку ${brand}, нажмите Continue`],[9.1,2,"Впишите имя и нажмите Add"],[11.6,3,"Войдите и нажмите «Разрешить»"],[14.1,3,`Готово: ${brand} подключён`],[16.3,4,"Напишите, какой сайт нужен"]];
+CAPS.forEach(([,n,s],i)=>{const d=document.createElement("div");d.className="cap";d.id="c"+i;d.innerHTML="<b></b><span></span>";d.firstChild.textContent=n;d.lastChild.textContent=s;document.body.append(d)});
+window.DUR=24.5;
+const cl=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=cl(x);return x*x*x*(x*(6*x-15)+10)},ramp=(t,a,d=.3)=>ease((t-a)/d);
+// Камера: [басталуы, ұзақтығы, масштаб, x, y]; x,y – терезе ішіндегі нүкте
+const CAM=[[0,.01,1,440,216],[.7,1.1,2.05,215,140],[3,1,1.900,655,170],[6.1,.8,1.750,440,170],[11.5,.5,1.550,440,190],[14.05,.7,1.220,470,175],[16.2,.6,1.060,440,216]];
+const cam=t=>{let v=CAM[0].slice(2);for(const [a,d,...n] of CAM){const e=ease((t-a)/d);v=v.map((x,i)=>x+(n[i]-x)*e)}return v};
+const CLICK=[["plug",2.5],["add",4.5],["cust",5.6],["url",7],["cont",8.7],["add2",11.1],["allow",13.5]];
+let pos;const where=(id)=>{let e=$(id),x=e.offsetWidth*.6,y=e.offsetHeight*.6;while(e!==$("w")){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent}return[x,y]};
+window.render=t=>{
+  pos??=CLICK.map(([b])=>where(b));
+  const [s,cx,cy]=cam(t),ox=480-cx*s,oy=(s>1.02?227:238)-cy*s,W=$("w");W.style.left=ox+"px";W.style.top=oy+"px";W.style.transform=`scale(${s})`;
+  const show=(id,a,b=99)=>$(id).style.opacity=ramp(t,a,.25)*(1-ramp(t,b,.25));
+  $("home").style.opacity=t<3?1:0;show("plugins",2.65,16.2);show("consent",11.45,14);show("chat",16.2);
+  $("addr").textContent=t>11.5&&t<14?host:"claude.ai";
+  $("plug").className=t>2.1?"on":"";$("cust").className=t>5.2?"on":"";
+  show("menu",4.6,5.75);show("dim",5.75,11.4);show("m1",5.8,8.85);show("m2",8.95,11.4);
+  const has=t>7.4;$("url").textContent=has?url:"https://…";$("url").className=(t>7?"fo":"")+(has?"":" pl");
+  $("name").textContent=brand.slice(0,Math.round(cl((t-9.4)/.8)*brand.length));
+  $("mine").style.display=t>13?"flex":"none";show("toast",14.5);
+  const p="Сделай сайт цветочной лавки и опубликуй на "+brand;$("me").textContent=p.slice(0,Math.round(cl((t-16.7)/1.9)*p.length));
+  [19,19.6,20.2].forEach((a,i)=>show("t"+(i+1),a));show("site",20.7);$("site").style.transform=`translateY(${(1-ramp(t,20.7,.5))*26}px)`;
+  let k=CLICK.findIndex(([,c])=>t<c+.35);if(k<0)k=CLICK.length-1;
+  const pr=k?pos[k-1]:[560,330],e=ease((t-(CLICK[k][1]-1))/.85),X=pr[0]+(pos[k][0]-pr[0])*e,Y=pr[1]+(pos[k][1]-pr[1])*e;
+  $("cur").style.transform=`translate(${ox+X*s}px,${oy+Y*s}px)`;$("cur").style.opacity=1-ramp(t,14.1,.3);
+  $("rip").style.opacity=0;CLICK.forEach(([b,c],i)=>{const d=t-c;if(d>=0&&d<.4){const [x,y]=pos[i];$("rip").style.opacity=1-d/.4;$("rip").style.transform=`translate(${ox+x*s}px,${oy+y*s}px) scale(${.3+d*2})`}});
+  CAPS.forEach(([a],i)=>{const n=CAPS[i+1];$("c"+i).style.opacity=(i?ramp(t,a,.2):1)*(n&&t>n[0]+.2?0:1)});
+};
+render(0);
+</script></html>

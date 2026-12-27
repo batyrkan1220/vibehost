@@ -28,7 +28,7 @@ const safeNext = (v: unknown) => {
 };
 
 function csp(res: Response, formAction = "'self'") {
-  res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
+  res.set("Content-Security-Policy", `default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:; media-src 'self'; connect-src 'self'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`);
 }
 web.use((req, res, next) => {
   csp(res);
@@ -100,7 +100,7 @@ web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.rese
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
 /* ---------- Claude қосу ---------- */
-web.get("/connect", authed, async (req, res) => page(req, res, "Подключить Claude", V.connectPage(await isConnected(req.user!.id))));
+web.get("/connect", async (req, res) => page(req, res, "Подключить Claude", V.connectPage(req.user, !!req.user && (await isConnected(req.user.id))), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
 web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); res.redirect(303, "/connect?ok=revoked"); });
 web.get("/connect/approve", authed, async (req, res) => {
   const id = s(req.query.id);

@@ -103,7 +103,16 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
   const next = await post("/login", { email: "aigul@test.kz", password: "password1", next: "//evil.example/x" });
   assert.equal(next.headers.location, "/dashboard");
   for (const p of ["/", "/signup", "/terms"]) assert.ok(!/₸|тенге/.test((await raw(p)).body), "ашық бетте баға жазылмайды: " + p);
-  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/assets/style.css"]) assert.equal((await raw(p)).status, 200, p);
+  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/connect", "/assets/style.css", "/assets/video/connect.mp4"]) assert.equal((await raw(p)).status, 200, p);
+});
+
+test("Claude-қа қосу беті: дайын сілтеме дұрыс құралған", async () => {
+  const body = (await raw("/connect")).body.replaceAll("&#38;", "&");
+  const link = new URL(/https:\/\/claude\.ai\/customize\/connectors\?[^"]+/.exec(body)![0]);
+  assert.deepEqual(Object.fromEntries(link.searchParams), { modal: "add-custom-connector", connectorName: "VibeHost", connectorUrl: `${base}/mcp` });
+  assert.equal(body.match(/claude\.ai\/new\?q=/g)?.length, 6);
+  assert.ok(!body.includes('style="'), "CSP ішкі стильді бұғаттайды");
+  assert.equal((await raw("/assets/video/connect.mp4", { headers: { range: "bytes=0-99" } })).status, 206);
 });
 
 test("MCP: сайтты басынан аяғына дейін шығару", async () => {

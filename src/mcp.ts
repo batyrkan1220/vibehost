@@ -47,7 +47,7 @@ const text = (t: string): Result => ({ content: [{ type: "text", text: t }] });
 async function buildServer(user: User): Promise<McpServer> {
   const canApps = config.appsEnabled && user.compute_mb > 0;
   const instructions = siteInstructions + (canApps ? apps(user.compute_mb, await S.usedMb(user.id)) : noApps);
-  const s = new McpServer({ name: config.brand.toLowerCase(), title: config.brand, version: "0.1.0" }, { instructions });
+  const s = new McpServer({ name: config.brand.toLowerCase(), title: config.brand, version: "0.2.0", websiteUrl: config.origin, icons: [{ src: `${config.origin}/assets/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }] }, { instructions });
   const uid = user.id;
 
   /** Қатені түсінікті мәтінге айналдырады, ал ішкі қатені сыртқа шығармайды. */

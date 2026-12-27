@@ -24,7 +24,7 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
   const links = html`<a href="/terms">Условия</a><a href="/privacy">Конфиденциальность</a><a href="/report">Пожаловаться на сайт</a>${config.whatsapp && html`<a href="${wa("Здравствуйте! ")}">WhatsApp</a>`}`;
   const page = u && !o.bare
     ? html`<div class="shell"><aside class="side">${logo}<nav aria-label="Панель"><a href="/dashboard">Проекты</a><a href="/connect">Подключить Claude</a><a href="/account">Аккаунт</a>${u.is_admin && html`<a href="/admin">Администратор</a>`}</nav><div class="side-foot">${links}</div></aside><main id="main" class="work">${flash}${o.body}</main></div>`
-    : html`<header class="top wrap">${logo}<nav><a class="opt" href="/#how">Как это работает</a><a class="opt" href="/#features">Возможности</a><a class="opt" href="/#faq">Вопросы</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></header>
+    : html`<header class="top wrap">${logo}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#features">Возможности</a><a class="opt" href="/#faq">Вопросы</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -44,7 +44,7 @@ const live = html`<span class="live">Работает</span>`;
 export const landing = () => html`
 <section class="hero wrap"><h1>Опишите сайт в чате. ${B} откроет его в интернете</h1>
 <p class="lead">Хостинг${config.serverInKz && " в Казахстане"} для сайтов, которые пишет Claude. Без серверов, терминала и ручной загрузки файлов.</p>
-<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="#how">Как это работает</a></p></section>
+<p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="/connect">Смотреть, как это работает</a></p></section>
 <section class="wrap"><div class="stage" role="img" aria-label="Пример: сообщение в чате, журнал публикации и готовый сайт цветочного магазина">
   <div class="card chat"><p class="me">Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.</p><p class="bot">Готово. Сайт открыт по адресу ${config.siteLabel("lavka")}</p></div>
   <pre class="log"><b>create_project</b>  lavka
@@ -57,7 +57,7 @@ export const landing = () => html`
 </div></section>
 <section id="how" class="wrap band"><h2>Три шага до готового сайта</h2><ol class="steps">
 <li><h3>Создайте аккаунт</h3><p>Нужны только email и телефон. Банковская карта не требуется.</p></li>
-<li><h3>Подключите Claude</h3><p>Скопируйте одну ссылку в настройки Claude. Подойдёт и бесплатный аккаунт.</p></li>
+<li><h3>Подключите Claude</h3><p>Одна кнопка и <a href="/connect">видео на 25 секунд</a>. Подойдёт и бесплатный аккаунт Claude.</p></li>
 <li><h3>Напишите, что нужно</h3><p>Claude напишет сайт и опубликует его. Правки там же: «поменяй телефон», «добавь цены».</p></li></ol></section>
 <section id="features" class="wrap band"><h2>Всё, что нужно сайту, уже настроено</h2><dl class="feats">
 <div><dt>Публикация из чата</dt><dd>Claude сам создаёт проект, записывает файлы и возвращает ссылку.</dd></div>
@@ -120,13 +120,49 @@ ${projects.length ? html`<div class="scroll"><table class="grid"><thead><tr><th>
     : html`<div class="empty"><p>Проектов пока нет. Напишите в чате Claude:</p>${copyBox(`Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.`)}</div>`}
 ${projects.length < config.maxProjects && html`<details class="new"><summary>Создать проект вручную</summary><p>Пригодится, если хотите заранее загрузить фото. Обычно Claude создаёт проект сам.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
 
-export const connectPage = (connected: boolean) => html`<h1>Подключить Claude</h1>${connected && html`<p class="flash ok">Claude подключён.</p>`}
-<ol class="howto"><li><p>Скопируйте ссылку:</p>${copyBox(config.mcpUrl.href)}</li>
-<li><p>В настройках <a href="https://claude.ai" target="_blank" rel="noopener">Claude</a> откройте раздел <b>Connectors</b>. Выберите <b>Add</b>, затем <b>Custom</b> и <b>Web</b>.</p></li>
-<li><p>Введите имя <b>${B}</b>, вставьте ссылку, нажмите <b>Continue</b> и <b>Add</b>. На бесплатном тарифе Claude можно добавить только один свой коннектор.</p></li>
-<li><p>Нажмите <b>Connect</b>. Откроется этот сайт, выберите <b>Разрешить</b>.</p></li>
-<li><p>Откройте новый чат и напишите:</p>${copyBox(`Сделай мне сайт-визитку и опубликуй на ${B}. Сначала спроси имя, профессию и телефон.`)}</li></ol>
-${connected && html`<form method="post" action="/connect/revoke"><button class="btn line">Отключить Claude</button></form>`}`;
+/** Claude-тың ресми сілтемесі: коннектор терезесін толтырылған күйде ашады, растауды адам өзі басады. */
+const addToClaude = `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: "add-custom-connector", connectorName: B, connectorUrl: config.mcpUrl.href })}`;
+const askClaude = (prompt: string) => `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`;
+
+/** Дайын промттар. Сурет – болашақ сайттың нобайы. */
+const IDEAS: { title: string; prompt: string; bg: string; art: Html }[] = [
+  { title: "Сайт-визитка", bg: "#e8ecff", art: html`<circle cx="160" cy="62" r="26" fill="#1f45e6"/><rect x="100" y="100" width="120" height="13" rx="3" fill="#14246b"/><rect x="118" y="122" width="84" height="8" rx="3" fill="#8fa1ee"/><rect x="118" y="142" width="84" height="20" rx="3" fill="#1f45e6"/>`,
+    prompt: `Сделай мне сайт-визитку и опубликуй на ${B}. Сначала спроси имя, профессию, услуги и телефон.` },
+  { title: "Магазин с заказами в WhatsApp", bg: "#fff1ee", art: html`<g fill="#fff"><rect x="34" y="42" width="76" height="98" rx="4"/><rect x="122" y="42" width="76" height="98" rx="4"/><rect x="210" y="42" width="76" height="98" rx="4"/></g><path fill="#e8436a" d="M50 62l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#ffb92e" d="M138 62l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#f4703a" d="M226 62l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><g fill="#23683f"><rect x="46" y="118" width="52" height="12" rx="3"/><rect x="134" y="118" width="52" height="12" rx="3"/><rect x="222" y="118" width="52" height="12" rx="3"/></g>`,
+    prompt: `Сделай интернет-магазин и опубликуй на ${B}. Заказ должен приходить мне в WhatsApp готовым текстом. Сначала спроси название, товары с ценами и номер WhatsApp.` },
+  { title: "Меню кафе", bg: "#23312a", art: html`<circle cx="92" cy="90" r="42" fill="#f3ede0"/><circle cx="92" cy="90" r="27" fill="#d9773c"/><circle cx="84" cy="84" r="7" fill="#f7d98b"/><circle cx="101" cy="97" r="6" fill="#6f9a4c"/><g fill="#f3ede0"><rect x="160" y="58" width="76" height="9" rx="3"/><rect x="160" y="85" width="62" height="9" rx="3"/><rect x="160" y="112" width="84" height="9" rx="3"/></g><g fill="#f7c04a"><rect x="258" y="58" width="28" height="9" rx="3"/><rect x="258" y="85" width="28" height="9" rx="3"/><rect x="258" y="112" width="28" height="9" rx="3"/></g>`,
+    prompt: `Сделай онлайн-меню для кафе и опубликуй на ${B}. Раздели блюда по категориям, чтобы удобно было открывать с телефона по QR-коду. Сначала спроси название и список блюд с ценами.` },
+  { title: "Страница курса", bg: "#ffd96b", art: html`<rect x="34" y="44" width="150" height="18" rx="3" fill="#2a1e00"/><rect x="34" y="70" width="104" height="18" rx="3" fill="#2a1e00"/><rect x="34" y="112" width="78" height="26" rx="4" fill="#e0452f"/><rect x="204" y="42" width="82" height="98" rx="5" fill="#fff"/><path d="M232 74l30 17-30 17z" fill="#e0452f"/>`,
+    prompt: `Сделай продающую страницу курса и опубликуй на ${B}. Нужны программа, автор, отзывы и кнопка записи в WhatsApp. Сначала спроси детали, отзывы не придумывай.` },
+  { title: "Приглашение", bg: "#f3e9f7", art: html`<rect x="88" y="26" width="144" height="128" rx="5" fill="#fff"/><path d="M160 74c-9-19-36-8-26 11 5 9 26 23 26 23s21-14 26-23c10-19-17-30-26-11z" fill="#a4549f"/><rect x="112" y="120" width="96" height="8" rx="3" fill="#5a2a6e"/><rect x="128" y="135" width="64" height="7" rx="3" fill="#cdaed8"/>`,
+    prompt: `Сделай сайт-приглашение на той и опубликуй на ${B}. Добавь дату, место с ссылкой на карту, программу и кнопку «Приду» через WhatsApp. Сначала спроси имена и детали.` },
+  { title: "Портфолио", bg: "#e4f2ea", art: html`<rect x="34" y="34" width="120" height="74" rx="4" fill="#0b6b43"/><rect x="166" y="34" width="120" height="44" rx="4" fill="#f4a63a"/><rect x="34" y="118" width="54" height="34" rx="4" fill="#87c5a4"/><rect x="100" y="118" width="54" height="34" rx="4" fill="#e8436a"/><rect x="166" y="88" width="120" height="64" rx="4" fill="#2f62d9"/>`,
+    prompt: `Сделай сайт-портфолио и опубликуй на ${B}. Сначала спроси, чем я занимаюсь и какие работы показать. Фото я загружу в панели.` },
+];
+
+export const connectPage = (u: User | undefined, connected: boolean) => html`<div class="connect">
+${connected && html`<p class="flash ok">Claude подключён. Можно сразу перейти к примерам ниже.</p>`}
+<section class="guide"><div class="guide-text"><h1>Создавайте сайты прямо в Claude</h1>
+<ol class="tour">
+<li data-at="0"><b>Откройте Connectors в Claude</b><span>Раздел Plugins в меню или <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">claude.ai/customize/connectors</a></span></li>
+<li data-at="3"><b>Добавьте коннектор</b><span>Add, затем Add custom connector. Вставьте ссылку, имя <i>${B}</i></span>${copyBox(config.mcpUrl.href)}</li>
+<li data-at="11.6"><b>Войдите и разрешите доступ</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
+<li data-at="16.3"><b>Напишите, какой сайт нужен</b><span>Claude сделает его и пришлёт ссылку</span></li></ol></div>
+<div class="film-col"><figure class="film"><video id="tour" src="/assets/video/connect.mp4" poster="/assets/video/connect.jpg" width="960" height="540" muted loop playsinline controls preload="metadata" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video><figcaption>25 секунд, без звука. Нажмите на шаг, чтобы посмотреть его. Окно Claude показано схематично.</figcaption></figure><p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a><small>Самый быстрый способ: кнопка выполнит шаги 1 и 2, останется проверить поля и нажать Add</small></p></div></section>
+<section class="ideas-wrap"><h2>С чего начать</h2><p>Выберите пример. Claude откроется с готовым текстом и сам задаст вопросы.</p><ul class="ideas">${IDEAS.map((x) => html`<li><svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="${x.bg}"/>${x.art}</svg><h3>${x.title}</h3><p>${x.prompt}</p><div class="row"><a class="btn" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">Открыть в Claude</a><button type="button" class="btn line" data-copy="${x.prompt}">Копировать</button></div></li>`)}</ul></section>
+<section><h2>Что ещё можно попросить</h2><dl class="say-list">
+<div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
+<div><dt>«Верни как было вчера»</dt><dd>Вернёт одну из последних ${config.keepVersions} версий.</dd></div>
+<div><dt>«Добавь новые фото на сайт»</dt><dd>Возьмёт снимки, которые вы загрузили в <a href="/dashboard">панели</a>.</dd></div>
+<div><dt>«Какие у меня сайты?»</dt><dd>Покажет список со ссылками.</dd></div>
+${config.appsEnabled && html`<div><dt>«Сохраняй заказы в базу»</dt><dd>Добавит базу данных и серверный код, если они включены для вас.</dd></div>`}</dl></section>
+<section class="trouble"><h2>Если не получается</h2>
+<details><summary>Claude не видит ${B} в чате</summary><p>В окне чата нажмите «+», откройте Connectors и включите ${B}. Затем повторите просьбу.</p></details>
+<details><summary>Claude спрашивает разрешение на каждое действие</summary><p>Это обычная защита. Нажмите Allow. Если доверяете ${B}, выберите Allow always, и вопросов станет меньше.</p></details>
+<details><summary>Не добавляется новый коннектор</summary><p>На бесплатном тарифе Claude доступен только один свой коннектор. Удалите старый или перейдите на платный тариф Claude.</p></details>
+<details><summary>Страница входа долго открывается или выдаёт ошибку</summary><p>Откройте <a href="/">главную страницу ${B}</a>, дождитесь загрузки и нажмите Connect в Claude ещё раз.</p></details>
+<details><summary>Я работаю в Claude Code</summary><p>Выполните команду, затем введите /mcp и войдите:</p>${copyBox(`claude mcp add --transport http ${B.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${config.mcpUrl.href}`)}</details></section>
+${connected && html`<form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn line">Отключить Claude</button></form>`}</div>`;
 
 export const approvePage = (u: User, id: string, client: string, host: string) => html`<div class="form-page"><h1>Подключить ${client}?</h1><p>Приложение просит доступ к проектам аккаунта ${u.email}. Оно сможет:</p>
 <ul><li>видеть ваши проекты и файлы;</li><li>создавать проекты и менять файлы;</li><li>публиковать сайты в интернете.</li></ul><p>Доступа к оплате, доменам и паролю у него не будет. После разрешения откроется <b>${host}</b>.</p>

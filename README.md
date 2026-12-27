@@ -115,6 +115,14 @@ docker compose start app
 
 **Белгілі шектер.** Let's Encrypt бір доменге аптасына шамамен 50 жаңа сертификат береді, яғни аптасына 50-ге жуық жаңа сайт. Көбейсе, Caddy-ге wildcard сертификат қосу керек. Email расталмайды: хат жіберу қызметі әзірге қосылмаған.
 
+## «Claude-қа қосу» видеосы
+
+`/connect` бетіндегі видеоны `tools/video` салады. Домен не атау ауысса, қайта жасаңыз, әйтпесе видеода ескі мекенжай қалады:
+
+```bash
+python3 tools/video/render.py --brand Tapbase --host tapbase.kz --site lavka.tapbase.site
+```
+
 ## Әзірлеу
 
 Node 22 және PostgreSQL 16 керек.

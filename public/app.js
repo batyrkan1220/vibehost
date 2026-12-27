@@ -48,3 +48,14 @@ for (const f of document.querySelectorAll("[data-service]")) {
   f.elements.type.addEventListener("change", sync);
   sync();
 }
+
+// Видео мен қадамдар бірге жүреді: қадам басылса, видео сол жерге өтеді.
+const tour = document.getElementById("tour");
+if (tour) {
+  const steps = [...document.querySelectorAll(".tour li")];
+  const at = (li) => Number(li.dataset.at);
+  tour.addEventListener("timeupdate", () => { const now = steps.findLast((s) => tour.currentTime >= at(s) - 0.05); for (const s of steps) s.classList.toggle("now", s === now); });
+  for (const s of steps) s.addEventListener("click", (e) => { if (e.target.closest("a, button")) return; tour.currentTime = at(s) + 0.05; tour.play(); });
+  // Қозғалысты азайтуды сұраған адамға видео өзі қосылмайды.
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) tour.play().catch(() => {});
+}
