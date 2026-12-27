@@ -2,6 +2,8 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { config } from "./config.js";
+import { isPaidPlan, PLANS, priceFor, type PlanId } from "./plans.js";
+import * as S from "./services.js";
 import { audit, one, q, tx, type Db } from "./db.js";
 import { fmtDate, plural, sha256, token, UserError } from "./util.js";
 
@@ -20,6 +22,10 @@ export interface User {
   trial_ends_at: Date;
   paid_until: Date | null;
   created_at: Date;
+  plan: PlanId;
+  wants_plan: PlanId | null;
+  wants_months: number | null;
+  wants_at: Date | null;
   claude?: ClaudeState;
 }
 /** on: қосулы, lost: бұрын қосылған, мерзімі біткен, off: қосылмаған не өзі ажыратқан. */
@@ -144,18 +150,55 @@ export function plan(u: Pick<User, "trial_ends_at" | "paid_until">) {
   return { paid, until, daysLeft, active, notice };
 }
 
-export async function recordPayment(userId: string, months: number, adminId: string): Promise<Date> {
+/** Төменгі тарифке ауысқанда ештеңе үнсіз өшіп қалмауы керек: алдымен клиент өзі азайтады. */
+async function mustFit(u: User, plan: PlanId, c: Db): Promise<void> {
+  if (u.is_admin) return;
+  const p = PLANS[plan];
+  const n = (await one("select count(*)::int n from projects where user_id = $1", [u.id], c)).n;
+  if (n > p.projects) throw new UserError(`У клиента сайтов: ${n}, а на тарифе «${p.name}» доступно ${p.projects}. Пусть удалит лишние или возьмёт тариф выше`);
+  if (!p.domain && (await one("select 1 from domains d join projects p on p.id = d.project_id where p.user_id = $1", [u.id], c))) throw new UserError(`У клиента подключён свой домен, на тарифе «${p.name}» его нет. Пусть отключит домен или возьмёт тариф выше`);
+}
+
+export async function recordPayment(userId: string, i: { plan: string; months: number; amount?: number | undefined }, adminId: string): Promise<Date> {
+  const { plan: id, months } = i;
+  if (!isPaidPlan(id)) throw new UserError("Выберите тариф");
   if (!Number.isInteger(months) || months < 1 || months > 24) throw new UserError("Укажите от 1 до 24 месяцев");
+  const amount = i.amount ?? priceFor(id, months);
+  if (!Number.isInteger(amount) || amount < 0 || amount > 100_000_000) throw new UserError("Проверьте сумму");
   return tx(async (c) => {
-    const u = await one(
-      `update users set paid_until = greatest(now(), trial_ends_at, coalesce(paid_until, now())) + make_interval(months => $2)
-       where id = $1 returning paid_until`,
-      [userId, months],
-      c,
-    );
+    await q("select pg_advisory_xact_lock(727275)", [], c);
+    const u = await one<User>("select * from users where id = $1 for update", [userId], c);
     if (!u) throw new UserError("Клиент не найден");
-    await q("insert into payments (user_id, months, amount_kzt, paid_until, recorded_by) values ($1,$2,$3,$4,$5)", [userId, months, months * config.priceKzt, u.paid_until, adminId], c);
-    await audit(adminId, "оплата отмечена", `клиент #${userId}, ${months} мес.`, c);
-    return u.paid_until;
+    await mustFit(u, id, c);
+    let mb = u.compute_mb;
+    if (id !== u.plan) {
+      const want = PLANS[id].computeMb;
+      if (want && !config.appsEnabled) throw new UserError("Тариф «Про» пока нельзя включить: серверный код и базы работают только на своём сервере");
+      mb = want ? Math.max(mb, want) : 0;
+      if (mb < (await S.usedMb(userId, c))) throw new UserError("У клиента работают серверные сервисы. Пусть сначала удалит их");
+      const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1", [userId], c)).n;
+      if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ`);
+    }
+    // Тариф ауысса, қалған күндер бағасына қарай қайта есептеледі: арзан жылдық қымбат тарифке тегін айналмайды.
+    const now = Date.now(), left = u.paid_until ? Math.max(0, u.paid_until.getTime() - now) : 0;
+    const rate = u.plan === id || !PLANS[u.plan].price ? 1 : PLANS[u.plan].price / PLANS[id].price;
+    const from = new Date(Math.max(now + left * rate, u.trial_ends_at.getTime()));
+    const until = (await one<{ d: Date }>("select $1::timestamptz + make_interval(months => $2) as d", [from, months], c))!.d;
+    await q("update users set plan = $1, paid_until = $2, compute_mb = $3, wants_plan = null, wants_months = null, wants_at = null where id = $4", [id, until, mb, userId], c);
+    await q("insert into payments (user_id, months, amount_kzt, paid_until, recorded_by, plan) values ($1,$2,$3,$4,$5,$6)", [userId, months, amount, until, adminId, id], c);
+    await audit(adminId, "оплата отмечена", `клиент #${userId}, ${PLANS[id].name}, ${months} мес., ${amount} ₸`, c);
+    return until;
   });
+}
+
+export async function extendTrial(userId: string, adminId: string): Promise<void> {
+  const r = await one("update users set trial_ends_at = greatest(now(), trial_ends_at) + interval '7 days' where id = $1 and plan = 'trial' returning email", [userId]);
+  if (!r) throw new UserError("Пробный период можно продлить только тем, кто ещё не платил");
+  await audit(adminId, "пробный период продлён", `${r.email}, 7 дней`);
+}
+
+export async function requestPlan(userId: string, plan: string, months: number): Promise<void> {
+  if (!isPaidPlan(plan) || (plan === "pro" && !config.appsEnabled)) throw new UserError("Этот тариф пока недоступен");
+  if (months !== 1 && months !== 12) throw new UserError("Выберите срок");
+  await q("update users set wants_plan = $1, wants_months = $2, wants_at = now() where id = $3", [plan, months, userId]);
 }

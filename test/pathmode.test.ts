@@ -32,3 +32,13 @@ test("сайттар бір доменде жол арқылы ашылады", 
   const home = await get("/", { host: "localhost:3998" });
   assert.ok(home.body.includes("sites.test/lavka") && !home.body.includes("в Казахстане"));
 });
+
+test("Cloudflare артында бір адам екі рет кірсе, бір адам болып саналады", async () => {
+  const { flushVisits, visits } = await import("../src/stats.js");
+  const { one } = await import("../src/db.js");
+  const id = (await one("select id from projects where slug='gul'")).id;
+  const h = (ip: string, hop: string) => ({ "user-agent": "Mozilla/5.0", "cf-connecting-ip": ip, "x-forwarded-for": `${ip}, ${hop}` });
+  await get("/gul/", h("5.5.5.5", "10.0.0.1")); await get("/gul/", h("5.5.5.5", "10.0.0.2")); await get("/gul/", h("6.6.6.6", "10.0.0.1"));
+  await flushVisits();
+  assert.deepEqual((await visits(id)).days.at(-1)!.people, 2);
+});

@@ -49,6 +49,7 @@ const page = (req: Request, res: Response, title: string, body: ReturnType<typeo
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
+  asked: "Заявка отправлена.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
   removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
@@ -243,6 +244,8 @@ const idParam = (v: unknown) => { if (!/^\d{1,18}$/.test(s(v))) throw new UserEr
 web.post("/projects/:slug/domains/:id/verify", authed, limit(10, 20), async (req, res) => { await P.verifyDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=verified`); });
 web.post("/projects/:slug/domains/:id/delete", authed, async (req, res) => { await P.removeDomain(uid(req), slugOf(req), idParam(req.params.id)); res.redirect(303, `/projects/${slugOf(req)}?tab=domain&ok=removed`); });
 
+web.get("/plan", authed, async (req, res) => page(req, res, "Тариф", V.planPage(req.user!, (await one<{ n: number }>("select count(*)::int n from projects where user_id = $1", [uid(req)]))!.n)));
+web.post("/plan", authed, limit(60, 20), form, async (req, res) => { await U.requestPlan(uid(req), s(req.body?.plan), Number(req.body?.months)); res.redirect(303, "/plan?ok=asked"); });
 web.get("/account", authed, (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!)));
 const needPassword = async (req: Request, value: unknown) => { if (!(await U.checkPassword(s(value).slice(0, 200), req.user!.password_hash))) throw new UserError("Неверный пароль"); };
 web.post("/account/password", authed, limit(15, 10), form, async (req, res) => {
@@ -269,7 +272,7 @@ web.get("/admin", admin, async (req, res) => {
       (select count(*)::int from projects where active_version_id is not null) sites,
       (select coalesce(sum(compute_mb),0)::int from users) compute`),
     q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects from users u
-       where $1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0) order by created_at desc limit 100`, [search, search.replace(/\D/g, "")]),
+       where $1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0) order by wants_at desc nulls last, created_at desc limit 100`, [search, search.replace(/\D/g, "")]),
     q("select * from reports where not resolved order by id desc limit 50"),
     q("select p.id, p.slug, p.title, p.blocked, u.email, v.created_at from projects p join versions v on v.id = p.active_version_id join users u on u.id = p.user_id order by v.created_at desc limit 30"),
     q("select a.*, u.email from audit a left join users u on u.id = a.user_id order by a.id desc limit 100"),
@@ -277,10 +280,12 @@ web.get("/admin", admin, async (req, res) => {
   page(req, res, "Администратор", V.adminPage({ stats, users, reports, recent, log, search }));
 });
 web.post("/admin/users/:id/pay", admin, form, async (req, res) => {
-  const until = await U.recordPayment(idParam(req.params.id), Number(req.body?.months), uid(req));
+  const sum = s(req.body?.amount).replace(/\s/g, "");
+  const until = await U.recordPayment(idParam(req.params.id), { plan: s(req.body?.plan), months: Number(req.body?.months), amount: sum ? Number(sum) : undefined }, uid(req));
   console.log(`төлем: клиент #${req.params.id}, ${fmtDate(until)} дейін`);
   res.redirect(303, "/admin?ok=paid");
 });
+web.post("/admin/users/:id/trial", admin, async (req, res) => { await U.extendTrial(idParam(req.params.id), uid(req)); res.redirect(303, "/admin?ok=done"); });
 web.post("/admin/users/:id/reset", admin, async (req, res) => {
   const u = await one<U.User>("select * from users where id = $1", [idParam(req.params.id)]);
   if (!u) throw new UserError("Клиент не найден");

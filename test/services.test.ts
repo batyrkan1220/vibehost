@@ -158,3 +158,15 @@ test("панель беттері және админнің жад беруі", 
   assert.equal((await post(`/admin/users/${u.id}/compute`, { mb: "2048" }, admin)).status, 303);
   assert.equal((await raw("/admin", undefined, { headers: { cookie: admin } })).status, 200);
 });
+
+test("Про тарифі жадты өзі береді, төмендегенде жұмыс істеп тұрған сервисті өшірмейді", async () => {
+  const U2 = await import("../src/users.js");
+  await q("update users set compute_mb = 0");
+  const u = await user(0), v = await user(0), a = await user(0);
+  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
+  assert.equal((await one("select compute_mb from users where id = $1", [u.id])).compute_mb, 1024);
+  await P.createProject(u.id, "probig", "Pro"); await S.createService(u.id, "probig", { name: "db", type: "postgres" });
+  await assert.rejects(U2.recordPayment(u.id, { plan: "business", months: 1 }, a.id), /серверные сервисы/);
+  await q("update users set compute_mb = 1024 where id = $1", [a.id]);
+  await assert.rejects(U2.recordPayment(v.id, { plan: "pro", months: 1 }, a.id), /не хватает памяти/);
+});

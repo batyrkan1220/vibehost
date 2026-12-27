@@ -235,6 +235,10 @@ const migrations: string[] = [
   create table visit_days (project_id bigint not null references projects on delete cascade, day date not null, people int not null, primary key (project_id, day));
   create table visit_pages (project_id bigint not null references projects on delete cascade, day date not null, path text not null, views int not null, primary key (project_id, day, path));
   create table visit_marks (project_id bigint not null references projects on delete cascade, day date not null, who text not null, primary key (project_id, day, who));`,
+  `alter table users add plan text not null default 'trial' check (plan in ('trial','start','business','pro')),
+    add wants_plan text, add wants_months int, add wants_at timestamptz;
+  update users set plan = 'business' where paid_until is not null;
+  alter table payments add plan text not null default '';`,
 ];
 
 export async function migrate(): Promise<void> {

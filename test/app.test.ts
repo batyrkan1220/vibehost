@@ -13,7 +13,7 @@ await new Promise((r) => probe.once("listening", r));
 const port = (probe.address() as AddressInfo).port;
 await new Promise((r) => probe.close(r));
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:5432/vibehost_test";
-Object.assign(process.env, { BASE_URL: `http://localhost:${port}`, SITES_DOMAIN: "sites.test", MAX_PROJECTS: "3", MAX_FILE_MB: "1", MAX_PROJECT_MB: "2" });
+Object.assign(process.env, { BASE_URL: `http://localhost:${port}`, SITES_DOMAIN: "sites.test", MAX_FILE_MB: "1", MAX_PROJECT_MB: "2" });
 
 const { pool, q, one, migrate } = await import("../src/db.js");
 const { createApp } = await import("../src/app.js");
@@ -221,7 +221,7 @@ test("мерзім бітсе сайт тоқтайды, төлемнен кей
   assert.equal((await call("read_file", { project: "tolem", path: "index.html" })).err, false);
   const zip = await raw("/projects/tolem/zip", { headers: { cookie: u.cookie } });
   assert.equal(zip.raw.subarray(0, 2).toString(), "PK");
-  assert.equal((await post(`/admin/users/${u.id}/pay`, { months: "1" }, a.cookie)).headers.location, "/admin?ok=paid");
+  assert.equal((await post(`/admin/users/${u.id}/pay`, { plan: "start", months: "1" }, a.cookie)).headers.location, "/admin?ok=paid");
   assert.equal((await site("tolem")).body, "ok");
   const admin = await raw("/admin", { headers: { cookie: a.cookie } });
   assert.ok(admin.status === 200 && admin.body.includes("tolem"));
@@ -381,4 +381,43 @@ test("ZIP арқылы дайын сайт, атын өзгерту, уақыт�
   assert.equal((await site("zipsait")).status, 200);
   const page = (await raw("/projects/zipsait", { headers: { cookie: u.cookie } })).body;
   assert.match(page, /Где сервер<\/dt><dd>Казахстан/); assert.match(page, /Статический сайт/);
+});
+
+test("тарифтер: шектеу, өтінім, төлем, қалған күнді қайта есептеу", async () => {
+  const u = await signup(), a = await signup(), get = async (p: string, c = u.cookie) => (await raw(p, { headers: { cookie: c } })).body;
+  await q("update users set is_admin = true where id = $1", [a.id]);
+  const pay = (d: Record<string, string>) => post(`/admin/users/${u.id}/pay`, d, a.cookie);
+  const row = () => one("select *, (extract(epoch from paid_until - now()) / 86400)::float8 as left_days from users where id = $1", [u.id]);
+  for (const s of ["tar-one", "tar-two", "tar-three"]) await P.createProject(u.id, s, s);
+  await assert.rejects(P.createProject(u.id, "tar-four", "4"), /«Пробный» доступно сайтов: 3/);
+  // Клиентке баға көрінбейді, админге көрінеді.
+  for (const p of ["/plan", "/dashboard", "/account"]) assert.doesNotMatch(await get(p), /₸|4990|9990/, p);
+  assert.equal((await post("/plan", { plan: "business", months: "12" }, u.cookie)).headers.location, "/plan?ok=asked");
+  assert.match(await get("/plan"), /Вы выбрали тариф <b>«Бизнес»<\/b> на год/);
+  assert.match(await get("/admin", a.cookie), /Хочет «Бизнес» на год/);
+  assert.equal((await post("/plan", { plan: "trial", months: "1" }, u.cookie)).status, 400);
+  assert.equal((await post("/plan", { plan: "pro", months: "1" }, u.cookie)).status, 400, "серверсіз Про сатылмайды");
+  // Үш сайты бар адамды «Стартқа» үнсіз ауыстырмаймыз.
+  assert.equal((await pay({ plan: "start", months: "1" })).status, 400);
+  assert.equal((await pay({ plan: "pro", months: "1" })).status, 400);
+  assert.equal((await pay({ months: "1" })).status, 400);
+  await P.deleteProject(u.id, "tar-two"); await P.deleteProject(u.id, "tar-three");
+  await q("update users set trial_ends_at = now() where id = $1", [u.id]);
+  assert.equal((await pay({ plan: "start", months: "12" })).status, 303);
+  let r = await row();
+  assert.ok(r.plan === "start" && r.wants_plan === null && r.left_days > 364 && r.left_days < 367);
+  assert.equal((await one("select amount_kzt from payments where user_id = $1", [u.id])).amount_kzt, 49900);
+  await assert.rejects(P.createProject(u.id, "tar-four", "4"), /«Старт» доступно сайтов: 1/);
+  await assert.rejects(P.addDomain(u.id, "tar-one", "myshop.kz"), /нет своего домена/);
+  // Бір жылдық «Старт» + 1 ай «Бизнес»: қалған күн бағасына қарай екі есеге жуық азаяды.
+  assert.equal((await pay({ plan: "business", months: "1", amount: "5 000" })).status, 303);
+  r = await row();
+  assert.ok(r.plan === "business" && r.left_days > 205 && r.left_days < 218, String(r.left_days));
+  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, 5000);
+  await P.createProject(u.id, "tar-four", "4"); await P.addDomain(u.id, "tar-one", "myshop.kz");
+  assert.equal((await post(`/admin/users/${u.id}/trial`, {}, a.cookie)).status, 400);
+  const n = await signup();
+  assert.equal((await post(`/admin/users/${n.id}/trial`, {}, a.cookie)).status, 303);
+  assert.ok((await one("select trial_ends_at > now() + interval '20 days' as ok from users where id = $1", [n.id])).ok);
+  for (const p of [`/admin/users/${n.id}/trial`, `/admin/users/${n.id}/pay`]) assert.equal((await post(p, { plan: "pro", months: "12" }, n.cookie)).status, 404);
 });

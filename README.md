@@ -109,7 +109,7 @@ docker compose start app
 
 - [ ] VPS провайдерінен қайта сатуға жазбаша рұқсат алу
 - [ ] `/terms` пен `/privacy` мәтінін заңгерге көрсету (қазір тек жоба)
-- [ ] `.env` ішінде `LEGAL_NAME`, `WHATSAPP_NUMBER`, `PRICE_KZT` толтыру
+- [ ] `.env` ішінде `LEGAL_NAME`, `WHATSAPP_NUMBER`, `PRICE_START`, `PRICE_BUSINESS`, `PRICE_PRO` толтыру
 - [ ] Көшірмеден қалпына келтіріп көру
 - [ ] «VibeHost» атауы: vibehost.com атты ұқсас қызмет бар. Ауыстыру үшін `BRAND_NAME` мен домендер жеткілікті
 

@@ -107,3 +107,10 @@ for (const f of document.querySelectorAll("[data-import]")) {
     input.value = ""; input.disabled = false;
   });
 }
+
+// Админ: тариф пен айға қарай соманы өзі есептейді. Жылға 10 айдың ақшасы. Жеңілдік болса, қолмен жазады.
+for (const f of document.querySelectorAll("[data-pay]")) {
+  const e = f.elements;
+  const sum = () => { const m = Number(e.months.value) || 0; e.amount.placeholder = String(Number(e.plan.selectedOptions[0].dataset.price) * (m - Math.floor(m / 12) * 2)); };
+  e.plan.addEventListener("change", sum); e.months.addEventListener("input", sum); sum();
+}

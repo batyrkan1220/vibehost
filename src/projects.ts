@@ -4,6 +4,7 @@ import { Resolver } from "node:dns/promises";
 import { domainToASCII } from "node:url";
 import type { PoolClient } from "pg";
 import { config } from "./config.js";
+import { limits, type PlanId } from "./plans.js";
 import { audit, one, pool, q, tx, type Db } from "./db.js";
 import { fmtSize, sha256, token, UserError } from "./util.js";
 
@@ -89,9 +90,10 @@ export async function createProject(userId: string, slugIn: string, titleIn: str
   const slug = cleanSlug(slugIn);
   const title = titleIn.trim().slice(0, 100) || slug;
   return tx(async (c) => {
-    await q("select 1 from users where id = $1 for update", [userId], c);
+    const u = await one<{ plan: PlanId; is_admin: boolean }>("select plan, is_admin from users where id = $1 for update", [userId], c);
     const n = await one<{ n: number }>("select count(*)::int n from projects where user_id = $1", [userId], c);
-    if (n!.n >= config.maxProjects) throw new UserError(`Доступно проектов: ${config.maxProjects}. Удалите ненужный в панели`);
+    const lim = limits(u!);
+    if (n!.n >= lim.projects) throw new UserError(`На тарифе «${lim.name}» доступно сайтов: ${lim.projects}. Удалите ненужный или смените тариф: ${config.origin}/plan`);
     const p = await one<Project>("insert into projects (user_id, slug, title) values ($1,$2,$3) on conflict (slug) do nothing returning *", [userId, slug, title], c);
     if (!p) throw new UserError(`Адрес "${slug}" занят. Попробуйте, например, "${slug.slice(0, 35)}-${randomInt(10, 99)}"`);
     await audit(userId, "проект создан", slug, c);
@@ -302,6 +304,8 @@ export async function addDomain(userId: string, slug: string, input: string): Pr
   }
   await tx(async (c) => {
     const p = await lockProject(userId, slug, c);
+    const lim = limits((await one<{ plan: PlanId; is_admin: boolean }>("select plan, is_admin from users where id = $1", [userId], c))!);
+    if (!lim.domain) throw new UserError(`На тарифе «${lim.name}» нет своего домена. Он есть на тарифе «Бизнес»`);
     const n = await one("select count(*)::int n from domains where project_id = $1", [p.id], c);
     if (n.n >= 4) throw new UserError("К проекту можно подключить до 4 доменов");
     await q("insert into domains (project_id, domain, token) values ($1,$2,$3) on conflict do nothing", [p.id, domain, "vibehost-" + token(16)], c);
