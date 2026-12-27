@@ -8,7 +8,7 @@ import { type Health, type SiteError, LOG_FILTERS, LOG_RANGES, type LogRange, ty
 import type { Visits } from "./stats.js";
 import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
-import { type Idea, IDEAS, showcase, soon, task } from "./showcase.js";
+import { type Idea, IDEAS, low, showcase, soon, task } from "./showcase.js";
 import { extraPrice, plan, type User } from "./users.js";
 import { dateFmt, fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
 
@@ -270,7 +270,7 @@ const guide = (u: User | undefined) => html`<section class="guide"><div class="g
 <p class="fine">Claude предупредит, что коннектор не проверен Anthropic: так бывает со всеми коннекторами не из каталога. Окно Claude в видео показано упрощённо. Кнопка не сработала? В Claude откройте <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор» и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></p></div></section>`;
 
 /** Басты бетте таңдалған идея: қосылғаннан кейін тапсырма дайын тұрады. */
-const chosen = (i: Idea, on: boolean) => soon(i) ? html`<section class="picked"><div><h2>${i.name}: скоро</h2><p>Для таких проектов нужны сервер и база данных, мы их ещё готовим. Уже сейчас можно сделать ${[...IDEAS].filter(([, x]) => !x.server).map(([id, x], n) => html`${n ? ", " : ""}<a href="/connect?idea=${id}">${x.name.toLowerCase()}</a>`)}.</p></div></section>` : html`<section class="picked"><div><h2>${on ? "Задача готова" : `Вы выбрали: ${i.name.startsWith("ИИ") ? i.name : i.name[0]!.toLowerCase() + i.name.slice(1)}`}</h2><p>${on ? "Нажмите кнопку, и этот текст откроется в чате. Останется отправить." : "Скопируйте задачу. Подключите Claude по шагам ниже и отправьте её в чат."}${i.server && " Для этой идеи нужен тариф «Про»."}</p><blockquote>${task(i)}</blockquote></div>${on ? html`<a class="btn big" href="${askClaude(task(i))}" target="_blank" rel="noopener">Открыть в Claude</a>` : html`<button type="button" class="btn big" data-copy="${task(i)}">Скопировать задачу</button>`}</section>`;
+const chosen = (i: Idea, on: boolean) => soon(i) ? html`<section class="picked"><div><h2>${i.name}: скоро</h2><p>Для таких проектов нужны сервер и база данных, мы их ещё готовим. Уже сейчас можно сделать ${[...IDEAS].filter(([, x]) => !x.server).map(([id, x], n) => html`${n ? ", " : ""}<a href="/connect?idea=${id}">${low(x)}</a>`)}.</p></div></section>` : html`<section class="picked"><div><h2>${on ? "Задача готова" : `Вы выбрали: ${low(i)}`}</h2><p>${on ? "Нажмите кнопку, и этот текст откроется в чате. Останется отправить." : "Скопируйте задачу. Подключите Claude по шагам ниже и отправьте её в чат."}${i.server && " Для этой идеи нужен тариф «Про»."}</p><blockquote>${task(i)}</blockquote></div>${on ? html`<a class="btn big" href="${askClaude(task(i))}" target="_blank" rel="noopener">Открыть в Claude</a>` : html`<button type="button" class="btn big" data-copy="${task(i)}">Скопировать задачу</button>`}</section>`;
 
 export const connectPage = (u: User | undefined, stamp: string, idea?: Idea) => {
   const c = u?.claude, on = c?.state === "on";
