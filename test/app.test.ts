@@ -113,6 +113,7 @@ test("Claude-қа қосу беті: дайын сілтеме дұрыс құр
   assert.equal(body.match(/claude\.ai\/new\?q=/g)?.length, 6);
   assert.ok(!body.includes('style="'), "CSP ішкі стильді бұғаттайды");
   assert.equal((await raw("/assets/video/connect.mp4", { headers: { range: "bytes=0-99" } })).status, 206);
+  for (const f of ["style.css", "app.js", "video/connect.mp4"]) assert.match(body, new RegExp(`/assets/${f.replaceAll(".", "\\.")}\\?v=[0-9a-f]{10}"`), f);
 });
 
 test("MCP: сайтты басынан аяғына дейін шығару", async () => {

@@ -1,8 +1,21 @@
+import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Project } from "./projects.js";
 import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
 import { plan, type User } from "./users.js";
 import { fmtDate, fmtDateTime, fmtKzt, fmtSize, plural } from "./util.js";
+
+// Әр файлдың мазмұнынан белгі: файл өзгерсе сілтеме де өзгереді, браузер ескісін көрсетпейді.
+const stamps = new Map<string, string>();
+export function asset(name: string) {
+  let v = stamps.get(name);
+  if (!v) {
+    v = createHash("sha256").update(readFileSync(new URL(`../public/${name}`, import.meta.url))).digest("hex").slice(0, 10);
+    stamps.set(name, v);
+  }
+  return `/assets/${name}?v=${v}`;
+}
 
 /** Экрандалған HTML. html`` ішіне қойылған кез келген мәтін автоматты түрде экрандалады. */
 class Html { constructor(readonly s: string) {} toString() { return this.s; } }
@@ -29,7 +42,7 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${o.title}</title>${o.description && html`<meta name="description" content="${o.description}">`}
-<link rel="icon" href="/assets/icon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/style.css"><script src="/assets/app.js" defer></script></head><body>
+<link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="stylesheet" href="${asset("style.css")}"><script src="${asset("app.js")}" defer></script></head><body>
 <a class="skip" href="#main">К содержанию</a>${page}</body></html>`.s;
 }
 
@@ -148,7 +161,7 @@ ${connected && html`<p class="flash ok">Claude подключён. Можно с
 <li data-at="3"><b>Добавьте коннектор</b><span>Add, затем Add custom connector. Вставьте ссылку, имя <i>${B}</i></span>${copyBox(config.mcpUrl.href)}</li>
 <li data-at="11.6"><b>Войдите и разрешите доступ</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
 <li data-at="16.3"><b>Напишите, какой сайт нужен</b><span>Claude сделает его и пришлёт ссылку</span></li></ol></div>
-<div class="film-col"><figure class="film"><video id="tour" src="/assets/video/connect.mp4" poster="/assets/video/connect.jpg" width="960" height="540" muted loop playsinline controls preload="metadata" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video><figcaption>25 секунд, без звука. Нажмите на шаг, чтобы посмотреть его. Окно Claude показано схематично.</figcaption></figure><p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a><small>Самый быстрый способ: кнопка выполнит шаги 1 и 2, останется проверить поля и нажать Add</small></p></div></section>
+<div class="film-col"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" muted loop playsinline controls preload="metadata" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video><figcaption>25 секунд, без звука. Нажмите на шаг, чтобы посмотреть его. Окно Claude показано схематично.</figcaption></figure><p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a><small>Самый быстрый способ: кнопка выполнит шаги 1 и 2, останется проверить поля и нажать Add</small></p></div></section>
 <section class="ideas-wrap"><h2>С чего начать</h2><p>Выберите пример. Claude откроется с готовым текстом и сам задаст вопросы.</p><ul class="ideas">${IDEAS.map((x) => html`<li><svg viewBox="0 0 320 180" aria-hidden="true"><rect width="320" height="180" fill="${x.bg}"/>${x.art}</svg><h3>${x.title}</h3><p>${x.prompt}</p><div class="row"><a class="btn" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">Открыть в Claude</a><button type="button" class="btn line" data-copy="${x.prompt}">Копировать</button></div></li>`)}</ul></section>
 <section><h2>Что ещё можно попросить</h2><dl class="say-list">
 <div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
