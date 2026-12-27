@@ -122,6 +122,7 @@ export const faqPage = (u: User | undefined) => html`<div class="faq-page"><h1>�
 <details><summary>Как подключить Claude?</summary><p>На странице <a href="/connect">подключения</a> есть кнопка и видео на 25 секунд. Это делается один раз.</p></details>
 <details><summary>Claude не видит ${B} в чате</summary><p>В окне чата нажмите «+», откройте «Коннекторы» (Connectors) и включите ${B}. Затем повторите просьбу.</p></details>
 <details><summary>Claude спрашивает разрешение на каждое действие</summary><p>Это обычная защита. Нажмите «Разрешить» (Allow). Если доверяете ${B}, выберите «Разрешать всегда» (Allow always), и вопросов станет меньше.</p></details>
+<details><summary>Плагин добавлен, но написано «Не подключено»</summary><p>Остался один шаг. Откройте плагин ${B} в Claude, нажмите «Подключить», войдите в ${B} и нажмите «Разрешить».</p></details>
 <details><summary>Не добавляется новый коннектор</summary><p>На бесплатном тарифе Claude доступен только один свой коннектор. Удалите старый или перейдите на платный тариф Claude.</p></details>
 <details><summary>Страница входа долго открывается или выдаёт ошибку</summary><p>Откройте <a href="/">главную страницу ${B}</a>, дождитесь загрузки и нажмите «Подключить» (Connect) в Claude ещё раз.</p></details>
 <details><summary>Я работаю в Claude Code</summary><p>Выполните команду, затем введите /mcp и войдите:</p>${copyBox(`claude mcp add --transport http ${B.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${config.mcpUrl.href}`)}</details></section>
@@ -159,7 +160,7 @@ ${field("Email", "email", html`required type="email" autocomplete="email" inputm
 ${field("Пароль", "password", html`required type="password" minlength="8" autocomplete="new-password"`, "Не короче 8 символов")}
 <label class="check"><input type="checkbox" name="terms" value="1" required><span>Принимаю <a href="/terms" target="_blank">условия использования</a> и согласен на <a href="/privacy" target="_blank">обработку персональных данных</a></span></label>
 <button class="btn big">${fromClaude(next) ? "Создать и продолжить" : "Создать аккаунт"}</button></form>`,
-  "От аккаунта до сайта три шага", fromClaude(next) ? [["Аккаунт", "Имя, телефон, email и пароль."], ["Доступ для Claude", "Нажмёте «Разрешить», и вы снова в чате."], ["Первый сайт", "Напишите, что нужно, и Claude его опубликует."]] : [["Аккаунт", "Имя, телефон, email и пароль."], ["Claude", `Один раз добавите ${B} в свой Claude. Покажем на видео.`], ["Первый сайт", "Напишите в чат, что нужно, и получите ссылку."]], true);
+  "От аккаунта до сайта три шага", fromClaude(next) ? [["Аккаунт", "Имя, телефон, email и пароль."], ["Доступ для Claude", "Нажмёте «Разрешить», и Claude подключится."], ["Первый сайт", "Напишите, что нужно, и Claude его опубликует."]] : [["Аккаунт", "Имя, телефон, email и пароль."], ["Claude", `Один раз добавите ${B} в свой Claude. Покажем на видео.`], ["Первый сайт", "Напишите в чат, что нужно, и получите ссылку."]], true);
 
 export const loginPage = (email: string, next: string, error?: string) => auth(html`${fromClaude(next) && joinSteps(1)}${authTabs("login", next)}<h1>${fromClaude(next) ? "Войдите, чтобы подключить Claude" : "С возвращением"}</h1>${authError(error)}<form method="post" action="/login"><input type="hidden" name="next" value="${next}">
 ${field("Email", "email", html`required type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" value="${email}"`)}${field("Пароль", "password", html`required type="password" autocomplete="current-password"`)}
@@ -261,13 +262,14 @@ const NEW_PROJECT = () => askClaude(`Сделай новый проект и о�
 
 const guide = (u: User | undefined) => html`<section class="guide"><div class="guide-text"><h1>Подключите Claude</h1>
 <ol class="tour">
-<li data-at="0"><b>Откройте «Плагины» в Claude</b><span>Пункт в меню слева или <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">claude.ai/customize/connectors</a></span></li>
-<li data-at="3"><b>Добавьте пользовательский коннектор</b><span>Назовите его ${B} и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></span></li>
-<li data-at="11.6"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? "Нажмите «Разрешить» на странице, которая откроется" : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
-<li data-at="16.3"><b>Напишите, что нужно создать</b><span>Claude сделает проект и пришлёт ссылку</span></li></ol>
+<li data-at="0"><b>Нажмите «Добавить ${B} в Claude»</b><span>Кнопка ниже. Откроется Claude, адрес уже заполнен</span></li>
+<li data-at="2.7"><b>Подтвердите добавление</b><span>«Продолжить», затем «Подтвердить и добавить». Адрес должен быть ${config.mcpUrl.host}</span></li>
+<li data-at="9.3"><b>Нажмите «Подключить»</b><span>Чёрная кнопка справа вверху. Без неё плагин останется «Не подключено»</span></li>
+<li data-at="12.3"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? `Откроется ${B}, нажмите «Разрешить»` : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
+<li data-at="18.7"><b>Напишите, что нужно создать</b><span>Нажмите «Попробовать в чате». Claude сделает проект и пришлёт ссылку</span></li></ol>
 <p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a></p></div>
-<figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 25 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure></section>
-<p class="fine">Кнопка сразу выполнит шаги 1 и 2: останется проверить поля и нажать «Добавить». Окно Claude в видео показано схематично. Если у вас английский интерфейс, ищите Plugins, Add и Add custom connector.</p>`;
+<div class="guide-film"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 30 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure>
+<p class="fine">Claude предупредит, что коннектор не проверен Anthropic: так бывает со всеми коннекторами не из каталога. Окно Claude в видео показано упрощённо. Кнопка не сработала? В Claude откройте <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор» и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></p></div></section>`;
 
 export const connectPage = (u: User | undefined, stamp: string) => {
   const c = u?.claude, on = c?.state === "on";

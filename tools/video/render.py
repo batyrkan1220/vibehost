@@ -31,6 +31,6 @@ async def main():
         ff.stdin.close()
         assert ff.wait() == 0
         tmp.rename(out / "connect.mp4")
-        await frame(23, path=str(out / "connect.jpg"))
+        await frame(27.5, path=str(out / "connect.jpg"))
         await b.close()
 asyncio.run(main())
