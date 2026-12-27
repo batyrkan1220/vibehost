@@ -129,7 +129,6 @@ main:has(>.hero){overflow:clip}
 @media(max-width:900px){.flow,.faq{grid-template-columns:minmax(0,1fr)}.flow{gap:44px}.shot{height:auto;margin-top:0}.band{padding-top:84px}.band>h2,.end h2{margin-bottom:28px}.hero{padding-top:44px}.lead{font-size:18px}.cta{margin-bottom:44px}.end{margin-top:84px;padding-block:60px}.head .top{height:60px}}
 .con{overflow:hidden}
 @media(max-width:900px){.cta small{margin:0}}
-/* Жылдамдық */
 .with i{width:4px;height:4px;border-radius:50%;background:#a3a3a3;margin-inline:4px}
 /* Жобалар тізімі */
 .seg{display:inline-flex;border:1px solid var(--line);margin:6px 0 16px}.seg[hidden],.find[hidden]{display:none}.seg button{font:500 14px/20px Onest,sans-serif;background:#fff;border:0;color:var(--mid);padding:7px 13px;cursor:pointer}.seg button+button{border-left:1px solid var(--line)}.seg button:hover{color:#000}.seg button[aria-pressed=true]{background:#ededed;color:#000}
@@ -153,5 +152,3 @@ main:has(>.hero){overflow:clip}
 @media(prefers-reduced-motion:no-preference){.caret{animation:blink 1s steps(2) infinite}.lit:not(.wait) .lamps i:nth-child(3n+1){animation:lamp 1.9s steps(2) infinite}.lit:not(.wait) .lamps i:nth-child(4n+2){animation:lamp 1.3s steps(2) infinite .4s}}@keyframes blink{50%{opacity:0}}@keyframes lamp{50%{background:#2f5a45}}
 @media(max-width:900px){.live-code{font-size:12px;line-height:19px;margin-inline:-6px}.lc-body{grid-template-columns:minmax(0,1fr)}.lc-ed{border-right:0;border-bottom:1px solid #2b2b2b;padding:18px 16px}.lc-ed pre{height:304px;font-size:11.5px}.lc-top{padding:14px 16px;gap:12px}.lc-steps{gap:7px}.lc-steps li{font-size:12.5px}.rack,.lc-term{padding:16px}.rack li{grid-template-columns:52px minmax(0,1fr) auto 66px;gap:8px;padding:0 10px}}
 @media(max-width:480px){.lc-steps li{font-size:11.5px}}
-.speed{padding-top:64px}.speed h2{font-size:26px;letter-spacing:-.03em;margin-bottom:18px}.fast{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:4px}.fast li{background:#fff;padding:20px 22px 22px}.fast b{display:block;font:500 19px/26px var(--mono);letter-spacing:-.05em;margin-bottom:8px;white-space:nowrap}.fast p{margin:0;color:#4a4a4a;font-size:15px;line-height:22px}
-@media(max-width:1000px){.fast{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.speed{padding-top:48px}.fast{grid-template-columns:minmax(0,1fr)}.fast li{padding:16px 18px}}

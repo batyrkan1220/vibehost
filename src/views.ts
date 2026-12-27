@@ -1,5 +1,4 @@
 import { readFileSync } from "node:fs";
-import { gzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { config } from "./config.js";
 import type { Change, Deploy, Project } from "./projects.js";
@@ -62,7 +61,7 @@ ${o.project && html`<nav class="sub" aria-label="Разделы проекта">
 <div class="side-foot">${links}</div></aside>
 <div class="body"><header class="rail"><p class="path">${o.project ? html`<a href="/dashboard">Проекты</a>${o.project.tab || o.project.page ? html`<a href="${tabUrl(o.project, "")}">${o.project.slug}</a>` : html`<span>${o.project.slug}</span>`}${o.project.page && o.project.tab && html`<a href="${tabUrl(o.project, o.project.tab)}">${SECTION.get(o.project.tab)}</a>`}${o.project.page ? html`<span>${o.project.page}</span>` : o.project.tab && html`<span>${SECTION.get(o.project.tab)}</span>`}` : html`<span>${o.title.split(" | ")[0]}</span>`}</p><span class="who">${u.email}</span></header>
 <main id="main" class="work">${flash}${o.body}</main></div></div>`
-    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#speed">Скорость</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
+    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}</div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -136,13 +135,11 @@ const stage = () => {
 <div class="lc-side"><div class="rack"><p><b>zayavki</b><span>Пример проекта</span></p><ul>${unit("site", "site", "HTML, CSS, JS")}${unit("api", "api", "Node.js 22")}${unit("cron", "report", "Python 3.13")}${unit("db", "db", "Postgres 16")}</ul></div>
 <div class="lc-term"><ol>${s.run.map((t, n) => html`<li class="${n === 0 ? "cmd" : n === s.run.length - 1 ? "ok" : ""}">${t}</li>`)}</ol></div></div></div><canvas aria-hidden="true"></canvas></figure>`;
 };
-const CSS_SIZE = (() => { const css = readFileSync(new URL("../public/style.css", import.meta.url)); return `${Math.round(css.length / 1024)} КБ → ${Math.round(gzipSync(css).length / 1024)} КБ`; })();
 export const landing = () => html`
 <section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude${config.serverInKz && html`<i></i>Сервер в Казахстане`}</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}${config.serverInKz && ", на сервере в Казахстане"}: с адресом, версиями, логами и статусом работы.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
 ${stage()}</section>
-<section id="speed" class="wrap speed"><h2>Скорость и сервер</h2><ul class="fast"><li><b>Из памяти</b><p>Страницы и картинки не читаются с диска при каждом заходе.</p></li><li><b>${CSS_SIZE}</b><p>Файлы приходят сжатыми. Пример: стили этой страницы.</p></li><li><b>0 КБ</b><p>При втором заходе браузер не скачивает то, что не менялось.</p></li>${config.serverInKz ? html`<li><b>Казахстан</b><p>Сервер внутри страны. Запрос не ездит в Европу и обратно.</p></li>` : html`<li><b>Перезапуск</b><p>Если код упал, сервер сам запускает его снова.</p></li>`}</ul></section>
 <section id="how" class="wrap band"><h2>Пишете в чат. Проект работает.</h2><ol class="flow">
 <li><h3>Поставьте задачу</h3><p>Опишите в чате Claude, что нужно. Обычными словами, на русском или казахском.</p>
 <div class="shot chat" aria-hidden="true"><p>Сделай панель учёта заявок и опубликуй на ${B}</p><span>${claudeMark(16)}Создаю проект zayavki</span></div></li>
