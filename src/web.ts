@@ -8,14 +8,14 @@ import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as P from "./projects.js";
-import { LOG_FILTERS, readLogs, type LogFilter } from "./logs.js";
+import { deployLogs, failedDeploys, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
 import * as S from "./services.js";
 import { flushVisits, visits } from "./stats.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
-import { fmtDate, UserError } from "./util.js";
+import { fmtDate, fmtDateTime, UserError } from "./util.js";
 
 declare global { namespace Express { interface Request { user?: U.User } } }
 
@@ -44,10 +44,10 @@ web.use((req, res, next) => {
 });
 web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) { req.user = u; u.claude = await U.claudeState(u.id); } next(); });
 
-const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { flash?: V.Flash; status?: number; bare?: boolean; description?: string } = {}) => {
+const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { project?: V.ProjectNav; flash?: V.Flash; status?: number; bare?: boolean; description?: string } = {}) => {
   const code = s(req.query.ok);
   const flash = o.flash ?? (Object.hasOwn(OK, code) ? { kind: "ok" as const, text: OK[code]! } : undefined);
-  res.status(o.status ?? 200).send(V.layout({ title: `${title} | ${config.brand}`, user: req.user, body, flash, ...(o.bare && { bare: true }), ...(o.description && { description: o.description }) }));
+  res.status(o.status ?? 200).send(V.layout({ title: `${title} | ${config.brand}`, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.description && { description: o.description }) }));
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
@@ -129,21 +129,27 @@ web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = aw
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   if (["visits", "logs"].includes(s(req.query.tab))) await flushVisits();
-  const lf = logFilter(req);
-  const [stats, files, versions, domains, services, env, used, pending, events] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
-  page(req, res, p.title, V.projectPage({ p, stats, logs: req.query.tab === "logs" ? await readLogs(p.id, lf) : [], logFilter: lf, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
+  const lf = logFilter(req), lr = logRange(req), tab = V.tabOf(s(req.query.tab));
+  const [stats, files, versions, domains, services, env, used, pending, events, failed] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p), failedDeploys(p.id)]);
+  page(req, res, p.title, V.projectPage({ p, stats, logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!) }), { project: { slug: p.slug, title: p.title, tab } });
 });
 const logFilter = (req: Request): LogFilter => (Object.hasOwn(LOG_FILTERS, s(req.query.show)) ? (s(req.query.show) as LogFilter) : "all");
+const logRange = (req: Request): LogRange => (Object.hasOwn(LOG_RANGES, s(req.query.range)) ? (s(req.query.range) as LogRange) : "7d");
 web.get("/projects/:slug/logs", authed, limit(1, 90, (r) => "logs:" + uid(r)), async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req)), after = s(req.query.after);
+  if (req.query.file) {
+    await flushVisits();
+    const rows = await readLogs(p.id, logFilter(req), logRange(req));
+    return void res.set("Content-Disposition", `attachment; filename="${p.slug}-logs.txt"`).type("text/plain").send(rows.map((r) => `${fmtDateTime(r.at)}  ${r.text}\n`).join(""));
+  }
   if (!/^\d{1,18}$/.test(after)) return void res.status(400).json({ error: "after" });
   await flushVisits();
-  res.json({ html: V.logLines(await readLogs(p.id, logFilter(req), after)).s });
+  res.json({ html: V.logLines(await readLogs(p.id, logFilter(req), "7d", after)).s });
 });
 web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   const d = await P.getDeploy(p.id, /^\d{1,9}$/.test(s(req.params.number)) ? Number(req.params.number) : 0);
-  page(req, res, `${p.title}: версия ${d.number}`, V.deployPage(p, d));
+  page(req, res, `${p.title}: версия ${d.number}`, V.deployPage(p, d, await deployLogs(p.id, d.number, d.created_at)), { project: { slug: p.slug, title: p.title, tab: "", page: `Версия ${d.number}` } });
 });
 // Панельдегі кіші сурет. Тек сурет беріледі, SVG ішіндегі код жұмыс істемейді.
 web.get("/projects/:slug/photo", authed, async (req, res) => {
@@ -166,7 +172,7 @@ web.get("/projects/:slug/services/:name", authed, async (req, res) => {
   const x = await S.getService(p, svc(req));
   const code = S.isCode(x.type);
   const [builds, runs, logs, backups] = await Promise.all([code ? S.listBuilds(x.id) : [], x.type === "cron" ? S.listRuns(x.id) : [], code ? S.runtimeLogs(x) : "", x.type === "postgres" ? backupsOf(x.id) : []]);
-  page(req, res, x.name, V.servicePage(p, x, { builds, runs, logs, backups }));
+  page(req, res, x.name, V.servicePage(p, x, { builds, runs, logs, backups }), { project: { slug: p.slug, title: p.title, tab: "services", page: x.name } });
 });
 const act = (path: string, ok: string, fn: (req: Request) => Promise<unknown>, needPaid = true) =>
   web.post(`/projects/:slug/services/:name/${path}`, authed, ...(needPaid ? [paidOnly] : []), form, async (req, res) => { await fn(req); res.redirect(303, `${svcPath(req)}?ok=${ok}`); });

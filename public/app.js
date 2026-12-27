@@ -1,7 +1,9 @@
-for (const a of document.querySelectorAll(".side nav a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page");
+for (const a of document.querySelectorAll(".side nav:not([data-set]) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page");
+{ const cur = document.querySelector(".side nav [aria-current]"); if (cur) { const n = cur.closest("nav"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; } }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
+  if ("quiet" in b.dataset) { try { await navigator.clipboard.writeText(b.dataset.copy); b.classList.add("done"); b.title = "Скопировано"; setTimeout(() => b.classList.remove("done"), 1500); } catch { getSelection().selectAllChildren(b.previousElementSibling); } return; }
   const label = b.dataset.label ??= b.textContent;
   try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Скопировано"; }
   catch { if (b.previousElementSibling?.matches("code")) { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Нажмите Ctrl+C"; } else getSelection().selectAllChildren(b); }
@@ -125,7 +127,7 @@ for (const f of document.querySelectorAll("[data-extras]")) {
 // Логи: жаңа жолдар өзі қосылады. Адам жоғары айналдырып оқып отырса, орнынан қозғамаймыз.
 const list = document.getElementById("logs");
 if (list) {
-  const search = document.getElementById("log-q"), down = document.getElementById("log-down"), empty = document.getElementById("log-empty"), state = document.querySelector(".log-bar .dot");
+  const search = document.getElementById("log-q"), down = document.getElementById("log-down"), empty = document.getElementById("log-empty"), state = document.querySelector(".log-foot .dot");
   const bottom = () => { list.scrollTop = list.scrollHeight; down.hidden = true; };
   const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   const view = () => {
@@ -159,7 +161,11 @@ if (list) {
     if (stay) down.hidden = false; else bottom();
   };
   search.addEventListener("input", () => { view(); bottom(); });
-  document.getElementById("show").addEventListener("change", (e) => e.target.form.submit());
+  const bar = search.form, full = document.getElementById("log-full");
+  bar.addEventListener("change", (e) => { if (e.target.matches("select")) bar.submit(); });
+  bar.addEventListener("submit", (e) => e.preventDefault());
+  if (!document.fullscreenEnabled) full.hidden = true;
+  full.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : document.getElementById("main").requestFullscreen()));
   down.addEventListener("click", bottom);
   list.addEventListener("scroll", () => { if (atEnd()) down.hidden = true; });
   view(); bottom();
