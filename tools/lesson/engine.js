@@ -1,10 +1,11 @@
 const cl01=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=cl01(x);return 1-Math.pow(1-x,4)},io=x=>{x=cl01(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
-window.DUR=392.4;
+const T=window.KT||(x=>x);window.DUR=T(392.4);
+SC.forEach(s=>{s.s=T(s.s);if(s.map)s.map=s.map.map(([a,...r])=>[T(a),...r]);if(s.cur){const e=s.cur.end;s.cur=s.cur.map(([a,...r])=>[T(a),...r]);if(e)s.cur.end=T(e)}});CH.forEach(c=>c[0]=T(c[0]));
 const stage=document.getElementById("stage");
 SC.forEach((s,i)=>{const d=document.createElement("section");d.className="sc"+(s.dk?" dk":"");d.innerHTML=s.html;d.style.zIndex=1;stage.append(d);s.el=d;
- s.a=[...d.querySelectorAll("[i],[o]")].map(e=>({e,i:+(e.getAttribute("i")??-9),o:+(e.getAttribute("o")??1e9),d:+(e.getAttribute("d")??.6),fx:e.getAttribute("fx")||"up",txt:e.getAttribute("fx")==="type"?e.textContent:null}));
- s.v=[...d.querySelectorAll("[v]")].map(e=>({e,l:e.getAttribute("v").split(";").map(p=>{const [n,r]=p.split("=");return[n,r.split(",").map(k=>{const [x,t="-9",du=".8"]=k.split(/[@~]/);return[+x,+t,+du]})]})}));
- s.c=[...d.querySelectorAll("[on]")].map(e=>({e,l:e.getAttribute("on").split(",").map(r=>r.split("-").map(Number))}));
+ s.a=[...d.querySelectorAll("[i],[o]")].map(e=>({e,i:T(+(e.getAttribute("i")??-9)),o:T(+(e.getAttribute("o")??1e9)),d:+(e.getAttribute("d")??.6),fx:e.getAttribute("fx")||"up",txt:e.getAttribute("fx")==="type"?e.textContent:null}));
+ s.v=[...d.querySelectorAll("[v]")].map(e=>({e,l:e.getAttribute("v").split(";").map(p=>{const [n,r]=p.split("=");return[n,r.split(",").map(k=>{const [x,t="-9",du=".8"]=k.split(/[@~]/);return[+x,T(+t),+du]})]})}));
+ s.c=[...d.querySelectorAll("[on]")].map(e=>({e,l:e.getAttribute("on").split(",").map(r=>r.split("-").map(x=>T(+x)))}));
  s.y=[...d.querySelectorAll("[type-at]")].map(e=>{const [a,b]=e.getAttribute("type-at").split("-").map(Number);const x=e.textContent;e.textContent="";return{e,a,b,x}})});
 const ch=document.getElementById("ch");CH.forEach(([,n])=>{const d=document.createElement("div");d.innerHTML=`<s></s>${n}`;ch.append(d)});
 const val=(ks,t)=>{let x=ks[0][0];for(const [n,a,d] of ks.slice(1))x+=(n-x)*io((t-a)/d);return x};

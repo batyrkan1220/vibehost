@@ -2,7 +2,7 @@
 <!-- Әр кадр render(t) арқылы уақыт бойынша салынады. Claude терезесі – жеңілдетілген сызба, түпнұсқа скриншот емес.
      Терезе 1200x770 өлшемде салынған, камера оны кішірейтіп не үлкейтіп көрсетеді. -->
 <style>
-@font-face{font-family:Onest;src:url(../../public/fonts/onest-cyrillic-wght-normal.woff2);font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+2116}
+@font-face{font-family:Onest;src:url(../../public/fonts/onest-cyrillic-wght-normal.woff2);font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+2116}@font-face{font-family:Onest;src:url(../../public/fonts/onest-cyrillic-ext-wght-normal.woff2);font-weight:100 900;unicode-range:U+0460-052F}
 @font-face{font-family:Onest;src:url(../../public/fonts/onest-latin-wght-normal.woff2);font-weight:100 900;unicode-range:U+0000-00FF,U+2000-206F}
 *{box-sizing:border-box;margin:0}body{width:960px;height:540px;overflow:hidden;font:450 17px/1.35 Onest;color:#141414;background:radial-gradient(80% 120% at 100% 100%,#4a4a4a,transparent 70%),linear-gradient(120deg,#0d0d0d,#262626);position:relative}
 #w{position:absolute;width:1200px;height:770px;transform-origin:0 0;background:#fff;border-radius:14px;overflow:hidden;box-shadow:0 30px 80px #00000099}
@@ -50,7 +50,9 @@
 const Q=new URLSearchParams(location.search),brand=Q.get("brand")||"TapCloud",host=Q.get("host")||"tapcloud.dev",$=i=>document.getElementById(i),url=`https://${host}/mcp`;
 const all=(c,t)=>document.querySelectorAll("."+c).forEach(e=>e.textContent=t);all("brand",brand);all("url",url);all("host",host);$("su").textContent=Q.get("site")||"zayavki.tapcloud.site";
 // [уақыты, қадам нөмірі, жазуы]. Қадамдар src/views.ts ішіндегі guide() тізімімен бірдей, data-at сол жерде
+const kz=new URLSearchParams(location.search).get("lang")==="kz";
 const CAPS=[[0,1,"Нажмите «Добавить "+brand+" в Claude»"],[2.7,2,"Проверьте адрес и нажмите «Продолжить»"],[6.1,2,"Нажмите «Подтвердить и добавить»"],[9.3,3,"Теперь нажмите «Подключить»"],[12.3,4,"Войдите или создайте аккаунт"],[15.7,4,"Нажмите «Разрешить»"],[18.7,5,"Готово. Нажмите «Попробовать в чате»"],[21.9,5,"Напишите, что нужно создать"]];
+if(kz)["«Добавить "+brand+" в Claude» басыңыз","Адресін тексеріп, «Продолжить» басыңыз","«Подтвердить и добавить» басыңыз","Енді «Подключить» басыңыз","Кіріңіз немесе аккаунт ашыңыз","«Разрешить» басыңыз","Дайын. «Попробовать в чате» басыңыз","Не жасау керегін жазыңыз"].forEach((x,k)=>CAPS[k][2]=x);
 CAPS.forEach(([,n,s],i)=>{const d=document.createElement("div");d.className="cap";d.id="c"+i;d.innerHTML="<div><b></b><span></span></div>";d.querySelector("b").textContent=n;d.querySelector("span").textContent=s;document.body.append(d)});
 window.DUR=30;
 const cl=x=>Math.max(0,Math.min(1,x)),ease=x=>{x=cl(x);return x*x*x*(x*(6*x-15)+10)},ramp=(t,a,d=.3)=>ease((t-a)/d);
