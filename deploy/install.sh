@@ -54,6 +54,8 @@ main() {
   ufw allow 80/tcp >/dev/null; ufw allow 443 >/dev/null; ufw --force enable
 
   say "4/5 TapCloud коды мен баптауы"
+  # Автоматты жаңарту дәл қазір жүріп жатса, біткенін күтеміз.
+  mkdir -p /var/lib/tapcloud; exec 9>/var/lib/tapcloud/lock; flock -w 900 9 || die "жаңарту ұзақ жүріп жатыр, кейінірек қайталаңыз"
   if [ -d "$dir/.git" ]; then git -C "$dir" pull --ff-only -q; else git clone -q "$repo" "$dir"; fi
   cd "$dir"
   ip=$(curl -4fsS --max-time 10 https://api.ipify.org || true)
@@ -77,6 +79,7 @@ main() {
   say "5/5 Іске қосу (бірінші рет 3–6 минут)"
   docker compose up -d --build --remove-orphans
   docker image prune -f >/dev/null
+  bash deploy/auto-update.sh install
   local code=000 i
   for i in $(seq 1 30); do code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "https://$platform/" || true); [ "$code" = 200 ] && break; sleep 4; done
   docker compose ps

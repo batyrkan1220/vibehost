@@ -50,8 +50,10 @@ Docker, брандмауэр, swap және кілттерді өзі қояды
 cd /opt/tapcloud
 bash deploy/install.sh tapcloud.dev                 # доменді қосу, сайттар: аты.tapcloud.dev
 bash deploy/install.sh tapcloud.dev tapcloud.site   # не сайттарды бөлек доменге қою
-bash deploy/install.sh update                       # жаңа нұсқаны қою
+bash deploy/install.sh update                       # жаңа нұсқаны қолмен қою
 ```
+
+`main` бұтағына жүктелген өзгерісті сервер бір минут ішінде өзі қояды (`deploy/auto-update.sh`), іске қосылмаса, бұрынғы нұсқаға қайтады. Журнал: `journalctl -u tapcloud-update -n 50`.
 
 ### 3. Өзіңізді админ ету
 
