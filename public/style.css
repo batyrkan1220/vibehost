@@ -320,4 +320,4 @@ h1{font-size:25px;line-height:31px}.wrap{padding-inline:max(16px,env(safe-area-i
 .joined .node{margin:0 0 26px;max-width:none;text-align:center}.joined .node .live{height:36px;padding:0 18px;background:#fff;border:1px solid #10b98166;font-size:13.5px;color:var(--ink);box-shadow:0 10px 24px -18px #09090b80}.joined .intro{display:block;text-align:center;margin-bottom:44px}.joined .intro p{max-width:60ch;margin:16px auto 0}
 @media(prefers-reduced-motion:no-preference){.joined .link i{animation:fall 2.4s cubic-bezier(.45,.1,.55,.9) infinite}}@keyframes fall{0%{top:0;opacity:0}15%{opacity:1}65%{opacity:1}80%,to{top:78px;opacity:0}}
 @media(max-width:760px){.joined .link{height:64px}.joined .link b{top:20px}.joined .link b:last-child{top:46px}.joined .node{margin-bottom:20px}.joined .intro{margin-bottom:28px}.joined .intro p{margin-top:12px}@keyframes fall{0%{top:0;opacity:0}15%{opacity:1}65%{opacity:1}80%,to{top:50px;opacity:0}}}
-.joined .intro p{text-wrap:balance}#panel{scroll-margin-top:-150px}
+.joined .intro p{text-wrap:balance}#panel{scroll-margin-top:-172px}
