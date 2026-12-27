@@ -86,13 +86,11 @@ const live = html`<span class="live">Работает</span>`;
 export const claudeMark = (n: number) => html`<img src="${asset("claude.webp")}" width="${n}" height="${n}" alt="">`;
 /** Басты беттегі түсіндірме: чатқа жаздыңыз, платформа іске қосты, адамдар сілтемемен ашты. JS жоқ болса, дайын күйі тұрады. */
 const ASK = { ask: "Создай мне сайт магазина одежды", files: ["Главная", "Каталог", "Корзина"], slug: "odezhda" };
-/** Киім суреттері: пішіні, қосымша сызығы. */
-const WEAR: [string, string, string, string][] = [
-  ["Футболка", "w1", "M23 9L7 18l6 13 6-3v28h26V28l6 3 6-13L41 9c-3 6-15 6-18 0z", "M23 9c3 9 15 9 18 0"],
-  ["Худи", "w2", "M22 13c0-10 20-10 20 0l11 7 6 32-8 2-5-20v23H18V34l-5 20-8-2 6-32z", "M22 13c3 9 17 9 20 0M24 42h16l3 9H21zM29 20v8M35 20v8"],
-  ["Брюки", "w3", "M18 7h28l5 50H37l-5-31-5 31H13z", "M18 13h28M32 13v13"],
-];
-const wear = html`<div class="m-top"><h4>Гардероб</h4><span>Каталог</span><span>О нас</span></div><ul class="m-wear">${WEAR.map(([n, c, d, l]) => html`<li class="${c}"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="${d}"/><path class="seam" d="${l}"/></svg><span>${n}</span></li>`)}</ul><b class="m-btn" data-tap>В корзину</b><p class="m-ok">Добавлено в корзину</p>`;
+/** Үшінші қадамдағы дүкен: суреттері өз 3D футболкаларымыз (бөтен фото емес). Бағасы жазылмайды. */
+const CART = html`<svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5zM9 8V7a3 3 0 016 0v1"/></svg>`;
+const shopShot = (f: string, w: number, h: number) => html`<img src="${asset(f)}" width="${w}" height="${h}" alt="" loading="lazy" decoding="async">`;
+const wear = html`<div class="shop"><div class="s-hero">${shopShot("shop-hero.webp", 900, 680)}<p><b>DALA</b><span>${CART}</span></p><h4>Лето<br>в степи</h4><small>Новая коллекция</small><i>Смотреть</i></div>
+<div class="s-list"><p><b>Каталог</b><span>${CART}<em></em></span></p><ul>${[["shop-1.webp", "Футболка «Түн»"], ["shop-2.webp", "Футболка «Күн»"]].map(([f, n], k) => html`<li>${shopShot(f!, 480, 440)}<span>${n}</span>${k ? html`<i data-tap><u>В корзину</u><u>Добавлено</u></i>` : html`<i>В корзину</i>`}</li>`)}</ul></div></div>`;
 const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" data-url="${config.siteLabel(ASK.slug)}"><figcaption class="sr">Как это работает: вы пишете задачу в чат Claude, ${B} запускает проект, и ваш сайт открывается в браузере.</figcaption>
 <ol><li class="done"><h2><i>1</i>Вы пишете в чат Claude</h2><div class="h-box h-chat" aria-hidden="true"><p class="h-hi">Что сделаем сегодня?</p><p class="h-me on">${ASK.ask}</p><p class="h-ai on">${claudeMark(20)}<span>Готово, отправляю в ${B}</span></p><ul class="h-files">${ASK.files.map((f) => html`<li class="on">${f}</li>`)}</ul><p class="h-in"><span data-ph="Напишите, что нужно"></span><i></i></p></div></li>
 <li class="h-way" aria-hidden="true"><i></i></li>
