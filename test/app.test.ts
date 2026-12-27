@@ -341,6 +341,8 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   for (const x of ["/projects/kab/deploys/1", "/projects/kab/photo?path=a.png"]) assert.equal((await raw(x, { headers: { cookie: b.cookie } })).status, 400);
   // Өзі ажыратса, қайта қосыл деп мазаламайды; мерзімі бітсе ғана айтады.
   await post("/connect/revoke", {}, u.cookie);
+  const home = (await get("/dashboard")).body, inside = (await get("/projects/kab")).body;
+  assert.ok(!home.includes("kab.sites.test") && inside.includes("kab.sites.test"), "сайт сілтемесі тек жоба ішінде");
   assert.doesNotMatch((await get("/dashboard")).body, /подключите Claude ещё раз/);
   await mcp(u.cookie); await q("update oauth_tokens set expires_at = now() - interval '1 day' where user_id = $1", [u.id]);
   assert.match((await get("/dashboard")).body, /подключите Claude ещё раз/);
