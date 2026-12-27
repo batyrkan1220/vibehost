@@ -44,7 +44,7 @@ ${[30, 42, 36, 54, 48, 66].map((h, n) => html`<rect class="${n === 5 ? "g" : "k"
 const arrow = () => html`<svg class="go" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`;
 const projects = () => html`<section id="examples" class="wrap band"><div class="intro"><h2>Что можно сделать</h2><p>Выберите сценарий — Claude соберёт проект, а ${B} сразу выведет его в онлайн.</p></div>
 <ul class="ideas">${pictures().map(([id, art]) => { const i = IDEAS.get(id)!, later = soon(i); return html`<li class="${later ? "later" : "ready"}"><a href="/connect?idea=${id}"><div class="i-pic"><svg viewBox="0 0 280 192" aria-hidden="true">${art}</svg></div><h3>${i.name}${i.server && html`<em>${later ? "Скоро" : "Про"}</em>`}</h3><p>${i.text}</p><div class="i-end"><span>${later ? "Скоро" : i.server ? "Тариф «Про»" : html`<code>${config.siteLabel(id)} · ${i.time}</code>`}</span>${arrow()}</div></a></li>`; })}</ul>
-<div class="launch"><div><h3>Запустите первый проект за 5 минут</h3><p>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</p></div><a class="btn with-c" href="/signup?next=%2Fconnect">Подключить ${claudeMark(18)} Claude</a></div></section>`;
+<div class="launch"><div><h3>Запустите первый проект за 5 минут</h3><p>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</p></div><a class="btn" href="/signup?next=%2Fconnect">Начать бесплатно</a></div></section>`;
 
 /** Өзгерту де сол чатта: адам жазады, Claude жасайды. Код пен лог көрсетілмейді. */
 const TALK: [string, string][] = [["Сделай кнопку зелёной", "Готово, сайт обновлён"], ["Страница с ценами не открывается", "Нашёл ошибку и исправил"], ["Верни как было раньше", "Вернул прошлую версию"]];

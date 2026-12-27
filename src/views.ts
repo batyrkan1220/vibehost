@@ -109,7 +109,7 @@ ${stage()}</section>
 ${showcase()}
 <section id="faq" class="wrap band tint faq"><h2>Вопросы</h2><div>
 ${FIRST()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
-<section class="end"><div class="wrap"><h2>Сделайте первый сайт сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a><a class="btn big ghost" href="/connect">Подключить Claude</a></p></div></section>`;
+<section class="end"><div class="wrap"><h2>Сделайте первый сайт сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a></p></div></section>`;
 
 /** Бағасы: басты бетте де, FAQ-та да бірдей тұрады. */
 const PRICE = () => html`<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше платно: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>`;
