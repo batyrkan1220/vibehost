@@ -213,3 +213,39 @@ if (envAdd) {
   });
   document.getElementById("env-form").addEventListener("input", (e) => { if (e.target.name === "key") e.target.value = e.target.value.toUpperCase().replace(/[\s-]/g, "_"); });
 }
+
+// Басты беттегі мысалдар: адам таңдағанша өзі ауысады, таңдаған соң тоқтайды.
+const demo = document.getElementById("demo");
+if (demo) {
+  const tabs = [...demo.querySelectorAll(".chips button")], scenes = [...demo.querySelectorAll(".scene")];
+  let now = 0;
+  const show = (n) => { now = n; tabs.forEach((b, i) => b.setAttribute("aria-pressed", i === n)); scenes.forEach((s, i) => (s.hidden = i !== n)); };
+  demo.querySelector(".chips").hidden = false;
+  const auto = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : setInterval(() => { if (!document.hidden && !demo.matches(":hover")) show((now + 1) % scenes.length); }, 5000);
+  for (const e of ["pointerdown", "focusin", "keydown"]) demo.addEventListener(e, () => clearInterval(auto), { once: true });
+  tabs.forEach((b, i) => b.addEventListener("click", () => show(i)));
+  const plural = (n) => `${n.toLocaleString("ru-RU")} ${{ one: "штука", few: "штуки" }[new Intl.PluralRules("ru").select(n)] ?? "штук"}`;
+  const area = document.getElementById("d-area");
+  area.addEventListener("input", () => {
+    document.getElementById("d-m").textContent = `${area.value} м²`;
+    document.getElementById("d-sum").textContent = plural(Math.ceil((area.value / 0.09) * 1.1));
+  });
+  const cells = [...demo.querySelectorAll("[data-cell]")], msg = document.getElementById("d-msg");
+  const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const won = (m) => LINES.some((l) => l.every((i) => cells[i].textContent === m)), free = () => cells.filter((c) => !c.textContent);
+  // Екі белгі тұрған қатардың бос ұяшығы: алдымен ұту, сосын қорғану.
+  const gap = (m) => LINES.map((l) => l.map((i) => cells[i])).filter((l) => l.filter((c) => c.textContent === m).length === 2).map((l) => l.find((c) => !c.textContent)).find(Boolean);
+  let over = false;
+  const end = () => {
+    const text = won("×") ? "Вы выиграли!" : won("○") ? "Выиграл компьютер" : !free().length ? "Ничья" : "";
+    if (text) { over = true; msg.textContent = text; setTimeout(() => { for (const c of cells) { c.textContent = ""; c.className = ""; } over = false; msg.textContent = "Ваш ход"; }, 2200); }
+    return over;
+  };
+  for (const c of cells) c.addEventListener("click", () => {
+    if (over || c.textContent) return;
+    c.textContent = "×";
+    if (end()) return;
+    const left = free(), pick = gap("○") ?? gap("×") ?? left[Math.floor(Math.random() * left.length)];
+    pick.textContent = "○"; pick.className = "o"; end();
+  });
+}

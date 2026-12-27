@@ -111,7 +111,7 @@ test("Claude-қа қосу беті: дайын сілтеме дұрыс құр
   const body = (await raw("/connect")).body.replaceAll("&#38;", "&");
   const link = new URL(/https:\/\/claude\.ai\/customize\/connectors\?[^"]+/.exec(body)![0]);
   assert.deepEqual(Object.fromEntries(link.searchParams), { modal: "add-custom-connector", connectorName: "VibeHost", connectorUrl: `${base}/mcp` });
-  assert.equal(body.match(/claude\.ai\/new\?q=/g)?.length, 6);
+  assert.equal(body.match(/claude\.ai\/new\?q=/g)?.length, 9);
   assert.ok(!body.includes('style="'), "CSP ішкі стильді бұғаттайды");
   assert.equal((await raw("/assets/video/connect.mp4", { headers: { range: "bytes=0-99" } })).status, 206);
   for (const f of ["style.css", "app.js", "video/connect.mp4"]) assert.match(body, new RegExp(`/assets/${f.replaceAll(".", "\\.")}\\?v=[0-9a-f]{10}"`), f);
