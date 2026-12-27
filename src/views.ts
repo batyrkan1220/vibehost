@@ -87,11 +87,11 @@ const live200 = html`<span class="live mono">Live · 200 OK</span>`;
 /** Claude белгісі: иесі берген файл, өзгертілмей қолданылады. */
 export const claudeMark = (n: number) => html`<img src="${asset("claude.webp")}" width="${n}" height="${n}" alt="">`;
 /** Басты беттегі түсіндірме: үш қадам қатар, дайын күйінде тұрады. Анимациясы тек бір рет, баяу шығу. */
-const ASK = { ask: "Создай мне сайт магазина одежды", slug: "odezhda" };
+const ASK = { ask: "Создай мне сайт магазина одежды", slug: "store" };
 /** Үшінші қадамдағы дүкен: ақ фондағы жеңіл макет, фотосыз. Бағасы жазылмайды. */
 const CART = html`<svg viewBox="0 0 24 24"><path d="M6 8h12l1 12H5zM9 8V7a3 3 0 016 0v1"/></svg>`;
 const WEAR = ["M9 3L3 6.500 5 11l2.500-1v11h9V10l2.500 1 2-4.500L15 3c-1 2.500-5 2.500-6 0z", "M9 4c0-3 6-3 6 0l4 3 2 11-3 .500-1.500-6V21h-9v-8.500L6 18.500 3 18 5 7z", "M7 3h10l1.500 18h-4.500L12 9.500 10 21H5.500z"];
-const wear = html`<div class="shop"><p class="s-top"><b>DALA</b><s></s><s></s><span>${CART}<em></em></span></p>
+const wear = html`<div class="shop"><p class="s-top"><b>Store</b><s></s><s></s><span>${CART}<em></em></span></p>
 <div class="s-ban"><div><b>Новая коллекция</b><u></u><i>Смотреть</i></div><svg viewBox="0 0 24 24"><path d="${WEAR[0]}"/></svg></div>
 <ul>${WEAR.map((d, k) => html`<li><div><svg viewBox="0 0 24 24"><path d="${d}"/></svg></div><u></u><u></u><i${k === 1 ? html` class="in"` : ""}><svg viewBox="0 0 24 24"><path d="${k === 1 ? "M6 12.500l4 4 8-9" : "M12 6v12M6 12h12"}"/></svg></i></li>`)}</ul></div>`;
 const stage = () => { const step = (n: number, title: string, text: string, box: Html) => html`<li><h2><i>${n}</i>${title}</h2><p class="h-say">${text}</p>${box}</li>`; return html`<figure class="how" id="stage"><figcaption class="sr">Как это работает</figcaption><ol>
