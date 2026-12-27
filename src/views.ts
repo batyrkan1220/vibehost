@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { config } from "./config.js";
-import type { Change, Deploy, Project } from "./projects.js";
+import type { Change, Deploy, FileState, Project } from "./projects.js";
+import type { Account, App, Link, Status } from "./github.js";
 import type { listProjects } from "./projects.js";
 import { limits, monthly, PAID, PLANS, priceFor, type PlanId } from "./plans.js";
 import { type Health, LOG_FILTERS, LOG_RANGES, type LogRange, type LogFilter, type LogLine } from "./logs.js";
@@ -137,6 +138,7 @@ export const faqPage = (u: User | undefined) => html`<div class="faq-page"><h1>�
 <details><summary>Можно ли сделать регистрацию, базу данных или Telegram-бота?</summary><p>Да, для этого нужен серверный код. Он входит в тариф «Про».</p></details></section>
 <section id="data"><h2>Файлы и данные</h2>
 <details><summary>У меня уже есть готовый сайт. Как его перенести?</summary><p>Создайте пустой проект, откройте раздел «Файлы» и загрузите архив ZIP. Подойдёт сайт на HTML, CSS и JavaScript, до ${fmtSize(config.maxProjectBytes)}.</p></details>
+<details><summary>Можно ли связать проект с GitHub?</summary><p>Да. Откройте проект, раздел «Файлы», и нажмите «Подключить GitHub». Можно забрать файлы из репозитория, отправить изменения коммитом и включить публикацию при каждом push. Нужна уже собранная версия сайта: HTML, CSS и JavaScript.</p></details>
 <details><summary>Как скачать свой сайт?</summary><p>В проекте, раздел «Файлы», есть кнопка «Скачать всё архивом».</p></details>
 ${config.serverInKz && html`<details><summary>Где находится сервер?</summary><p>${config.region}. Посетителям из Казахстана не нужно ждать ответа из-за границы.</p></details>`}
 <details><summary>Кто видит мои проекты?</summary><p>В панели их видите только вы. Сам сайт открыт всем, у кого есть ссылка, поэтому не храните в его файлах пароли и секретные ключи.</p></details>
@@ -219,7 +221,7 @@ const copyBox = (text: string) => html`<div class="copy"><code>${text}</code><bu
 
 /** Бет ашық тұрғанда Claude сайт шығарса, көрініс өзі жаңарады. */
 const liveMark = (stamp: string) => html`<i hidden data-live="${stamp}"></i>`;
-const by = (source: string) => (source === "claude" ? "через Claude" : source === "panel" ? "из панели" : "");
+const by = (source: string) => (source === "claude" ? "через Claude" : source === "panel" ? "из панели" : source === "github" ? "из GitHub" : "");
 const siteUrl = (p: { slug: string; domain?: string | null }) => (p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug));
 
 type Listed = Awaited<ReturnType<typeof listProjects>>[number];
@@ -334,17 +336,18 @@ const feed = (p: Project, versions: Deploy[], events: { action: string; detail: 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime());
 };
 
-export const projectPage = (o: { p: Project; logs: LogLine[]; logFilter: LogFilter; logRange: LogRange; load: Health; failed: { at: Date; text: string }[]; stats: Visits; files: { path: string; size: number }[]; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; env: { key: string; updated_at: Date }[]; edit: boolean; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
+export const projectPage = (o: { p: Project; logs: LogLine[]; logFilter: LogFilter; logRange: LogRange; load: Health; failed: { at: Date; text: string }[]; stats: Visits; files: { path: string; size: number; state: FileState }[]; github: GitHubView; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; env: { key: string; updated_at: Date }[]; edit: boolean; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
   const { p, files, versions, domains, services } = o;
   const base = `/projects/${p.slug}`;
-  const total = files.reduce((a, f) => a + f.size, 0);
+  const mine = files.filter((f) => f.state !== "removed"), total = mine.reduce((a, f) => a + f.size, 0);
   const domain = domains.find((d) => d.verified_at)?.domain;
   const url = siteUrl({ slug: p.slug, domain: domain ?? null });
   const state = p.blocked ? html`<span class="tag bad">Заблокирован</span>` : p.paused ? html`<span class="tag">Закрыт вами</span>` : !p.active_version_id && !services.some((x) => x.type === "web" && x.status === "live") ? html`<span class="tag">Черновик</span>` : o.active ? live : html`<span class="tag bad">Остановлен</span>`;
   const tab = o.tab;
-  const ready = files.some((f) => f.path === "index.html");
+  const ready = mine.some((f) => f.path === "index.html");
+  const publish = () => o.pending > 0 && ready && html`<div class="callout"><p><b>Есть неопубликованные изменения</b>, ${files_(o.pending)}. Посетители их пока не видят.</p><form method="post" action="${base}/deploy"><button class="btn">Опубликовать</button></form></div>`;
   const body: Record<string, () => Html> = {
-    "": () => html`${o.pending > 0 && ready && html`<div class="callout"><p><b>Есть неопубликованные изменения</b>, ${files_(o.pending)}. Посетители их пока не видят.</p><form method="post" action="${base}/deploy"><button class="btn">Опубликовать</button></form></div>`}
+    "": () => html`${publish()}
 ${versions.length ? "" : html`<div class="empty"><p>Сайт ещё не опубликован. Напишите в чате Claude:</p>${copyBox(`Сделай сайт в проекте ${p.slug} на ${B} и опубликуй его.`)}<p>Уже есть готовый сайт? <a href="${base}?tab=files">Загрузите его архивом ZIP</a>.</p></div>`}
 <h2>Публикации и события</h2><div class="scroll"><table class="grid feed"><thead><tr><th>Событие</th><th>Статус</th><th>Версия</th><th>Время</th><th><span class="sr">Действие</span></th></tr></thead><tbody>${feed(p, versions, o.events, o.failed).map((e) => html`<tr class="${e.mark}"><td><b>${e.title}</b>${e.sub && html`<small>${e.sub}</small>`}</td><td>${e.mark === "now" ? html`<span class="live">На сайте</span>` : e.mark === "old" ? html`<span class="tag">Заменена</span>` : e.mark === "fail" ? html`<span class="tag bad">Ошибка</span>` : html`<span class="tag">Событие</span>`}</td><td>${e.num && html`<code>v${e.num}</code>`}</td><td><time datetime="${e.at.toISOString()}">${fmtWhen(e.at)}</time></td><td>${e.action}</td></tr>`)}</tbody></table></div>
 <p><small>Вернуть можно любую из последних ${config.keepVersions} версий.</small></p>`,
@@ -356,8 +359,10 @@ ${chart(d)}${o.stats.pages.length ? html`<h2>Что смотрят</h2><ul class
     },
     services: () => servicesTab(p, services, o.memory, versions.find((v) => v.live)),
     env: () => envTab(p, services, o.env, o.edit),
-    files: () => html`<form class="upload zip" data-import="${base}/import" data-max="${config.maxProjectBytes}"><label class="btn ${files.length ? "line" : ""}">Загрузить сайт архивом ZIP<input type="file" accept=".zip,application/zip"></label><p role="status">До ${fmtSize(config.maxProjectBytes)} и ${config.maxFiles} файлов. Файлы с такими же именами заменятся, на сайте они появятся после публикации.</p></form>
-${files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}`,
+    files: () => html`${publish()}${githubCard(p, o.github)}
+<section class="fs"><div class="fs-top"><h2>Файлы <span class="num">${mine.length}</span></h2><p>${fmtSize(total)}</p>${mine.length > 0 && html`<div class="find" hidden>${line("M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20")}<label class="sr" for="f-find">Найти файл</label><input id="f-find" type="search" placeholder="Найти файл" autocomplete="off"></div><a class="btn line" href="${base}/zip">Скачать ZIP</a>`}</div>
+${files.length ? html`<div class="scroll"><table class="grid fs-list"><thead><tr><th>Файл</th><th>Состояние</th><th>Размер</th></tr></thead><tbody>${files.map((f) => { const cut = f.path.lastIndexOf("/") + 1, name = html`<small>${f.path.slice(0, cut)}</small>${f.path.slice(cut)}`; return html`<tr data-name="${f.path.toLowerCase()}"><td>${f.state === "removed" ? html`<s>${name}</s>` : html`<a href="${base}/file?path=${encodeURIComponent(f.path)}">${name}</a>`}</td><td>${f.state && html`<span class="tag ${FILE_STATE[f.state]![1]}">${FILE_STATE[f.state]![0]}</span>`}</td><td>${fmtSize(f.size)}</td></tr>`; })}</tbody></table></div>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}
+<form class="upload zip" data-import="${base}/import" data-max="${config.maxProjectBytes}"><label class="btn line">Загрузить сайт архивом ZIP<input type="file" accept=".zip,application/zip"></label><p role="status">До ${fmtSize(config.maxProjectBytes)} и ${config.maxFiles} файлов. Файлы с такими же именами заменятся, на сайте они появятся после публикации.</p></form></section>`,
     domain: () => config.sitesPathMode ? html`<p>Адрес вида myshop.kz вместо нашего. Купите домен у регистратора, например PS.kz, и отправьте заявку на тариф, мы поможем подключить.</p><div class="callout"><p><b>Входит в тарифы «Бизнес» и «Про».</b></p><a class="btn" href="/plan">Выбрать тариф</a></div>` : html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
 ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified_at ? html`<span class="live">Подтверждён</span>` : html`<span class="tag">Нужно подтвердить</span>`}</p>
 <p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_tapcloud.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
@@ -384,7 +389,7 @@ ${body[tab]!()}`;
 const KIND: Record<Change["kind"], [string, string]> = { added: ["+", "добавлен"], changed: ["~", "изменён"], removed: ["-", "удалён"] };
 export const deployPage = (p: Project, d: Deploy & { changes: Change[] }, logs: LogLine[]) => html`<div class="title"><div><h1>${d.note || `Версия ${d.number}`} ${d.live ? html`<span class="live">На сайте</span>` : html`<span class="tag">Заменена</span>`}</h1><p> Опубликовано ${fmtWhen(d.created_at)}${by(d.source) && ` ${by(d.source)}`}</p></div>
 <div class="row">${d.live ? html`<a class="btn" href="${config.sitesUrl(p.slug)}" target="_blank" rel="noopener">Открыть сайт</a>` : rollbackForm(p.slug, d.number, "")}</div></div>
-${facts([["Версия", html`<code>v${d.number}</code>`], ["Файлов", String(d.files)], ["Размер", fmtSize(d.size)], ["Источник", d.source === "claude" ? "Claude" : "Панель"]])}
+${facts([["Версия", html`<code>v${d.number}</code>`], ["Файлов", String(d.files)], ["Размер", fmtSize(d.size)], ["Источник", d.source === "claude" ? "Claude" : d.source === "github" ? "GitHub" : "Панель"]])}
 ${logs.length > 0 && html`<section class="block"><h2>Логи публикации</h2><div class="term box"><ol>${logLines(logs)}</ol></div></section>`}
 <section class="block"><h2>Что изменилось</h2><p>${d.has_prev ? "По сравнению с предыдущей версией." : "Это самая ранняя из сохранённых версий, поэтому показаны все её файлы."}</p>
 ${d.changes.length ? html`<pre class="log diff">${d.changes.map((c) => html`<span class="${c.kind}">${KIND[c.kind][0]} ${c.path}  <i>${KIND[c.kind][1]}</i>\n</span>`)}</pre>${d.changes.length === 300 && html`<p><small>Показаны первые 300 файлов.</small></p>`}` : html`<p>Файлы не менялись: сайт опубликован ещё раз в том же виде.</p>`}</section>`;
@@ -417,6 +422,43 @@ ${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]"
 <div data-for="web private worker cron"><label>Среда<select name="runtime"><option value="node">Node.js 22</option><option value="python">Python 3.13</option></select></label>${field("Команда запуска", "start", html`placeholder="node server.js" autocapitalize="none"`)}</div>
 <div data-for="cron">${field("Расписание", "schedule", html`placeholder="0 9 * * *"`, "Минута, час, день, месяц, день недели. Время Астаны")}</div><button class="btn">Создать сервис</button></form></details>`}</section>`;
 };
+
+const FILE_STATE: Record<Exclude<FileState, "">, [string, string]> = { new: ["Новый", "go"], changed: ["Изменён", "warn"], removed: ["Удалён", "bad"] };
+/* ---------- GitHub ---------- */
+export type GitHubView = { ready: boolean; admin: boolean; account: Account | undefined; link: Link | undefined; add: string };
+const branchIcon = html`<svg class="octo" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8.500v7M17 8.500c0 4.500-3.500 4.500-6 5-2 .400-4 1-4 2M7 3.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM7 15.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5zM17 3.500a2.500 2.500 0 100 5 2.500 2.500 0 000-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const githubCard = (p: Project, g: GitHubView): Html => {
+  const base = `/projects/${p.slug}/github`, l = g.link, a = g.account;
+  const card = (body: Html) => html`<section class="gh" id="github">${body}</section>`;
+  if (!g.ready) return g.admin ? card(html`<div class="gh-top">${branchIcon}<div><h2>GitHub</h2><p>Один раз создайте приложение GitHub для платформы, и связь с репозиториями появится у всех клиентов.</p></div><a class="btn" href="/admin#github">Настроить</a></div>`) : html``;
+  if (l) return card(html`<div class="gh-top">${branchIcon}<div><h2><a href="${config.githubWeb}/${l.repo}/tree/${l.branch}" target="_blank" rel="noopener">${l.repo}</a></h2><p>Ветка ${l.branch}${l.dir && `, папка ${l.dir}`}${l.synced_at ? `. Последний обмен ${fmtWhen(l.synced_at)}` : ". Обмена ещё не было"}</p></div></div>
+${l.error && html`<p class="flash err">${l.error}</p>`}
+<div data-gh="${base}/status" aria-live="polite"><p class="gh-wait">Сверяем файлы с GitHub</p></div>
+<form method="post" action="${base}/auto" class="gh-auto"><label class="check"><input type="checkbox" name="pull" value="1"${l.auto_pull ? html` checked` : ""}><span><b>Публиковать при каждом push</b><small>Новый коммит в ветке ${l.branch} сам появится на сайте</small></span></label><label class="check"><input type="checkbox" name="push" value="1"${l.auto_push ? html` checked` : ""}><span><b>Отправлять публикации в GitHub</b><small>Каждая версия, которую опубликует Claude или вы, станет коммитом</small></span></label><button class="btn line">Сохранить</button></form>
+<details><summary>Сменить репозиторий или отвязать</summary><form method="post" action="${base}/unlink" data-confirm="Отвязать ${l.repo}? Файлы останутся и здесь, и в GitHub."><button class="btn line">Отвязать репозиторий</button></form></details>`);
+  if (!a) return card(html`<div class="gh-top">${branchIcon}<div><h2>GitHub</h2><p>Свяжите проект с репозиторием: забирайте оттуда файлы, отправляйте изменения коммитом, публикуйте сайт при каждом push.</p></div><a class="btn" href="${base}/connect">Подключить GitHub</a></div>`);
+  return card(html`<div class="gh-top">${branchIcon}<div><h2>GitHub</h2><p>Вы вошли как ${a.login}. Выберите репозиторий для этого проекта.</p></div></div>
+${a.repos.length ? html`<form method="post" action="${base}/link" class="gh-link"><label>Репозиторий<select name="repo" required>${a.repos.map((r) => html`<option value="${r.id}" data-branch="${r.default_branch}">${r.full_name}${r.private && " (закрытый)"}</option>`)}</select></label>${field("Ветка", "branch", html`placeholder="${a.repos[0]!.default_branch}" autocomplete="off" autocapitalize="none" spellcheck="false"`)}${field("Папка с сайтом", "dir", html`placeholder="найдём сами" autocomplete="off" autocapitalize="none" spellcheck="false"`)}<button class="btn">Связать</button></form>` : html`<p>Нет репозиториев, доступных для записи. Создайте новый на <a href="${config.githubWeb}/new" target="_blank" rel="noopener">github.com</a> или откройте доступ к существующему.</p>`}
+<div class="row"><a class="btn line" href="${g.add}" target="_blank" rel="noopener">Открыть доступ к другим</a><a class="btn line" href="${base}/connect">Обновить список</a></div>
+<details><summary>Отключить GitHub от аккаунта</summary><form method="post" action="/github/disconnect" data-confirm="Отключить GitHub? Связь с репозиториями пропадёт во всех проектах, файлы останутся."><input type="hidden" name="slug" value="${p.slug}"><button class="btn line">Отключить GitHub</button></form></details>`);
+};
+const names = (l: string[], max = 8) => html`<ul>${l.slice(0, max).map((x) => html`<li>${x}</li>`)}${l.length > max && html`<li>и ещё ${l.length - max}</li>`}</ul>`;
+/** GitHub жауабы келген соң карточка ішіне қойылатын бөлік. */
+export const githubStatus = (slug: string, l: Link, s: Status): Html => {
+  const base = `/projects/${slug}/github`, clash = s.conflicts.length > 0;
+  return html`${clash && html`<div class="callout"><div><p><b>Изменены и в GitHub, и здесь: ${files_(s.conflicts.length)}.</b> Выберите, какую версию оставить.</p>${names(s.conflicts)}</div><div class="row"><form method="post" action="${base}/pull" data-confirm="Взять версию из GitHub? Правки этих файлов здесь пропадут."><input type="hidden" name="force" value="1"><button class="btn line">Взять из GitHub</button></form><form method="post" action="${base}/push" data-confirm="Отправить вашу версию? В GitHub она ляжет новым коммитом поверх, история сохранится."><input type="hidden" name="force" value="1"><button class="btn line">Оставить мою</button></form></div></div>`}
+<div class="gh-two"><div><h3>Из GitHub</h3>${s.behind.length ? html`<p>Новое в репозитории: ${files_(s.behind.length)}</p>${names(s.behind, 5)}${!clash && html`<form method="post" action="${base}/pull"><label class="check"><input type="checkbox" name="deploy" value="1" checked><span>Сразу опубликовать</span></label><button class="btn">Забрать изменения</button></form>`}` : html`<p>${s.empty ? "Ветка пока пустая" : clash ? "Сначала разберите общие файлы" : "Всё забрано"}</p>`}</div>
+<div><h3>В GitHub</h3>${s.ahead.length ? html`<p>Не отправлено: ${files_(s.ahead.length)}</p>${names(s.ahead, 5)}${!clash && html`<form method="post" action="${base}/push"><label><span class="sr">Описание коммита</span><input name="message" maxlength="200" placeholder="Что изменилось" autocomplete="off"></label><button class="btn">Отправить (push)</button></form>`}` : html`<p>${clash ? "Сначала разберите общие файлы" : "Всё отправлено"}</p>`}</div></div>
+${s.commits.length > 0 && html`<h3>Последние коммиты</h3><ul class="gh-log">${s.commits.map((c) => html`<li><a href="${c.url}" target="_blank" rel="noopener"><code>${c.sha.slice(0, 7)}</code></a><span>${c.message}</span><small>${c.author}, ${fmtWhen(c.at)}</small></li>`)}</ul>`}`;
+};
+/** Бір файлды көру және түзету. */
+export const filePage = (p: Project, path: string, f: { size: number; text: string | null; image: string | null }) => {
+  const base = `/projects/${p.slug}`;
+  return html`<div class="title"><div><h1 class="path-h">${path}</h1><p>${fmtSize(f.size)}</p></div><div class="row"><a class="btn line" href="${base}/file/raw?path=${encodeURIComponent(path)}">Скачать</a><form method="post" action="${base}/file/delete" data-confirm="Удалить ${path}? На сайте он останется до следующей публикации."><input type="hidden" name="path" value="${path}"><button class="btn line">Удалить</button></form></div></div>
+${f.text !== null ? html`<form method="post" action="${base}/file" class="code"><input type="hidden" name="path" value="${path}"><label><span class="sr">Содержимое файла</span><textarea name="text" spellcheck="false" autocapitalize="none" autocomplete="off" wrap="off">\n${f.text}</textarea></label><div class="row"><button class="btn">Сохранить</button><button class="btn line" name="deploy" value="1">Сохранить и опубликовать</button></div></form>` : f.image ? html`<p class="pic"><img src="${f.image}" alt="${path}"></p>` : html`<p>Этот файл здесь не открывается. Скачайте его на компьютер.</p>`}`;
+};
+export const githubAdmin = (app: App | null, state: string, manifest: string) => html`<section class="block" id="github"><h2>GitHub</h2>${app ? html`<p>Приложение <a href="${app.html_url}" target="_blank" rel="noopener">${app.name}</a> работает. Клиенты подключают репозитории в проекте, раздел «Файлы».</p><details><summary>Создать приложение заново</summary><p>Нужно при смене домена платформы. Клиентам придётся подключить GitHub ещё раз.</p>${create(state, manifest)}</details>` : config.envEnabled ? html`<p>Чтобы клиенты могли связывать проекты с репозиториями, платформе нужно своё приложение GitHub. Ключи придут и сохранятся сами, копировать ничего не надо.</p>${create(state, manifest)}` : html`<p>Сначала задайте SECRETS_KEY: им шифруются ключи.</p>`}</section>`;
+const create = (state: string, manifest: string) => html`<form method="post" action="${config.githubWeb}/settings/apps/new?state=${state}"><input type="hidden" name="manifest" value="${manifest}"><button class="btn">Создать приложение GitHub</button></form>`;
 
 /** Құпия мәндер бетке жазылмайды: көз белгісі басылғанда ғана сұралады. */
 const envTab = (p: Project, services: Service[], env: { key: string; updated_at: Date }[], edit: boolean) => {
@@ -465,11 +507,12 @@ export const accountPage = (u: User) => html`${planBar(u)}<h1>Аккаунт</h1
 
 /* ---------- Админ ---------- */
 
-export const adminPage = (d: { stats: any; users: (User & { projects: number; disk: number; traffic: number })[]; reports: any[]; recent: any[]; log: any[]; search: string }) => html`<h1>Администратор</h1>
+export const adminPage = (d: { stats: any; users: (User & { projects: number; disk: number; traffic: number })[]; reports: any[]; recent: any[]; log: any[]; search: string; github: Html }) => html`<h1>Администратор</h1>
 ${(!config.appsEnabled || config.sitesPathMode) && html`<p class="note warn"><b>Сервер ещё не подключён.</b> Клиенты уже могут отправлять заявки, но ${config.appsEnabled ? "" : "серверный код, базы, боты"}${!config.appsEnabled && config.sitesPathMode ? " и " : ""}${config.sitesPathMode ? "свои домены" : ""} пока не заработают. Не принимайте за них оплату до переноса на свой сервер.</p>`}
 <dl class="stats"><div><dt>Клиенты</dt><dd>${d.stats.users}</dd></div><div><dt>Платят сейчас</dt><dd>${d.stats.paying}</dd></div><div><dt>Поступления за месяц</dt><dd>${fmtKzt(d.stats.revenue)}</dd></div><div><dt>Сайты</dt><dd>${d.stats.sites}</dd></div>${config.appsEnabled && html`<div><dt>Продано памяти</dt><dd>${Math.round((d.stats.compute / config.serverComputeMb) * 100)}%</dd></div>`}<div><dt>Файлы всех клиентов</dt><dd>${fmtSize(d.stats.disk)}</dd></div><div><dt>Трафик за месяц</dt><dd>${fmtSize(d.stats.traffic)}</dd></div></dl>
 ${config.appsEnabled && d.stats.compute >= config.serverComputeMb * 0.8 && html`<p class="note warn"><b>Память сервера почти распродана:</b> ${d.stats.compute} из ${config.serverComputeMb} МБ. Увеличьте сервер до того, как брать новых клиентов на «Про».</p>`}
 ${d.reports.length > 0 && html`<section class="block"><h2>Новые жалобы</h2><ul class="rows">${d.reports.map((r) => html`<li><div><b>${r.site}</b><br>${r.reason}<br><small>${fmtDateTime(r.created_at)} ${r.contact}</small></div><form method="post" action="/admin/reports/${r.id}/resolve"><button class="btn line">Рассмотрено</button></form></li>`)}</ul></section>`}
+${d.github}
 <section class="block"><h2>Клиенты</h2><form class="inline" action="/admin">${field("Email, имя или телефон", "q", html`type="search" value="${d.search}"`)}<button class="btn line">Найти</button></form>
 <ul class="rows">${d.users.map((u) => { const p = plan(u); return html`<li><div><b>${u.name}</b>${u.blocked && html` <span class="tag bad">Заблокирован</span>`}<br>${u.email}, <a href="https://wa.me/${u.phone}">+${u.phone}</a><br><small>${u.is_admin ? "Администратор" : p.paid ? `Тариф «${PLANS[u.plan].name}»` : "Пробный период"} до ${fmtDate(p.until)}${!p.active && ", закончился"}. Сайтов: ${u.projects} из ${limits(u).projects}<br>Файлы ${fmtSize(u.disk)} из ${fmtSize(limits(u).diskMb * MB)}, трафик ${fmtSize(u.traffic)} из ${limits(u).trafficGb} ГБ</small>${!u.is_admin && (u.disk > limits(u).diskMb * MB * 0.8 || u.traffic > limits(u).trafficGb * GB * 0.8) && html`<br><span class="tag bad">Лимит почти исчерпан</span>`}${u.wants_extra && html`<br><span class="tag go">Хочет пакет: ${u.wants_extra === "memory" ? "память +1 ГБ" : `база +${DB_PACK_GB} ГБ`}</span>`}${u.wants_plan && html`<br><span class="tag go">Хочет «${PLANS[u.wants_plan].name}» на ${u.wants_months === 12 ? "год" : "месяц"}, ${fmtWhen(u.wants_at!)}</span>`}</div>
 <div class="row"><form method="post" action="/admin/users/${u.id}/pay" class="row" data-pay data-confirm="${u.name}: отметить оплату?"><label class="mini">Тариф<select name="plan" class="wide">${PAID.map((id) => html`<option value="${id}" data-price="${monthly(id, u.plan === "pro" ? u : { extra_mem: 0, extra_db: 0 })}"${id === (u.wants_plan ?? (u.plan === "trial" ? "start" : u.plan)) ? html` selected` : ""}>${PLANS[id].name}</option>`)}</select></label><label class="mini">Месяцев<input name="months" type="number" min="1" max="24" value="${u.wants_months ?? 1}" required></label><label class="mini">Сумма, ₸<input name="amount" inputmode="numeric" pattern="[0-9 ]*" class="wide"></label><button class="btn">Оплата получена</button></form>
@@ -492,7 +535,7 @@ export const termsPage = () => html`<article class="text"><h1>Условия и�
 <h2>О Claude</h2><p>Claude разрабатывает компания Anthropic. Сервис с ней не связан, на Claude действуют отдельные условия.</p></article>`;
 
 export const privacyPage = () => html`<article class="text"><h1>Конфиденциальность</h1>
-<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз"}${config.envEnabled && ", зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
+<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз"}${config.envEnabled && ", зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>если вы подключили GitHub: ваш логин и список репозиториев, к которым вы открыли доступ. Пароль и личный токен GitHub мы не получаем и не храним;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
 <h2>Где</h2><p>Данные хранятся на сервере: ${config.region}.</p>
 <h2>Зачем</h2><p>Чтобы оказывать услугу, учитывать оплату, помогать вам и защищать сервис. Мы не продаём данные и не передаём их для рекламы.</p>
 <h2>Claude</h2><p>Если вы подключите Claude, файлы проектов будут передаваться в чат вашего аккаунта Claude. Содержание чатов мы не видим и пароль от Claude не спрашиваем.</p>

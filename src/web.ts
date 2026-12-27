@@ -6,6 +6,7 @@ import { audit, one, q, tx } from "./db.js";
 import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import * as G from "./github.js";
 import * as P from "./projects.js";
 import { deployLogs, failedDeploys, health, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
 import * as S from "./services.js";
@@ -50,6 +51,9 @@ const page = (req: Request, res: Response, title: string, body: ReturnType<typeo
 };
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
+  file: "Файл сохранён. На сайте он появится после публикации.", file_del: "Файл удалён. На сайте он останется до следующей публикации.",
+  gh_on: "GitHub подключён. Выберите репозиторий.", gh_off: "GitHub отключён.", gh_link: "Репозиторий связан с проектом.", gh_unlink: "Репозиторий отвязан. Файлы остались на месте.", gh_auto: "Сохранено.",
+  gh_pull: "Файлы забраны из GitHub. Проверьте и опубликуйте.", gh_live: "Файлы забраны из GitHub, сайт обновлён.", gh_push: "Изменения отправлены в GitHub.", gh_same: "Отправлять нечего: в GitHub те же файлы.", gh_app: "Приложение GitHub создано. Теперь клиенты могут подключать репозитории.",
   asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
@@ -127,12 +131,18 @@ const uid = (req: Request) => req.user!.id;
 
 web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await stamp(req.user!), await usage(req.user!))));
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
+const githubView = async (req: Request, p: P.Project, tab: string): Promise<V.GitHubView> => {
+  const none = { ready: false, admin: req.user!.is_admin, account: undefined, link: undefined, add: "" };
+  if (tab !== "files" || !(await G.getApp())) return none;
+  const [account, link] = await Promise.all([G.getAccount(uid(req)), G.getLink(p.id)]);
+  return { ...none, ready: true, account, link, add: account && !link ? await G.installUrl(G.makeState(uid(req), p.slug)) : "" };
+};
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   if (["visits", "logs", ""].includes(s(req.query.tab))) await flushVisits();
   const lf = logFilter(req), lr = logRange(req), tab = V.tabOf(s(req.query.tab));
-  const [stats, files, versions, domains, services, env, used, pending, events, failed, load] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p), failedDeploys(p.id), health(p.id)]);
-  page(req, res, p.title, V.projectPage({ p, stats, logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, load, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!) }), { project: { slug: p.slug, title: p.title, tab } });
+  const [stats, files, versions, domains, services, env, used, pending, events, failed, load] = await Promise.all([visits(p.id), P.listFilesWithState(p), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p), failedDeploys(p.id), health(p.id)]);
+  page(req, res, p.title, V.projectPage({ p, stats, github: await githubView(req, p, tab), logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, load, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!) }), { project: { slug: p.slug, title: p.title, tab } });
 });
 const logFilter = (req: Request): LogFilter => (Object.hasOwn(LOG_FILTERS, s(req.query.show)) ? (s(req.query.show) as LogFilter) : "all");
 const logRange = (req: Request): LogRange => (Object.hasOwn(LOG_RANGES, s(req.query.range)) ? (s(req.query.range) as LogRange) : "7d");
@@ -190,6 +200,55 @@ web.get("/projects/:slug/services/:name/backups/:file", authed, limit(10, 20), a
   res.set("Content-Disposition", `attachment; filename="${x.name}-${f}"`).type("application/octet-stream");
   createReadStream(join(config.clientBackupsDir, x.id, f)).on("error", () => res.destroy()).pipe(res);
 });
+/* ---------- GitHub ---------- */
+const filesTab = (req: Request, ok = "") => `/projects/${encodeURIComponent(slugOf(req))}?tab=files${ok && `&ok=${ok}`}`;
+const gitLimit = limit(10, 60, (r) => "git:" + uid(r));
+web.get("/projects/:slug/github/connect", authed, gitLimit, async (req, res) => { const p = await P.getProject(uid(req), slugOf(req)); res.redirect(303, await G.authorizeUrl(G.makeState(uid(req), p.slug))); });
+web.get("/github/callback", authed, limit(10, 30, (r) => "ghcb:" + uid(r)), async (req, res) => {
+  const slug = G.readState(uid(req), s(req.query.state));
+  if (!s(req.query.code)) return res.redirect(303, `/projects/${slug}?tab=files`);
+  // Кіру өтті, бірақ қосымша бірде-бір аккаунтқа орнатылмаған болса, репозиторий таңдайтын бетке жібереміз.
+  const installed = await G.connect(uid(req), s(req.query.code));
+  res.redirect(303, installed ? `/projects/${slug}?tab=files&ok=gh_on` : await G.installUrl(G.makeState(uid(req), slug)));
+});
+web.post("/github/disconnect", authed, form, async (req, res) => { await G.disconnect(uid(req)); res.redirect(303, `/projects/${encodeURIComponent(s(req.body?.slug))}?tab=files&ok=gh_off`); });
+web.get("/projects/:slug/github/status", authed, limit(1, 30, (r) => "ghst:" + uid(r)), async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), l = await G.getLink(p.id);
+  if (!l) return void res.status(404).json({ html: "" });
+  try { res.json({ html: V.githubStatus(p.slug, l, await G.status(l)).s }); } catch (e) { if (!(e instanceof UserError)) throw e; res.json({ error: e.message }); }
+});
+web.post("/projects/:slug/github/link", authed, paidOnly, gitLimit, form, async (req, res) => { await G.linkRepo(req.user!, slugOf(req), { repoId: s(req.body?.repo), branch: s(req.body?.branch), dir: s(req.body?.dir) }); res.redirect(303, filesTab(req, "gh_link")); });
+web.post("/projects/:slug/github/unlink", authed, async (req, res) => { await G.unlinkRepo(uid(req), slugOf(req)); res.redirect(303, filesTab(req, "gh_unlink")); });
+web.post("/projects/:slug/github/auto", authed, form, async (req, res) => { await G.setAuto(uid(req), slugOf(req), { pull: req.body?.pull === "1", push: req.body?.push === "1" }); res.redirect(303, filesTab(req, "gh_auto")); });
+web.post("/projects/:slug/github/pull", authed, paidOnly, gitLimit, form, async (req, res) => {
+  const r = await G.pull(uid(req), slugOf(req), req.body?.force === "1");
+  if (req.body?.deploy === "1" && r.count) await P.deploy(uid(req), slugOf(req), r.note, "github");
+  res.redirect(303, filesTab(req, req.body?.deploy === "1" && r.count ? "gh_live" : "gh_pull"));
+});
+web.post("/projects/:slug/github/push", authed, paidOnly, gitLimit, form, async (req, res) => { const r = await G.push(uid(req), slugOf(req), s(req.body?.message), req.body?.force === "1"); res.redirect(303, filesTab(req, r.count ? "gh_push" : "gh_same")); });
+
+/* ---------- Файлдар ---------- */
+const MAX_EDIT = 500_000;
+web.get("/projects/:slug/file", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), path = s(req.query.path), data = await P.readDraft(p.id, path), e = P.ext(path), mime = P.MIME[e] ?? "";
+  const text = P.TEXT_EXT.has(e) && data.length <= MAX_EDIT ? data.toString("utf8") : null;
+  const image = mime.startsWith("image/") && text === null && data.length <= 2_000_000 ? `data:${mime};base64,${data.toString("base64")}` : null;
+  page(req, res, path, V.filePage(p, path, { size: data.length, text, image }), { project: { slug: p.slug, title: p.title, tab: "files", page: path } });
+});
+web.get("/projects/:slug/file/raw", authed, limit(1, 60, (r) => "raw:" + uid(r)), async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), path = s(req.query.path), data = await P.readDraft(p.id, path);
+  // Клиент файлы платформа доменінде ешқашан бет болып ашылмауы керек.
+  res.attachment(path.slice(path.lastIndexOf("/") + 1)).type("application/octet-stream").send(data);
+});
+web.post("/projects/:slug/file", authed, paidOnly, express.urlencoded({ extended: false, limit: "3mb" }), async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), path = s(req.body?.path), old = (await P.readDraft(p.id, path)).toString("utf8");
+  const lf = s(req.body?.text).replace(/\r\n/g, "\n");
+  await P.writeFiles(uid(req), p.slug, [{ path, data: Buffer.from(old.includes("\r\n") ? lf.replace(/\n/g, "\r\n") : lf) }], "panel");
+  if (req.body?.deploy === "1") { await P.deploy(uid(req), p.slug, `Изменён файл ${path}`, "panel"); return res.redirect(303, filesTab(req, "deploy")); }
+  res.redirect(303, `/projects/${p.slug}/file?path=${encodeURIComponent(path)}&ok=file`);
+});
+web.post("/projects/:slug/file/delete", authed, paidOnly, form, async (req, res) => { await P.deleteFiles(uid(req), slugOf(req), [s(req.body?.path)], "panel"); res.redirect(303, filesTab(req, "file_del")); });
+
 /* ---------- Айнымалылар ---------- */
 const list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(s);
 web.post("/projects/:slug/env", authed, paidOnly, express.urlencoded({ extended: false, limit: "600kb" }), async (req, res) => {
@@ -289,7 +348,13 @@ web.get("/admin", admin, async (req, res) => {
     q("select a.*, u.email from audit a left join users u on u.id = a.user_id order by a.id desc limit 100"),
   ]);
   for (const u of users) u.disk = await diskOf(u.id);
-  page(req, res, "Администратор", V.adminPage({ stats, users, reports, recent, log, search }));
+  csp(res, `'self' ${config.githubWeb}`);
+  page(req, res, "Администратор", V.adminPage({ stats, users, reports, recent, log, search, github: V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()) }));
+});
+web.get("/admin/github/created", admin, async (req, res) => {
+  if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
+  await G.createApp(s(req.query.code), uid(req));
+  res.redirect(303, "/admin?ok=gh_app");
 });
 web.post("/admin/users/:id/pay", admin, form, async (req, res) => {
   const sum = s(req.body?.amount).replace(/\s/g, "");

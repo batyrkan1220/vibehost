@@ -5,6 +5,7 @@ import { getOAuthProtectedResourceMetadataUrl, mcpAuthRouter } from "@modelconte
 import { requireBearerAuth } from "@modelcontextprotocol/sdk/server/auth/middleware/bearerAuth.js";
 import { config } from "./config.js";
 import { q } from "./db.js";
+import { webhook } from "./github.js";
 import { handleMcp } from "./mcp.js";
 import { provider, SCOPE } from "./oauth.js";
 import { serveSite, tlsAllowed } from "./sites.js";
@@ -48,6 +49,12 @@ export function createApp() {
     express.json({ limit: Math.ceil(config.maxFileBytes * 1.5) }),
     handleMcp);
   platform.all("/mcp", (_q, res) => void res.status(405).set("Allow", "POST").end());
+  // Қолтаңба дененің дәл өзінен есептеледі, сондықтан ол өңделмей келеді.
+  platform.post("/github/webhook", rateLimit({ windowMs: 60_000, limit: 600, legacyHeaders: false }), express.raw({ type: () => true, limit: "5mb" }), async (req, res) => {
+    const r = await webhook(String(req.headers["x-github-event"] ?? ""), String(req.headers["x-hub-signature-256"] ?? ""), Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0));
+    res.status(r.status).end();
+    await r.done;
+  });
   platform.get("/favicon.ico", (_q, res) => res.sendFile(fileURLToPath(new URL("../public/favicon.ico", import.meta.url)), { maxAge: "1d" }));
   // Мазмұнының таңбасы бар сілтеме өзгермейді, браузер оны қайта сұрамайды. Таңба сәйкес келмесе (жаңарту сәті), ұзақ сақтатпаймыз.
   platform.use("/assets", (req, res, next) => {

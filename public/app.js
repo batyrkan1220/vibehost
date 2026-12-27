@@ -320,3 +320,14 @@ const phone = (done) => {
 tel?.addEventListener("input", (e) => { if (tel.selectionStart === tel.value.length && e.inputType !== "deleteContentBackward") phone(false); });
 tel?.addEventListener("change", () => phone(true));
 if (matchMedia("(min-width:861px) and (hover:hover)").matches) [...document.querySelectorAll(".auth input:not([type=hidden],[type=checkbox])")].find((i) => !i.value)?.focus();
+
+// GitHub күйі бөлек жүктеледі: GitHub баяу жауап берсе де, файлдар беті бірден ашылады.
+for (const box of document.querySelectorAll("[data-gh]")) {
+  const fail = (text) => { const p = Object.assign(document.createElement("p"), { className: "flash err", textContent: text }); box.replaceChildren(p); };
+  fetch(box.dataset.gh).then(async (r) => { const j = await r.json(); if (j.error) fail(j.error); else box.innerHTML = j.html; }).catch(() => fail("Не удалось связаться с GitHub. Обновите страницу."));
+}
+{ const sel = document.querySelector(".gh-link select"); sel?.addEventListener("change", () => { sel.form.elements.branch.placeholder = sel.selectedOptions[0].dataset.branch; }); }
+{
+  const input = document.getElementById("f-find");
+  if (input) { input.parentElement.hidden = false; input.addEventListener("input", () => { const t = input.value.trim().toLowerCase(); for (const tr of document.querySelectorAll(".fs-list tbody tr")) tr.hidden = !tr.dataset.name.includes(t); }); }
+}

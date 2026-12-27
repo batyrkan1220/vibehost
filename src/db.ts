@@ -252,6 +252,13 @@ const migrations: string[] = [
   `create table project_env (project_id bigint not null references projects on delete cascade, key text not null, value text not null, updated_at timestamptz not null default now(), primary key (project_id, key));
   insert into project_env (project_id, key, value) select distinct on (s.project_id, e.key) s.project_id, e.key, e.value from service_env e join services s on s.id = e.service_id order by s.project_id, e.key, e.service_id;
   drop table service_env;`,
+  // GitHub: қосымшаның кілттері шифрланып жатады. synced: екі жақ соңғы рет келіскен күй (жол → git таңбасы).
+  `create table settings (key text primary key, value text not null);
+  alter table blobs add git text;
+  create table github_accounts (user_id bigint primary key references users on delete cascade, login text not null, repos jsonb not null default '[]', updated_at timestamptz not null default now());
+  create table github_links (project_id bigint primary key references projects on delete cascade, repo_id bigint not null, repo text not null, installation_id bigint not null, branch text not null, dir text not null default '',
+    auto_pull boolean not null default false, auto_push boolean not null default false, last_sha text not null default '', synced jsonb not null default '{}', synced_at timestamptz, checked_at timestamptz not null default now(), error text not null default '');
+  create index on github_links (repo_id);`,
 ];
 
 export async function migrate(): Promise<void> {

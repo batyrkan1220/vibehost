@@ -154,8 +154,11 @@ async function logged<T>(userId: string, slug: string, what: string, fn: () => P
   }
 }
 const some = (paths: string[]) => paths.slice(0, 5).join(", ") + (paths.length > 5 ? ` и ещё ${paths.length - 5}` : "");
-export type Via = "claude" | "panel" | "";
-const who = (v: Via) => (v === "claude" ? "Claude: " : v === "panel" ? "Панель: " : "");
+export type Via = "claude" | "panel" | "github" | "";
+const who = (v: Via) => (v === "claude" ? "Claude: " : v === "panel" ? "Панель: " : v === "github" ? "GitHub: " : "");
+/** Сайт жаңарған соң хабар алатындар. GitHub-тан келген жаңарту қайта жіберілмейді. */
+const watchers: ((projectId: string, message: string) => void)[] = [];
+export const onDeploy = (fn: (projectId: string, message: string) => void) => void watchers.push(fn);
 
 export const writeFiles = (userId: string, slug: string, files: FileInput[], via: Via = "") => logged(userId, slug, `${who(via)}файлы не записаны`, () => tx(async (c) => {
   const p = await lockProject(userId, slug, c);
@@ -163,14 +166,14 @@ export const writeFiles = (userId: string, slug: string, files: FileInput[], via
   await log(p.id, "info", `${who(via)}записано файлов: ${files.length} (${fmtSize(files.reduce((a, f) => a + f.data.length, 0))}). ${some(files.map((f) => f.path))}`, c);
 }));
 
+export const JUNK = /(^|\/)(node_modules|__MACOSX|\.[^/]+)(\/|$)|(^|\/)(Thumbs\.db|desktop\.ini)$/i;
 /** ZIP ішінен сайтқа керегін алады. Артық бума мен құпия файлдар (.env, .git, node_modules) алынбайды. */
 export function readZip(zip: Buffer): { files: FileInput[]; skipped: string[] } {
   let total = 0, count = 0;
-  const junk = /(^|\/)(node_modules|__MACOSX|\.[^/]+)(\/|$)|(^|\/)(Thumbs\.db|desktop\.ini)$/i;
   let raw: Record<string, Uint8Array>;
   try {
     raw = unzipSync(zip, { filter: (f) => {
-      if (f.name.endsWith("/") || junk.test(f.name)) return false;
+      if (f.name.endsWith("/") || JUNK.test(f.name)) return false;
       total += f.originalSize; count++;
       if (total > config.maxProjectBytes * 2 || count > config.maxFiles * 4) throw new UserError(`В архиве слишком много данных. Лимит проекта: ${config.maxFiles} файлов, ${fmtSize(config.maxProjectBytes)}`);
       return true;
@@ -241,6 +244,14 @@ export async function deleteFiles(userId: string, slug: string, paths: string[],
 export const listFiles = (projectId: string) =>
   q<{ path: string; size: number }>("select path, size from draft_files join blobs using (hash) where project_id = $1 order by path", [projectId]);
 
+export type FileState = "" | "new" | "changed" | "removed";
+/** Жұмыс файлдары мен сайтта тұрған нұсқаның айырмасы. services/ сайтқа шықпайды, сондықтан белгісіз қалады. */
+export const listFilesWithState = (p: Project) =>
+  q<{ path: string; size: number; state: FileState }>(
+    `select path, b.size, case when starts_with(path, 'services/') or d.hash = v.hash then '' when v.hash is null then 'new' when d.hash is null then 'removed' else 'changed' end as state
+     from (select path, hash from draft_files where project_id = $1) d full join (select path, hash from version_files where version_id = $2) v using (path) join blobs b on b.hash = coalesce(d.hash, v.hash) order by path`, [p.id, p.active_version_id]);
+export const TEXT_EXT = new Set([..."html css js mjs json webmanifest txt md xml csv svg".split(" "), ...SOURCE_EXT]);
+
 export async function readDraft(projectId: string, path: string, db: Db = pool): Promise<Buffer> {
   const r = await one<{ data: Buffer }>("select data from draft_files join blobs using (hash) where project_id = $1 and path = $2", [projectId, path], db);
   if (!r) throw new UserError(`Файла "${path}" нет. Посмотрите список через list_files`);
@@ -248,7 +259,7 @@ export async function readDraft(projectId: string, path: string, db: Db = pool):
 }
 
 export async function deploy(userId: string, slug: string, note = "", source: Via = ""): Promise<{ project: Project; number: number }> {
-  return logged(userId, slug, "Публикация не удалась", () => tx(async (c) => {
+  const done = await logged(userId, slug, "Публикация не удалась", () => tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     await log(p.id, "info", `${who(source)}начинаем публикацию${note.trim() ? ` «${note.trim().slice(0, 200)}»` : ""}`, c);
     if (!(await one("select 1 from draft_files where project_id = $1 and path = 'index.html'", [p.id], c))) {
@@ -269,6 +280,8 @@ export async function deploy(userId: string, slug: string, note = "", source: Vi
     await log(p.id, "ok", `Версия ${v.number} опубликована. Сайт открыт: ${config.sitesUrl(p.slug)}`, c);
     return { project: p, number: v.number };
   }));
+  if (source !== "github") for (const fn of watchers) fn(done.project.id, note.trim() || `Версия ${done.number}`);
+  return done;
 }
 
 export interface Deploy {
@@ -311,7 +324,7 @@ export const projectEvents = (p: Project) =>
 
 /** Сайтты да, жұмыс файлдарын да сол нұсқаға қайтарады: келесі түзету ескі қатені қайта шығармауы үшін. */
 export async function rollback(userId: string, slug: string, number?: number): Promise<{ project: Project; number: number }> {
-  return tx(async (c) => {
+  const done = await tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     const v = number !== undefined
       ? await one("select id, number from versions where project_id = $1 and number = $2", [p.id, number], c)
@@ -324,6 +337,8 @@ export async function rollback(userId: string, slug: string, number?: number): P
     await log(p.id, "ok", `Сайт возвращён к версии ${v.number}`, c);
     return { project: p, number: v.number };
   });
+  for (const fn of watchers) fn(done.project.id, `Возврат к версии ${done.number}`);
+  return done;
 }
 
 /** Ескі нұсқаларды өшіріп, орын босатады. Сайттағы нұсқа мен соңғы екеуі қалады. */

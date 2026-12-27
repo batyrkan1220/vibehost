@@ -69,6 +69,9 @@ export const config = {
   maxProjectBytes: int("MAX_PROJECT_MB", 50) * 1024 * 1024,
   maxFiles: int("MAX_FILES", 500),
   keepVersions: int("KEEP_VERSIONS", 10),
+  /** Тестте жалған GitHub-қа бағытталады. */
+  githubApi: process.env.GITHUB_API || "https://api.github.com",
+  githubWeb: process.env.GITHUB_WEB || "https://github.com",
   /** OAuth код тек осы хосттарға ғана қайтарылады. */
   redirectHosts: (process.env.OAUTH_REDIRECT_HOSTS || "claude.ai,claude.com,localhost,127.0.0.1").split(",").map((s) => s.trim()),
 };
