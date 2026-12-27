@@ -333,7 +333,7 @@ if (envAdd) {
 }
 
 
-// «Подключить Claude» батырмасынан серверге баратын сым. Екі ұшы да нақты орнынан өлшенеді, сондықтан кез келген экранда дәл тиеді.
+// Бірінші экрандағы батырмадан серверге баратын сым. Екі ұшы да нақты орнынан өлшенеді, сондықтан кез келген экранда дәл тиеді.
 const wire = document.getElementById("wire");
 if (wire) {
   const box = wire.parentElement, from = box.querySelector(".cta .with-c"), pic = box.querySelector(".server svg"), dots = [...wire.querySelectorAll("g")];
