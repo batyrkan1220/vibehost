@@ -46,7 +46,7 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${o.title}</title>${o.description && html`<meta name="description" content="${o.description}">`}
-<link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="stylesheet" href="${asset("style.css")}"><script src="${asset("app.js")}" defer></script></head><body>
+<link rel="icon" href="${asset("icon.svg")}" type="image/svg+xml"><link rel="apple-touch-icon" href="${asset("icon-180.png")}"><link rel="stylesheet" href="${asset("style.css")}"><script src="${asset("app.js")}" defer></script></head><body>
 <a class="skip" href="#main">К содержанию</a>${page}</body></html>`.s;
 }
 

@@ -103,7 +103,7 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
   const next = await post("/login", { email: "aigul@test.kz", password: "password1", next: "//evil.example/x" });
   assert.equal(next.headers.location, "/dashboard");
   for (const p of ["/", "/signup", "/terms"]) assert.ok(!/₸|тенге/.test((await raw(p)).body), "ашық бетте баға жазылмайды: " + p);
-  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/connect", "/assets/style.css", "/assets/video/connect.mp4"]) assert.equal((await raw(p)).status, 200, p);
+  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/connect", "/assets/style.css", "/assets/video/connect.mp4", "/favicon.ico", "/assets/icon-180.png"]) assert.equal((await raw(p)).status, 200, p);
 });
 
 test("Claude-қа қосу беті: дайын сілтеме дұрыс құралған", async () => {

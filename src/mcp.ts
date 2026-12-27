@@ -21,7 +21,8 @@ const siteInstructions = `${config.brand} — хостинг${config.serverInKz 
 - Файл до ${config.maxFileBytes / 1048576} МБ, проект до ${config.maxProjectBytes / 1048576} МБ. Много файлов дели на несколько вызовов write_files.
 - Фото пользователь загружает сам: ${config.origin}/dashboard, открыть проект, раздел «Изображения». Потом найди пути images/... через list_files и вставь их в HTML.
 - Никогда не пиши в код сайта секретные ключи (API key, пароль): файлы сайта видны всем.
-${config.sitesPathMode ? "- Сайт открывается не в корне домена, поэтому все ссылки на файлы и страницы пиши относительными: css/style.css, а не /css/style.css.\n" : ""}- Сайт должен хорошо выглядеть на телефоне. Не выдумывай адреса, цены, телефоны и отзывы, спроси у пользователя.`;
+${config.sitesPathMode ? "- Сайт открывается не в корне домена, поэтому все ссылки на файлы и страницы пиши относительными: css/style.css, а не /css/style.css.\n" : ""}- Для текста на казахском сразу бери шрифт с буквами ә, ғ, қ, ң, ө, ұ, ү, һ, і, например Onest, Golos Text, Manrope или Inter. Если в шрифте их нет, буквы выпадают из строки.
+- Сайт должен хорошо выглядеть на телефоне. Не выдумывай адреса, цены, телефоны и отзывы, спроси у пользователя.`;
 
 const noApps = `
 
@@ -47,7 +48,7 @@ const text = (t: string): Result => ({ content: [{ type: "text", text: t }] });
 async function buildServer(user: User): Promise<McpServer> {
   const canApps = config.appsEnabled && user.compute_mb > 0;
   const instructions = siteInstructions + (canApps ? apps(user.compute_mb, await S.usedMb(user.id)) : noApps);
-  const s = new McpServer({ name: config.brand.toLowerCase(), title: config.brand, version: "0.2.0", websiteUrl: config.origin, icons: [{ src: `${config.origin}/assets/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }] }, { instructions });
+  const s = new McpServer({ name: config.brand.toLowerCase(), title: config.brand, version: "0.2.0", websiteUrl: config.origin, icons: [{ src: `${config.origin}/assets/icon-180.png`, mimeType: "image/png", sizes: ["180x180"] }, { src: `${config.origin}/assets/icon.svg`, mimeType: "image/svg+xml", sizes: ["any"] }] }, { instructions });
   const uid = user.id;
 
   /** Қатені түсінікті мәтінге айналдырады, ал ішкі қатені сыртқа шығармайды. */

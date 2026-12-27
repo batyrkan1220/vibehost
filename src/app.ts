@@ -47,6 +47,7 @@ export function createApp() {
     express.json({ limit: Math.ceil(config.maxFileBytes * 1.5) }),
     handleMcp);
   platform.all("/mcp", (_q, res) => void res.status(405).set("Allow", "POST").end());
+  platform.get("/favicon.ico", (_q, res) => res.sendFile(fileURLToPath(new URL("../public/favicon.ico", import.meta.url)), { maxAge: "1d" }));
   platform.use("/assets", express.static(fileURLToPath(new URL("../public", import.meta.url)), { maxAge: "1h" }));
   platform.use(web);
 
