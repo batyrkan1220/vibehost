@@ -53,7 +53,7 @@ bash deploy/install.sh tapcloud.dev tapcloud.site   # не сайттарды б
 bash deploy/install.sh update                       # жаңа нұсқаны қолмен қою
 ```
 
-`main` бұтағына жүктелген өзгерісті сервер бір минут ішінде өзі қояды (`deploy/auto-update.sh`), іске қосылмаса, бұрынғы нұсқаға қайтады. Журнал: `journalctl -u tapcloud-update -n 50`.
+`main` бұтағына жүктелген өзгерісті сервер 10 секунд ішінде байқап, өзі қояды (`deploy/auto-update.sh`), іске қосылмаса, бұрынғы нұсқаға қайтады. Журнал: `journalctl -u tapcloud-update -n 50`.
 
 ### 3. Өзіңізді админ ету
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GitHub-тағы main бұтағын минут сайын тексеріп, жаңа нұсқаны қояды. Іске қосылмаса, бұрынғысына қайтарады.
+# GitHub-тағы main бұтағын 10 секунд сайын тексеріп, жаңа нұсқаны қояды. Іске қосылмаса, бұрынғысына қайтарады.
 # Орнату: bash deploy/auto-update.sh install    Журнал: journalctl -u tapcloud-update -n 50
 set -Eeuo pipefail
 main() {
@@ -11,6 +11,9 @@ Description=TapCloud auto update
 After=docker.service network-online.target
 [Service]
 Type=oneshot
+# 10 секунд сайын іске қосылған сайын журналға «Starting/Finished» жазылмасын.
+LogLevelMax=notice
+SyslogLevel=notice
 ExecStart=/bin/bash $dir/deploy/auto-update.sh
 TimeoutStartSec=30min
 Nice=10
@@ -19,19 +22,20 @@ UNIT
 [Unit]
 Description=TapCloud auto update timer
 [Timer]
-OnBootSec=2min
-OnUnitInactiveSec=1min
-AccuracySec=5s
+OnActiveSec=10s
+OnBootSec=1min
+OnUnitInactiveSec=10s
+AccuracySec=1s
 [Install]
 WantedBy=timers.target
 UNIT
-    systemctl daemon-reload; systemctl enable --now tapcloud-update.timer; return
+    systemctl daemon-reload; systemctl enable tapcloud-update.timer; systemctl restart tapcloud-update.timer; return
   fi
   mkdir -p "$state"
   # Қолмен орнату жүріп жатса, кедергі жасамаймыз.
   exec 9>"$state/lock"; flock -n 9 || return 0
   cd "$dir"
-  timeout 60 git fetch -q origin main || { echo "GitHub-қа қосыла алмадық, келесі минутта қайталаймыз"; return 0; }
+  timeout 60 git fetch -q origin main || { echo "GitHub-қа қосыла алмадық, кейін қайталаймыз"; return 0; }
   old=$(git rev-parse HEAD); new=$(git rev-parse origin/main)
   [ "$old" != "$new" ] || return 0
   [ "$(cat "$state/bad" 2>/dev/null)" != "$new" ] || return 0
@@ -41,6 +45,8 @@ UNIT
   # Алдымен жинаймыз: жиналмаса, жұмыс істеп тұрған нұсқаға тимейміз.
   if docker compose build -q && start "$changed"; then
     echo "Дайын: ${new:0:7}"; rm -f "$state/bad"
+    # Осы скрипттің өзі өзгерсе, таймерін де жаңартамыз.
+    if grep -qx deploy/auto-update.sh <<< "$changed" && [ -d /run/systemd/system ]; then bash deploy/auto-update.sh install || true; fi
   else
     echo "ҚАТЕ: ${new:0:7} іске қосылмады, ${old:0:7} қайтарылады"; echo "$new" > "$state/bad"
     git reset -q --hard "$old"; docker compose build -q && start "$changed"
