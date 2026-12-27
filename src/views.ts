@@ -39,11 +39,11 @@ const logo = (href: string) => html`<a class="logo" href="${href}"><img src="${a
 /** Мәзір белгілері. */
 const GLYPH: Record<string, string> = {
   projects: "M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5", plan: "M3 6h18v12H3zM3 10h18M7 14.500h4", account: "M12 4a4 4 0 100 8 4 4 0 000-8zM4 21c1-8 15-8 16 0", faq: "M12 3a9 9 0 100 18 9 9 0 000-18zM9.500 9.500c0-3.500 5-3.500 5 0 0 2-2.500 2-2.500 4M12 16.800v.01", admin: "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
-  "": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", logs: "M4 5h16v14H4zM7.500 9.500l2.500 2.500-2.500 2.500M12.500 15h4", visits: "M4 4v16h16M8 16v-4M12 16V8M16 16v-6", photos: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M9 8.500h.01", files: "M6 3h8l5 5v13H6zM14 3v5h5",
+  "": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z", logs: "M4 5h16v14H4zM7.500 9.500l2.500 2.500-2.500 2.500M12.500 15h4", visits: "M4 4v16h16M8 16v-4M12 16V8M16 16v-6", files: "M6 3h8l5 5v13H6zM14 3v5h5",
   services: "M4 4h16v6H4zM4 14h16v6H4zM7.500 7h.01M7.500 17h.01", env: "M15.500 3.500a5 5 0 11-4.500 7.200L4 17.700V21h3v-2h2v-2h2l1.700-1.900M16.500 7.500h.01", domain: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", settings: "M4 7h9M17 7h3M15 5a2 2 0 100 4 2 2 0 000-4zM4 17h3M11 17h9M9 15a2 2 0 100 4 2 2 0 000-4z",
 };
 /** Жоба бөлімдері. */
-const SECTION = new Map<string, string>([["", "Обзор"], ["logs", "Логи"], ["visits", "Посетители"], ["photos", "Фото"], ["files", "Файлы"], ["services", "Сервисы"], ["env", "Переменные"], ["domain", "Свой домен"], ["settings", "Настройки"]]);
+const SECTION = new Map<string, string>([["", "Обзор"], ["logs", "Логи"], ["visits", "Посетители"], ["files", "Файлы"], ["services", "Сервисы"], ["env", "Переменные"], ["domain", "Свой домен"], ["settings", "Настройки"]]);
 export const tabOf = (t: string) => (SECTION.has(t) ? t : "");
 const EYE = "M2 12s4-6.500 10-6.500S22 12 22 12s-4 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z", COPY = "M9 9h11v11H9zM5 15H4V4h11v1";
 export interface ProjectNav { slug: string; title: string; tab: string; page?: string }
@@ -129,7 +129,7 @@ export const faqPage = (u: User | undefined) => html`<div class="faq-page"><h1>�
 <details><summary>Как изменить сайт?</summary><p>Напишите в чате Claude обычными словами, например: «Поменяй телефон на сайте и опубликуй на ${B}». Сайт обновится сразу после публикации.</p></details>
 <details><summary>Сайт испортился после правки. Что делать?</summary><p>Откройте проект и нажмите «Вернуть» рядом с нужной версией. Хранятся последние ${config.keepVersions} версий.</p></details>
 <details><summary>Claude внёс правки, а на сайте всё по-старому</summary><p>Скорее всего, правки не опубликованы. Откройте проект: если есть неопубликованные изменения, нажмите «Опубликовать». Потом обновите страницу сайта.</p></details>
-<details><summary>Как добавить свои фото?</summary><p>Откройте проект, раздел «Фото», и загрузите снимки. Затем напишите Claude: «Добавь новые фото на сайт».</p></details>
+<details><summary>Как добавить свои фото?</summary><p>Отправьте их Claude в чат и напишите, куда поставить. Если снимков много или они большие, соберите их в ZIP и загрузите в проекте, раздел «Файлы», затем напишите Claude: «Поставь на сайт фото из архива».</p></details>
 <details><summary>Можно ли поставить свой домен?</summary><p>${config.sitesPathMode ? "Да, на тарифах «Бизнес» и «Про». Купите домен у регистратора и отправьте заявку в разделе «Тариф», мы поможем его подключить." : "Да. Купите домен у регистратора, затем добавьте его в проекте, в разделе «Свой домен». Там же написано, какие записи внести."}</p></details>
 <details><summary>Как временно закрыть сайт?</summary><p>Откройте проект, раздел «Настройки», и нажмите «Закрыть сайт». Файлы и версии сохранятся, открыть можно в любой момент.</p></details>
 <details><summary>Можно ли сделать регистрацию, базу данных или Telegram-бота?</summary><p>Да, для этого нужен серверный код. Он входит в тариф «Про».</p></details></section>
@@ -243,7 +243,7 @@ ${!projects.length && html`<ol class="start">
 <li><div><b>Попросите Claude сделать сайт</b><p>Опишите в чате, что нужно, и добавьте «опубликуй на ${B}».</p></div>${on && html`<a class="btn" href="${NEW_PROJECT()}" target="_blank" rel="noopener">Открыть Claude</a>`}</li>
 <li><div><b>Сайт появится здесь</b><p>Страница обновится сама, как только Claude его опубликует.</p></div></li></ol>`}
 ${projects.length > 0 && projectTable(u, projects)}
-${!full && html`<details class="new" id="new"><summary>Создать пустой проект</summary><p>Обычно Claude создаёт проект сам. Вручную это нужно, если хотите заранее загрузить фото.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
+${!full && html`<details class="new" id="new"><summary>Создать пустой проект</summary><p>Обычно Claude создаёт проект сам. Вручную это нужно, если хотите заранее загрузить файлы.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
 };
 
 /** Claude-тың ресми сілтемесі: коннектор терезесін толтырылған күйде ашады, растауды адам өзі басады. */
@@ -269,7 +269,6 @@ ${on ? html`<section class="linked"><div><h1>Claude подключён</h1><p>В
 <section><h2>Что можно попросить</h2><dl class="say-list">
 <div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
 <div><dt>«Верни как было вчера»</dt><dd>Вернёт одну из последних ${config.keepVersions} версий.</dd></div>
-<div><dt>«Добавь новые фото на сайт»</dt><dd>Возьмёт снимки, которые вы загрузили в <a href="/dashboard">панели</a>.</dd></div>
 <div><dt>«Какие у меня сайты?»</dt><dd>Покажет список со ссылками.</dd></div>
 ${config.appsEnabled && html`<div><dt>«Сохраняй заказы в базу»</dt><dd>Добавит базу данных и серверный код, если они включены для вас.</dd></div>`}</dl></section>
 <p>Что-то не получается? <a href="/faq#claude">Ответы в FAQ</a></p>
@@ -288,7 +287,6 @@ const files_ = (n: number) => plural(n, "файл", "файла", "файлов"
 /** Қысқаша: 1 файл добавлен, 2 изменены. */
 const summary = (d: Deploy) => !d.has_prev ? files_(d.files) : [d.added && `добавлено ${d.added}`, d.changed && `изменено ${d.changed}`, d.removed && `удалено ${d.removed}`].filter(Boolean).join(", ").replace(/^(?=.)/, "файлы: ") || "без изменений в файлах";
 const rollbackForm = (slug: string, n: number, cls = "line") => html`<form method="post" action="/projects/${slug}/rollback" data-confirm="Вернуть сайт к версии ${n}? Неопубликованные изменения пропадут."><input type="hidden" name="number" value="${n}"><button class="btn ${cls}">Вернуть эту версию</button></form>`;
-const isImage = (f: string) => /\.(jpe?g|png|webp|gif|svg|avif)$/i.test(f);
 
 /** Статус, түрі, сервер орны, жаңарған уақыты: кез келген жоба мен сервиске ортақ жол. */
 const facts = (rows: [string, V][]) => html`<dl class="facts">${rows.map(([k, v]) => html`<div><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>`;
@@ -348,9 +346,6 @@ ${chart(d)}${o.stats.pages.length ? html`<h2>Что смотрят</h2><ul class
     },
     services: () => servicesTab(p, services, o.memory, versions.find((v) => v.live)),
     env: () => envTab(p, services, o.env, o.edit, o.memory.total > 0),
-    photos: () => { const img = files.filter((f) => isImage(f.path)); return html`<p>Загрузите фото, затем напишите Claude: «Добавь новые фото на сайт».</p>
-<form class="upload" data-upload="${base}/upload" data-max="${config.maxFileBytes}"><label class="btn">Выбрать фото<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"></label><p role="status"></p></form>
-${img.length ? html`<ul class="photos">${img.slice(0, 60).map((f) => html`<li><img src="${base}/photo?path=${encodeURIComponent(f.path)}" alt="" loading="lazy"><small>${f.path}<br>${fmtSize(f.size)}</small></li>`)}</ul>${img.length > 60 && html`<p><small>Показаны первые 60 из ${img.length}.</small></p>`}` : html`<p>Фотографий пока нет.</p>`}`; },
     files: () => html`<form class="upload zip" data-import="${base}/import" data-max="${config.maxProjectBytes}"><label class="btn ${files.length ? "line" : ""}">Загрузить сайт архивом ZIP<input type="file" accept=".zip,application/zip"></label><p role="status">До ${fmtSize(config.maxProjectBytes)} и ${config.maxFiles} файлов. Файлы с такими же именами заменятся, на сайте они появятся после публикации.</p></form>
 ${files.length ? html`<div class="bar-row"><p>${files_(files.length)}, ${fmtSize(total)}</p><a class="btn line" href="${base}/zip">Скачать всё архивом</a></div><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul>` : html`<p>Файлов пока нет. Их запишет Claude, или загрузите готовый сайт сами.</p>`}`,
     domain: () => config.sitesPathMode ? html`<p>Адрес вида myshop.kz вместо нашего. Купите домен у регистратора, например PS.kz, и отправьте заявку на тариф, мы поможем подключить.</p><div class="callout"><p><b>Входит в тарифы «Бизнес» и «Про».</b></p><a class="btn" href="/plan">Выбрать тариф</a></div>` : html`<p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>

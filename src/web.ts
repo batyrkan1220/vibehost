@@ -1,7 +1,6 @@
 import express, { type NextFunction, type Request, type Response, Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { strToU8, zipSync } from "fflate";
-import { randomBytes } from "node:crypto";
 import { config } from "./config.js";
 import { audit, one, q, tx } from "./db.js";
 import { createReadStream } from "node:fs";
@@ -153,12 +152,6 @@ web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
   const d = await P.getDeploy(p.id, /^\d{1,9}$/.test(s(req.params.number)) ? Number(req.params.number) : 0);
   page(req, res, `${p.title}: версия ${d.number}`, V.deployPage(p, d, await deployLogs(p.id, d.number, d.created_at)), { project: { slug: p.slug, title: p.title, tab: "", page: `Версия ${d.number}` } });
 });
-// Панельдегі кіші сурет. Тек сурет беріледі, SVG ішіндегі код жұмыс істемейді.
-web.get("/projects/:slug/photo", authed, async (req, res) => {
-  const p = await P.getProject(uid(req), slugOf(req)), path = s(req.query.path), type = P.MIME[P.ext(path)] ?? "";
-  if (!type.startsWith("image/")) throw new UserError("Это не изображение");
-  res.set({ "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox", "Cache-Control": "private, max-age=300" }).type(type).send(await P.readDraft(p.id, path));
-});
 
 /* ---------- Сервистер ---------- */
 const svc = (req: Request) => s(req.params.name);
@@ -248,25 +241,6 @@ web.post("/projects/:slug/delete", authed, form, async (req, res) => {
   if (s(req.body?.confirm).trim().toLowerCase() !== slugOf(req)) throw new UserError("Адрес не совпал, проект не удалён");
   await P.deleteProject(uid(req), slugOf(req));
   res.redirect(303, "/dashboard?ok=deleted");
-});
-web.post("/projects/:slug/upload", authed, async (req, res) => {
-  try {
-    const pl = U.plan(req.user!);
-    if (!pl.active) throw new UserError(pl.notice);
-    await P.getProject(uid(req), slugOf(req));
-    await new Promise<void>((ok, bad) => express.raw({ type: () => true, limit: config.maxFileBytes })(req, res, (e?: any) => (e ? bad(e.type === "entity.too.large" ? new UserError("Изображение слишком большое") : e) : ok())));
-    const original = s(req.query.name);
-    const type = P.ext(original);
-    if (!["jpg", "jpeg", "png", "webp", "gif", "svg"].includes(type)) throw new UserError("Выберите изображение JPG, PNG, WebP, GIF или SVG");
-    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new UserError("Файл пустой");
-    const base = original.slice(0, -type.length - 1).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "photo";
-    const path = `images/${base}-${randomBytes(2).toString("hex")}.${type}`;
-    await P.writeFiles(uid(req), slugOf(req), [{ path, data: req.body }], "panel");
-    res.json({ path });
-  } catch (e) {
-    if (!(e instanceof UserError)) throw e;
-    res.status(400).json({ error: e.message });
-  }
 });
 web.get("/projects/:slug/zip", authed, limit(10, 20), async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));

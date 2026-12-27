@@ -275,14 +275,11 @@ test("жеке домен TXT арқылы расталады", async () => {
   assert.equal((await raw("/", { host: "guldukeni.kz" })).body, "менікі");
 });
 
-test("сурет жүктеу, құпиясөзді қалпына келтіру, өшіру, тазалау", async () => {
+test("құпиясөзді қалпына келтіру, өшіру, тазалау", async () => {
   const u = await signup();
   await P.createProject(u.id, "foto", "");
-  const up = (name: string, body: Buffer) => raw("/projects/foto/upload?name=" + encodeURIComponent(name), { method: "POST", headers: { origin: base, cookie: u.cookie, "content-type": "application/octet-stream" }, body });
-  assert.match(JSON.parse((await up("Гүл Photo.JPG", Buffer.from("jpg"))).body).path, /^images\/photo-[0-9a-f]{4}\.jpg$/);
-  assert.equal((await up("a.html", Buffer.from("x"))).status, 400);
-  assert.match((await up("a.png", Buffer.alloc(1048577))).body, /слишком больш/);
-  assert.ok((await raw("/projects/foto?tab=photos", { headers: { cookie: u.cookie } })).body.includes("images/photo-"));
+  assert.equal((await raw("/projects/foto/upload?name=a.png", { method: "POST", headers: { origin: base, cookie: u.cookie, "content-type": "application/octet-stream" }, body: Buffer.from("x") })).status, 404, "фото жүктеу алынған");
+  await P.writeFiles(u.id, "foto", [{ path: "images/a.jpg", data: Buffer.from("тек осы жобадағы сурет") }]);
 
   const link = await U.createReset(u.id);
   const t = new URL(link).searchParams.get("token")!;
@@ -356,10 +353,9 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   for (const n of ["9", "x", "99999999999999"]) assert.equal((await get("/projects/kab/deploys/" + n)).status, 400);
   await post("/projects/kab/rollback", { number: "1" }, u.cookie);
   assert.match((await get("/projects/kab?tab=logs")).body, /Сайт возвращён к версии 1/);
-  for (const t of ["photos", "files", "visits", "services", "domain", "settings", "жоқ"]) assert.equal((await get("/projects/kab?tab=" + encodeURIComponent(t))).status, 200, t);
-  assert.equal((await get("/projects/kab/photo?path=index.html")).status, 400);
+  for (const t of ["files", "visits", "services", "domain", "settings", "жоқ"]) assert.equal((await get("/projects/kab?tab=" + encodeURIComponent(t))).status, 200, t);
   const b = await signup();
-  for (const x of ["/projects/kab/deploys/1", "/projects/kab/photo?path=a.png"]) assert.equal((await raw(x, { headers: { cookie: b.cookie } })).status, 400);
+  for (const x of ["/projects/kab/deploys/1"]) assert.equal((await raw(x, { headers: { cookie: b.cookie } })).status, 400);
   // Өзі ажыратса, қайта қосыл деп мазаламайды; мерзімі бітсе ғана айтады.
   await post("/connect/revoke", {}, u.cookie);
   const home = (await get("/dashboard")).body, inside = (await get("/projects/kab")).body;

@@ -91,7 +91,7 @@ const cmds = () => html`<section id="cmds" class="wrap band"><div class="intro">
 
 const CAN: [string, string][] = [
   ["create_project", "создаёт проект и адрес"], ["write_files", "записывает файлы"], ["edit_file", "меняет один фрагмент в файле"], ["read_file", "читает файл перед правкой"],
-  ["list_files", "видит список файлов и фото"], ["delete_files", "убирает файлы из рабочей копии"], ["deploy", "публикует новую версию сайта"], ["rollback", "возвращает прошлую версию"],
+  ["list_files", "видит список файлов"], ["delete_files", "убирает файлы из рабочей копии"], ["deploy", "публикует новую версию сайта"], ["rollback", "возвращает прошлую версию"],
   ["list_projects", "показывает ваши проекты"], ["create_service", "добавляет сервер, базу, расписание"], ["update_service", "меняет запуск и расписание"], ["deploy_service", "собирает и запускает код"], ["service_status", "читает состояние и логи"],
 ];
 const access = () => html`<section id="access" class="wrap band"><div class="intro"><h2>Что именно разрешено Claude</h2><p>Он работает с ${B} только через эти ${CAN.length} команд. Других дверей у него нет.</p></div>
