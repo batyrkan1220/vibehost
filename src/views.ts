@@ -54,7 +54,7 @@ export function layout(o: { title: string; user?: User | undefined; body: Html; 
 <div class="acct-menu"><p><b>${u.name}</b><small>${u.email}</small></p><a href="/account">${line(GLYPH.account!)}Аккаунт</a><a href="/account#password">${line("M7 11V8a5 5 0 0110 0v3M5 11h14v9H5zM12 15v2")}Сменить пароль</a><a href="/plan">${line(GLYPH.plan!)}Тариф и оплата</a>
 <form method="post" action="/logout"><input type="hidden" name="to" value="login"><button>${line("M4 8h13l-3-3M20 16H7l3 3")}Войти в другой аккаунт</button></form><form method="post" action="/logout"><button>${line("M14 4H5v16h9M10 12h10M17 8l4 4-4 4")}Выйти</button></form></div></details></header>
 <main id="main" class="work">${flash}${o.project?.page && projectTabs(o.project)}${o.body}</main></div></div>`
-    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#examples">Примеры</a><a class="opt" href="/#access">Доступ Claude</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}<details class="burger"><summary aria-label="Меню"><i></i></summary><nav aria-label="Меню"><a href="/connect">Подключить Claude</a><a href="/#examples">Примеры</a><a href="/#access">Доступ Claude</a><a href="/faq">FAQ</a>${!u && html`<a href="/login">Войти</a>`}</nav></details></div></div></header>
+    : html`<header class="head"><div class="top wrap">${logo("/")}<nav><a class="opt" href="/connect">Подключить Claude</a><a class="opt" href="/#examples">Примеры</a><a class="opt" href="/#access">Безопасность</a><a class="opt" href="/faq">FAQ</a></nav><div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}<details class="burger"><summary aria-label="Меню"><i></i></summary><nav aria-label="Меню"><a href="/connect">Подключить Claude</a><a href="/#examples">Примеры</a><a href="/#access">Безопасность</a><a href="/faq">FAQ</a>${!u && html`<a href="/login">Войти</a>`}</nav></details></div></div></header>
 <main id="main"${o.bare ? "" : html` class="wrap page"`}>${flash}${o.body}</main>
 <footer class="foot wrap"><p>${config.legalName || B}</p><nav>${links}</nav></footer>`;
   return "<!doctype html>" + html`<html lang="ru"${u && o.at ? html` data-t="${String(o.at)}"` : ""}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#ffffff"><meta name="color-scheme" content="light"><meta name="format-detection" content="telephone=no">
@@ -96,11 +96,18 @@ export const landing = () => html`
 ${stage()}</section>
 ${showcase()}
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
-${GENERAL()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
-<section class="end"><div class="wrap"><h2>Разверните первый проект сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a><a class="btn big ghost" href="/connect">Подключить Claude</a></p></div></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
+${FIRST()}<p><a href="/faq">Все вопросы и ответы</a></p></div></section>
+<section class="end"><div class="wrap"><h2>Сделайте первый сайт сегодня</h2><p class="cta"><a class="btn big inv" href="/signup">Начать бесплатно</a><a class="btn big ghost" href="/connect">Подключить Claude</a></p></div></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
 
-/** Басты бетте де, FAQ-та да тұратын сұрақтар. */
-const GENERAL = () => html`<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше платно: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
+/** Бағасы: басты бетте де, FAQ-та да бірдей тұрады. */
+const PRICE = () => html`<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше платно: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>`;
+/** Басты бет: бірінші рет келген адамның сұрақтары. */
+const FIRST = () => html`<details><summary>Нужно ли уметь программировать?</summary><p>Нет. Вы пишете обычными словами, а код пишет Claude.</p></details>
+<details><summary>Что такое Claude?</summary><p>Это искусственный интеллект, с которым переписываются в чате. Аккаунт создаётся бесплатно на сайте claude.ai, затем его один раз <a href="/connect">подключают к ${B}</a>.</p></details>
+${PRICE()}
+<details><summary>А если результат не понравится?</summary><p>Напишите Claude, что именно изменить. Можно и вернуть прошлую версию сайта.</p></details>`;
+/** FAQ бетінің бірінші бөлімі. */
+const GENERAL = () => html`${PRICE()}
 <details><summary>Нужно ли отдельно платить за Claude?</summary><p>Начать можно с бесплатным аккаунтом Claude, но у него небольшие лимиты. Для частой работы может понадобиться платный тариф Claude. Его оплачивают напрямую компании Anthropic.</p></details>
 <details><summary>Что будет, если не продлить тариф?</summary><p>Сайт остановится, но код сохранится. Его можно скачать архивом, а после оплаты сайт сразу заработает снова.</p></details>
 <details><summary>${B} связан с Anthropic?</summary><p>Нет. Мы независимая платформа, а Claude разрабатывает компания Anthropic.</p></details>`;

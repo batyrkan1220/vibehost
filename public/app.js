@@ -308,20 +308,6 @@ if (stage && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
   })();
 }
 
-// Қатені түзету: чат пен лог қатар жүреді. Командалар: көрінгенде сызылады.
-const fx = document.getElementById("fx"), cmds = document.querySelector(".cmds");
-if (fx && cmds && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-  const once = (el, fn, part) => new IntersectionObserver(([e], o) => { if (e.isIntersecting) { o.disconnect(); fn(); } }, { threshold: part }).observe(el);
-  const again = document.getElementById("fx-again"), state = fx.querySelector("[data-state]"), AT = [300, 1300, 2300, 3000, 3900, 4900, 6300, 7500, 8900, 9800];
-  const put = (down) => { state.textContent = down ? "Ошибка" : "Работает"; state.classList.toggle("down", down); };
-  const run = () => {
-    again.hidden = true; put(true); const all = [...fx.querySelectorAll("[data-s]")]; all.forEach((li) => li.classList.remove("on"));
-    AT.forEach((ms, s) => setTimeout(() => { all.forEach((li) => li.dataset.s == s && li.classList.add("on")); if (s === 7) put(false); if (s === 9) again.hidden = false; }, ms));
-  };
-  fx.classList.add("play"); put(true); again.addEventListener("click", run); once(fx, run, 0.12);
-  cmds.classList.add("wait"); once(cmds, () => cmds.classList.remove("wait"), 0.35);
-}
-
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
 const plist = document.getElementById("projects");
 if (plist) {

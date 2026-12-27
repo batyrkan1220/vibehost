@@ -19,43 +19,21 @@ const projects = () => html`<section id="examples" class="wrap band"><div class=
 <ul class="ideas">${ideas().map(([name, say, art]) => html`<li><svg viewBox="0 0 280 170" aria-hidden="true">${art}</svg><h3>${name}</h3><p>«${say}»</p></li>`)}</ul>
 <p class="ideas-end"><a class="btn big" href="/signup">Начать бесплатно</a><small>Для онлайн-записи и бота нужен тариф «Про», для остального подойдёт любой.</small></p></section>`;
 
-const fix = () => html`<section id="fix" class="wrap band"><div class="intro"><h2>Напишите «не работает». Claude сам откроет логи</h2><p>Не нужно искать ошибку и пересказывать её. Claude читает журнал сервиса, находит строку в коде, исправляет и публикует.</p></div>
-<div class="fx" id="fx"><div class="fx-chat"><h3>Чат с Claude</h3><ol>
-<li data-s="1" class="me">Форма заявок перестала работать</li>
-<li data-s="2" class="tool"><code>service_status</code> api</li>
-<li data-s="4" class="tool"><code>read_file</code> services/api/server.js</li>
-<li data-s="5" class="tool"><code>edit_file</code> services/api/server.js<pre><del>insert into orders (name, phone)</del>
-<ins>insert into orders (name, tel)</ins></pre></li>
-<li data-s="6" class="tool"><code>deploy_service</code> api</li>
-<li data-s="9" class="said">${claudeMark(18)}<span>Исправил. Колонка в базе называется tel, а код писал в phone. Форма снова принимает заявки.</span></li></ol></div>
-<div class="fx-log"><h3>Логи сервиса api <span class="fx-state" data-state>Работает</span></h3><ol>
-<li data-s="0"><time>14:02:11</time><b class="e">500</b><span>POST /api/orders</span></li>
-<li data-s="0"><time>14:02:11</time><b class="e">ERR</b><span>column "phone" of relation "orders" does not exist</span></li>
-<li data-s="6"><time>14:03:41</time><b>INFO</b><span>Собираем версию 8</span></li>
-<li data-s="7"><time>14:03:58</time><b>INFO</b><span>Версия 8 запущена, проверяем</span></li>
-<li data-s="7"><time>14:04:02</time><b class="o">OK</b><span>Версия 8 опубликована</span></li>
-<li data-s="8"><time>14:04:15</time><b class="o">201</b><span>POST /api/orders</span></li></ol>
-<p>Пока версия 8 не запустилась, отвечает версия 7. Если запуск не удастся, версия 7 так и останется на месте.</p><button type="button" id="fx-again" hidden>Показать ещё раз</button></div></div></section>`;
+/** Өзгерту де сол чатта: адам жазады, Claude жасайды. Код пен лог көрсетілмейді. */
+const TALK: [string, string][] = [["Сделай кнопку зелёной", "Готово, сайт обновлён"], ["Страница с ценами не открывается", "Нашёл ошибку и исправил"], ["Верни как было раньше", "Вернул прошлую версию"]];
+const change = () => html`<section id="change" class="wrap band talk"><div><h2>Хотите изменить сайт? Просто напишите</h2><p>Отвечает и исправляет Claude. Сайт обновляется сам, ссылка остаётся прежней.</p></div>
+<ol>${TALK.map(([me, ai]) => html`<li class="me">${me}</li><li class="ai">${claudeMark(22)}<span>${ai}</span></li>`)}</ol></section>`;
 
-const CMDS: [string, string, string][] = [
-  ["apt install nginx postgresql nodejs", "Сервер уже собран", "Node.js 22, Python 3.13 и Postgres 16 стоят и ждут код."],
-  ["certbot --nginx -d zayavki.kz", "https включается вместе с адресом", "Сертификат выпускается и продлевается без вашего участия."],
-  ["git pull && npm ci && pm2 restart api", "Claude вызывает deploy_service", "Если новая версия не запустится, отвечать продолжит прежняя."],
-  ["crontab -e", "Расписание словами", "«Каждое утро в девять» Claude сам переведёт в строку расписания."],
-  ["pg_dump app > backup.sql", "Копия базы раз в сутки", "Делается сама, лежит отдельно от базы."],
-  ["tail -f /var/log/nginx/error.log", "Логи в панели", "Фильтры по ошибкам, посещениям и публикациям, поиск, скачивание файлом."],
-  ["export PAY_KEY=••••••••", "Ключ вводите вы, в панели", "Он хранится зашифрованным и попадает в код при запуске."],
+const SELF = (): [string, string, string][] => [
+  ["Даёт адрес сайту", `Например, ${config.siteLabel("moy-magazin")}. Ссылку можно сразу отправить людям.`, "M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"],
+  ["Держит сайт включённым", "Он открывается днём и ночью, даже если ваш компьютер выключен.", "M12 3v8M7.5 5.8a8 8 0 109 0"],
+  ["Защищает соединение", "Браузер не напугает посетителя надписью «Не защищено».", "M7 11V8a5 5 0 0110 0v3M5 11h14v9H5z"],
+  ["Хранит прошлые версии", `Последние ${config.keepVersions}. Не понравилось новое, вернитесь одной кнопкой.`, "M9 14l-5-5 5-5M4 9h10a6 6 0 010 12h-3"],
 ];
-const cmds = () => html`<section id="cmds" class="wrap band"><div class="intro"><h2>Эти команды вам больше не понадобятся</h2><p>Обычно, чтобы проект заработал на своём сервере, их выполняют вручную. Вот что происходит вместо каждой.</p></div>
-<dl class="cmds">${CMDS.map(([c, t, d]) => html`<div><dt><code>${c}</code></dt><dd><b>${t}</b><span>${d}</span></dd></div>`)}</dl></section>`;
+const self = () => html`<section id="self" class="wrap band"><h2>Остальное ${B} делает сам</h2>
+<ul class="self">${SELF().map(([t, d, path]) => html`<li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg><div><h3>${t}</h3><p>${d}</p></div></li>`)}</ul></section>`;
 
-const CAN: [string, string][] = [
-  ["create_project", "создаёт проект и адрес"], ["write_files", "записывает файлы"], ["edit_file", "меняет один фрагмент в файле"], ["read_file", "читает файл перед правкой"],
-  ["list_files", "видит список файлов"], ["delete_files", "убирает файлы из рабочей копии"], ["deploy", "публикует новую версию сайта"], ["rollback", "возвращает прошлую версию"],
-  ["list_projects", "показывает ваши проекты"], ["create_service", "добавляет сервер, базу, расписание"], ["update_service", "меняет запуск и расписание"], ["deploy_service", "собирает и запускает код"], ["service_status", "читает состояние и логи"],
-];
-const access = () => html`<section id="access" class="wrap band"><div class="intro"><h2>Что именно разрешено Claude</h2><p>Он работает с ${B} только через эти ${CAN.length} команд. Других дверей у него нет.</p></div>
-<div class="acc"><ul class="can">${CAN.map(([c, d]) => html`<li><code>${c}</code><span>${d}</span></li>`)}</ul>
-<div class="cannot"><h3>Чего он не может</h3><ul><li><b>Удалить проект или базу</b><span>Такой команды нет. Это делаете только вы, в панели.</span></li><li><b>Увидеть пароли и ключи</b><span>Ему доступны только имена, например PAY_KEY.</span></li><li><b>Открыть чужие проекты</b><span>Доступ выдан одному аккаунту, вашему.</span></li><li><b>Работать после отключения</b><span>Нажмите «Отключить» в панели, и доступ закроется. Сайты продолжат работать.</span></li></ul></div></div></section>`;
+const access = () => html`<section id="access" class="wrap band"><div class="safe"><h2>Главный здесь вы, а не Claude</h2>
+<ul><li><b>Claude не может удалить проект</b><span>Это делаете только вы.</span></li><li><b>Claude не видит ваши пароли</b><span>Они хранятся в зашифрованном виде.</span></li><li><b>Claude можно отключить в любой момент</b><span>Одной кнопкой. Сайт продолжит работать.</span></li></ul></div></section>`;
 
-export const showcase = () => html`${projects()}${fix()}${cmds()}${access()}`;
+export const showcase = () => html`${projects()}${change()}${self()}${access()}`;
