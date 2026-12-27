@@ -107,7 +107,7 @@ body:has(.join) :is(.top nav,.top-end){display:none}
 .head{border:0}.head .top{height:72px}.head .logo img{height:29px}.top nav{gap:30px}.top a:not(.btn,.logo){font-size:15px}.top .btn{font-size:15px;padding:8px 15px}
 main:has(>.hero){overflow:clip}
 .hero{position:relative;padding-block:84px 0}.hero::before{content:"";position:absolute;z-index:-1;top:0;bottom:120px;left:50%;width:100vw;translate:-50% 0;background:repeating-linear-gradient(90deg,#ebebeb 0 1px,#0000 1px 66px),repeating-linear-gradient(#ebebeb 0 1px,#0000 1px 66px);mask:radial-gradient(70% 75% at 62% 42%,#000,#0000)}
-.with{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0 0 20px;font-size:15px;color:var(--mid)}.with img,.btn img,.shot img{display:block}
+.btn img,.shot img{display:block}
 .hero h1{font-size:clamp(38px,6vw,72px);line-height:1.02;letter-spacing:-.05em;font-weight:500;max-width:15em;margin-bottom:26px}.lead{font-size:20px;letter-spacing:-.01em;color:#4a4a4a;max-width:60ch;margin-bottom:32px}
 .cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:0 0 64px;max-width:none}.cta small{margin-left:8px;font-size:15px}.btn.big{font-size:17px;line-height:24px;padding:11px 20px}.with-c{display:inline-flex;align-items:center;gap:7px}
 .band{padding-top:128px}.band>h2,.end h2{font-size:clamp(32px,4.8vw,58px);line-height:1.05;letter-spacing:-.048em;margin-bottom:44px}
@@ -261,7 +261,7 @@ tr.fresh td{background:#eef8f2}
 @media(prefers-reduced-motion:no-preference){.tag.run::before{background:none!important;border:1.5px solid #4a2bd640;border-top-color:#4a2bd6;box-sizing:border-box;width:10px;height:10px;animation:spin .7s linear infinite}tr.fresh td{background:none;animation:fresh 4s ease-out}}
 @keyframes fresh{from{background:#d9f2e4}}
 #projects .seg[hidden],#projects .find[hidden]{display:flex;visibility:hidden}
-.with span{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}.with .kz{border-radius:2px;box-shadow:0 0 0 1px #0000001a}
+
 
 /* Ұранның екі сөйлемі екі жолда тұрады, экран қандай болса да бөлінбейді. */
-.hero-in h1 span{display:block;white-space:nowrap}.hero-in h1{font-size:clamp(38px,4.75vw,58px);line-height:1.06}.hero-in .lead{max-width:34em;text-wrap:balance}@media(max-width:760px){.hero-in h1{font-size:clamp(25px,8.2vw,52px);line-height:1.1}}
+.hero-in h1 span{display:block;white-space:nowrap}.hero-in h1{font-size:clamp(38px,4.75vw,58px);line-height:1.06}.hero-in .lead{max-width:34em;text-wrap:balance}@media(max-width:760px){.hero{padding-top:32px}.hero-in h1{font-size:clamp(25px,8.2vw,52px);line-height:1.1}}

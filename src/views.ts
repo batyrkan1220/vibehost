@@ -99,7 +99,7 @@ const stage = () => html`<figure class="how" id="stage" data-ask="${ASK.ask}" da
 <li class="done"><h2><i>3</i>Ваш сайт в браузере</h2><div class="h-box h-site on" aria-hidden="true"><p class="h-url"><span>${config.siteLabel(ASK.slug)}</span></p><div class="made">${wear}</div><div class="skel"><i></i><i></i><i></i><i></i><i></i></div></div></li></ol>
 <div class="h-bar" aria-hidden="true"><i></i><i></i><i></i></div><button type="button" id="st-pause" hidden>Пауза</button></figure>`;
 export const landing = () => html`
-<section class="hero wrap"><div class="hero-in"><div><p class="with"><span>${claudeMark(18)}Работает вместе с Claude</span>${config.serverInKz && html`<span><img class="kz" src="${asset("kz.svg")}" width="30" height="15" alt="">Сервер в Казахстане</span>`}</p><h1><span>Создавайте в Claude.</span> <span>Запускайте на ${config.brand}.</span></h1>
+<section class="hero wrap"><div class="hero-in"><div><h1><span>Создавайте в Claude.</span> <span>Запускайте на ${config.brand}.</span></h1>
 <p class="lead">Хостинг для проектов из Claude: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line with-c" href="/connect">Подключить ${claudeMark(18)} Claude</a><small>${trial} бесплатно, карта не нужна</small></p></div>${serverPic(true)}</div>
 ${stage()}</section>
