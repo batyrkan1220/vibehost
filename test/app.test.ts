@@ -531,6 +531,12 @@ test("логи: нақты оқиғалар, қателер, сұраулар, �
   assert.match((await get("/projects/logsait")).body, /href="\/projects\/logsait\/errors"/);
   assert.match(er, /Бот-сканер/); assert.match(er, /Файл уже есть/); assert.match(task, /Project: logsait/); assert.match(task, /returned 404 Not Found/);
   assert.ok(!task.includes("wp-login") && !task.includes("/a.css returned") && task.includes("/x?ignore?rm") && !/<script|&#60;script/i.test(task));
+  // Жаңа нұсқа шықса, бұрынғы қате қайталанғанша түзелген деп саналады.
+  const bad = async () => /Ошибки, 24 ч<\/dt><dd>(?:<a[^>]*>)?(\d+)/.exec((await get("/projects/logsait")).body)![1];
+  assert.notEqual(await bad(), "0");
+  await q("update versions set created_at = now() + interval '1 second' where project_id = $1", [id]); assert.equal(await bad(), "0"); assert.match((await get("/projects/logsait/errors")).body, /Не повторялась/);
+  await q("insert into logs (project_id, at, kind, text) values ($1, now() + interval '2 seconds', 'error', 'GET /x 404 1 мс: такой страницы нет')", [id]); assert.equal(await bad(), "1");
+  await q("update versions set created_at = now() - interval '1 minute' where project_id = $1", [id]);
   await q("delete from logs where project_id = $1 and text ~ '^GET /(wp|a.css|x)'", [id]);
   assert.equal((await texts("req")).length, 2); assert.equal((await texts("error")).length, 3); assert.equal((await texts("work")).length, 8);
   for (let i = 0; i < 60; i++) await site("logsait");

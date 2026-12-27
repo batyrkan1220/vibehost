@@ -53,29 +53,28 @@ export async function readLogs(projectId: string, f: LogFilter, range: LogRange,
 export const lastLogId = async (projectId: string): Promise<string> => (await one<{ id: string }>("select coalesce(max(id),0)::text as id from logs where project_id = $1", [projectId]))!.id;
 
 /** Соңғы 24 сағаттағы жүктеме: журналдағы нақты сұраулардан есептеледі. */
-export interface Health { hits: number; errors: number; other: number; ms: number | null }
+export interface Health { hits: number; errors: number; ms: number | null }
 export const health = async (projectId: string): Promise<Health> => (await one<Health>(
   `select (count(*) filter (where hit) + coalesce(sum(substring(text from '^И ещё запросов: (\\d+)')::int), 0))::int as hits,
      count(*) filter (where hit and text ~ '^[A-Z]+ \\S+ [45]\\d\\d ')::int as errors,
-     (select count(*)::int from logs where project_id = $1 and at > now() - interval '24 hours' and kind = 'error' and text !~ '^[A-Z]+ \\S+ \\d{3} ') as other,
      round(avg(substring(text from ' (\\d+) мс')::int) filter (where hit))::int as ms
    from (select text, text ~ '^[A-Z]+ \\S+ \\d{3} \\d+ мс' as hit from logs where project_id = $1 and at > now() - interval '24 hours') t`, [projectId]))!;
 
-/** Соңғы 24 сағаттағы қателер, бірдейі бір жолға жиналған. */
-export interface SiteError { method: string; path: string; status: number; text: string; count: number; last: Date; note: "" | "fixed" | "bot" | "off" }
+/** Соңғы 24 сағаттағы қателер, бірдейі бір жолға жиналған. Соңғы жариялаудан кейін қайталанбағаны түзелген деп саналады. */
+export interface SiteError { method: string; path: string; status: number; text: string; count: number; last: Date; note: "" | "fixed" | "bot" | "off" | "old" }
 const BOT = /^\/(?:\.(?!well-known)|wp-|wordpress|xmlrpc|phpmyadmin|pma|admin(?:er)?\.php|cgi-bin|vendor\/|actuator|server-status|boaform|_profiler)|\.(?:php\d?|aspx?|jsp|cgi|env|bak|sql)$/i;
 export async function siteErrors(projectId: string, versionId: string | null): Promise<SiteError[]> {
-  const rows = await q<{ method: string | null; path: string | null; status: number | null; text: string; count: number; last: Date }>(
-    `select m[1] as method, m[2] as path, m[3]::int as status, case when m is null then text else '' end as text, count(*)::int as count, max(at) as last
+  const rows = await q<{ method: string | null; path: string | null; status: number | null; text: string; count: number; fresh: number; last: Date }>(
+    `select m[1] as method, m[2] as path, m[3]::int as status, case when m is null then text else '' end as text, count(*)::int as count, count(*) filter (where at > coalesce((select created_at from versions where id = $2), '-infinity'))::int as fresh, max(at) as last
      from (select at, text, kind, regexp_match(text, '^([A-Z]+) (\\S+) (\\d{3}) ') as m from logs where project_id = $1 and at > now() - interval '24 hours' and (kind = 'error' or text ~ '^[A-Z]+ \\S+ [45]\\d\\d ')) t
-     group by 1, 2, 3, 4 order by last desc limit 60`, [projectId]);
+     group by 1, 2, 3, 4 order by last desc limit 60`, [projectId, versionId]);
   const have = new Set((versionId ? await q<{ path: string }>("select path from version_files where version_id = $1", [versionId]) : []).map((f) => f.path));
   return rows.map((r): SiteError => {
     const path = r.path ?? "", status = r.status ?? 0;
     let file = path.split("?")[0]!.replace(/^\/+/, "");
     try { file = decodeURIComponent(file); } catch { /* қате жазылған жол сол күйі қалады */ }
     const now = [file || "index.html", `${file.replace(/\/$/, "")}/index.html`, `${file}.html`].some((x) => have.has(x));
-    return { method: r.method ?? "", path, status, text: r.text, count: r.count, last: r.last, note: status === 402 || status === 451 ? "off" : status === 404 && now ? "fixed" : status && status < 500 && BOT.test(path) ? "bot" : "" };
+    return { method: r.method ?? "", path, status, text: r.text, count: r.fresh || r.count, last: r.last, note: status === 402 || status === 451 ? "off" : status === 404 && now ? "fixed" : status && status < 500 && BOT.test(path) ? "bot" : !r.fresh ? "old" : "" };
   });
 }
 
