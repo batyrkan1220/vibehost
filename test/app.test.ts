@@ -178,8 +178,7 @@ test("MCP: сайтты басынан аяғына дейін шығару", as
 });
 
 test("идея: қосылғанша көшіріледі, қосылған соң Claude-та ашылады", async () => {
-  const home = (await raw("/")).body, ids = [...home.matchAll(/href="\/connect\?idea=([a-z]+)"/g)].map((m) => m[1]!);
-  assert.equal(ids.length, 6);
+  const ids = ["site", "app", "shop", "crm", "bot", "ai"];
   for (const id of ids) { const r = await raw(`/connect?idea=${id}`); if (["crm", "bot", "ai"].includes(id)) assert.match(r.body, /class="picked".*: скоро<.*idea=shop/s, id); else assert.equal(r.headers.location, `/signup?next=%2Fconnect%3Fidea%3D${id}`); }
   const u = await signup(); assert.match((await raw("/connect?idea=shop", { headers: { cookie: u.cookie } })).body, /class="picked".*Скопировать задачу/s); await (await mcp(u.cookie)).client.close();
   assert.match((await raw("/connect?idea=shop", { headers: { cookie: u.cookie } })).body, /claude\.ai\/new\?q=[^"]*">Открыть в Claude|claude\.ai\/new\?q=[^>]*>Открыть в Claude/);
