@@ -46,18 +46,19 @@ const projects = () => html`<section id="examples" class="wrap band"><div class=
 <ul class="ideas">${pictures().map(([id, art]) => { const i = IDEAS.get(id)!, later = soon(i); return html`<li class="${later ? "later" : "ready"}"><a href="/connect?idea=${id}"><div class="i-pic"><svg viewBox="0 0 280 192" aria-hidden="true">${art}</svg></div><h3>${i.name}${i.server && html`<em>${later ? "Скоро" : "Про"}</em>`}</h3><p>${i.text}</p><div class="i-end"><span>${later ? "Скоро" : i.server ? "Тариф «Про»" : html`<code>${config.siteLabel(id)} · ${i.time}</code>`}</span>${arrow()}</div></a></li>`; })}</ul>
 <div class="launch"><div><h3>Запустите первый проект за 5 минут</h3><p>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</p></div><a class="btn" href="/signup?next=%2Fconnect">Начать бесплатно</a></div></section>`;
 
-/** Жоба картасы: бір жобаның бөліктері және олардың байланысы. Серверлік бөліктер сервисте қосылмаса «Скоро» тұрады, қосылғанда өзі ауысады.
- *  Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен: телефонда жұмыс істейтіндері бірінші шығады. */
-const parts = (): [string, string, ReturnType<typeof html>, string, string][] => {
+/** Жоба картасы: тоғыз бөлік және олардың байланысы. Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен.
+ *  Күйі: up – қазір жұмыс істейді, apps – серверлік бөлік (сервисте қосылғанда өзі «Live» болады), later – әлі жасалмаған. */
+type Part = [name: string, kind: string, icon: ReturnType<typeof html>, state: "up" | "apps" | "later", lines: string];
+const parts = (): Part[] => {
   const own = (d: string) => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
   return [
-    ["Сайт", "Static site", icon("static"), "Live", "r d"], ["Домен", "Адрес и HTTPS", own("M10 14a4 4 0 005.7 0l3-3A4 4 0 0013 5.3l-1 1M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"), "Live", "d"], ["Мониторинг", "Логи и версии", own("M3 12h4l3-8 4 16 3-8h4"), "Live", ""],
-    ["API", "Web service", icon("web"), "", "r d"], ["База данных", "Postgres", icon("postgres"), "", "r d"], ["Отчёты", "Cron job", icon("cron"), "", ""],
-    ["Telegram-бот", "Background worker", icon("worker"), "", "d"], ["Кэш", "Key Value", icon("keyvalue"), "", "d"], ["Внутренний API", "Private service", icon("private"), "", ""],
+    ["Storefront", "Static site", icon("static"), "up", "r"], ["Orders", "Workflows", own("M12 3l7.800 4.500v9L12 21l-7.800-4.500v-9zM12 8.500l3 1.750v3.500l-3 1.750-3-1.750v-3.500zM12 3v5.500M19.800 16.500L15 13.750M4.200 16.500L9 13.750"), "later", "r d"], ["ETL", "Cron job", icon("cron"), "apps", ""],
+    ["API", "Web service", icon("web"), "apps", "r d"], ["Database", "Postgres", icon("postgres"), "apps", "d"], ["Records", "Private service", icon("private"), "apps", ""],
+    ["Agents", "Background worker", icon("worker"), "apps", "d"], ["Code runner", "Sandboxes", own("M12 3l4 2.300v4.600l-4 2.300-4-2.300V5.300zM8 12l4 2.300v4.500L8 21l-4-2.200v-4.500zM16 12l4 2.300v4.500L16 21l-4-2.200v-4.500zM8 5.300l4 2.300 4-2.300M12 7.600v4.600M4 14.300l4 2.300 4-2.300 4 2.300 4-2.300M8 16.600V21M16 16.600V21"), "later", "d"], ["Cache", "Key Value", icon("keyvalue"), "apps", ""],
   ];
 };
-const map = () => { const on = config.appsEnabled; return html`<section id="map" class="wrap band tint"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${on ? "Сайт, сервер, база данных и боты связаны между собой и управляются из одной панели." : "Сайт, домен и логи работают уже сейчас. Серверы, базы данных и боты подключим следующими."}</p></div>
-<div class="map"><ul>${parts().map(([name, kind, ic, st, lines]) => html`<li class="${st || on ? "up" : "next"} ${lines}"><i>${ic}</i><div><b>${name}</b><small>${kind}</small></div>${st || on ? html`<span class="live">${st || "Live"}</span>` : html`<em>Скоро</em>`}</li>`)}</ul></div></section>`; };
+const map = () => { const on = config.appsEnabled; return html`<section id="map" class="wrap band tint"><div class="intro"><h2>Весь проект на одной платформе</h2><p>${on ? "Сайт, сервер, база данных и фоновые задачи связаны между собой и управляются из одной панели." : "Статические сайты работают уже сейчас. Серверы, базы данных и фоновые задачи подключим следующими."}</p></div>
+<div class="map"><ul>${parts().map(([name, kind, ic, state, lines]) => { const up = state === "up" || (on && state === "apps"); return html`<li class="${up ? "up" : "next"} ${lines}"><i>${ic}</i><div><b>${name}</b><small>${kind}</small></div>${up ? html`<span class="live">Live</span>` : html`<em>Скоро</em>`}</li>`; })}</ul></div></section>`; };
 
 const SELF = (): [string, string, string][] => [
   ...(config.serverInKz ? [["Сервер в Казахстане", "Сайт быстро открывается у местных посетителей: ответ не идёт из-за границы.", "M4 4h16v6H4zM4 14h16v6H4zM7.5 7h.01M7.5 17h.01"] as [string, string, string]] : []),
