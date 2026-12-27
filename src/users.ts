@@ -1,0 +1,148 @@
+import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import type { Request, Response } from "express";
+import { config } from "./config.js";
+import { audit, one, q, tx, type Db } from "./db.js";
+import { fmtDate, sha256, token, UserError } from "./util.js";
+
+const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
+const SCRYPT = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  phone: string;
+  password_hash: string;
+  is_admin: boolean;
+  blocked: boolean;
+  trial_ends_at: Date;
+  paid_until: Date | null;
+  created_at: Date;
+}
+
+export async function hashPassword(p: string): Promise<string> {
+  const salt = randomBytes(16);
+  return `${salt.toString("base64")}.${(await scrypt(p, salt, 32, SCRYPT)).toString("base64")}`;
+}
+export async function checkPassword(p: string, stored: string): Promise<boolean> {
+  const [salt, hash] = stored.split(".");
+  const got = await scrypt(p, Buffer.from(salt!, "base64"), 32, SCRYPT);
+  return timingSafeEqual(got, Buffer.from(hash!, "base64"));
+}
+const dummyHash = hashPassword(token());
+
+export function validatePassword(p: string): void {
+  if (p.length < 8) throw new UserError("Құпиясөз кемінде 8 таңба болуы керек");
+  if (p.length > 200) throw new UserError("Құпиясөз тым ұзын");
+}
+
+export async function createUser(input: { email: string; name: string; phone: string; password: string }): Promise<User> {
+  const email = input.email.trim().toLowerCase();
+  const name = input.name.trim();
+  let phone = input.phone.replace(/\D/g, "");
+  if (/^8\d{10}$/.test(phone)) phone = "7" + phone.slice(1);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) throw new UserError("Email дұрыс жазылмаған");
+  if (!name || name.length > 80) throw new UserError("Атыңызды жазыңыз");
+  if (!/^\d{10,15}$/.test(phone)) throw new UserError("Телефон нөмірін толық жазыңыз, мысалы +7 701 123 45 67");
+  validatePassword(input.password);
+  const user = await one<User>(
+    `insert into users (email, name, phone, password_hash, trial_ends_at)
+     values ($1,$2,$3,$4, now() + make_interval(days => $5)) on conflict (email) do nothing returning *`,
+    [email, name, phone, await hashPassword(input.password), config.trialDays],
+  );
+  if (!user) throw new UserError("Бұл email тіркелген. Кіру бетінен кіріңіз");
+  await audit(user.id, "тіркелді");
+  return user;
+}
+
+export async function login(email: string, password: string): Promise<User> {
+  const user = await one<User>("select * from users where email = $1", [email.trim().toLowerCase()]);
+  const ok = await checkPassword(password.slice(0, 200), user?.password_hash ?? (await dummyHash));
+  if (!user || !ok) throw new UserError("Email немесе құпиясөз қате");
+  if (user.blocked) throw new UserError("Аккаунт бұғатталған. Қолдау қызметіне жазыңыз");
+  return user;
+}
+
+const cookieName = config.secure ? "__Host-sid" : "sid";
+const cookieOpts = { httpOnly: true, sameSite: "lax", secure: config.secure, path: "/" } as const;
+const SESSION_DAYS = 30;
+
+function sessionToken(req: Request): string | undefined {
+  for (const part of (req.headers.cookie ?? "").split(";")) {
+    const i = part.indexOf("=");
+    if (i > 0 && part.slice(0, i).trim() === cookieName) return part.slice(i + 1).trim();
+  }
+  return undefined;
+}
+export async function startSession(res: Response, userId: string): Promise<void> {
+  const t = token();
+  await q("insert into sessions values ($1,$2, now() + make_interval(days => $3))", [sha256(t), userId, SESSION_DAYS]);
+  res.cookie(cookieName, t, { ...cookieOpts, maxAge: SESSION_DAYS * 86400_000 });
+}
+export async function endSession(req: Request, res: Response): Promise<void> {
+  const t = sessionToken(req);
+  if (t) await q("delete from sessions where token_hash = $1", [sha256(t)]);
+  res.clearCookie(cookieName, cookieOpts);
+}
+export async function sessionUser(req: Request): Promise<User | undefined> {
+  const t = sessionToken(req);
+  if (!t) return undefined;
+  return one<User>(
+    "select u.* from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now() and not u.blocked",
+    [sha256(t)],
+  );
+}
+
+/** Барлық құрылғыдан және Claude-тан шығарады. */
+export async function revokeAll(userId: string, db: Db): Promise<void> {
+  await q("delete from sessions where user_id = $1", [userId], db);
+  await q("delete from oauth_tokens where user_id = $1", [userId], db);
+  await q("delete from oauth_codes where user_id = $1", [userId], db);
+}
+
+export async function createReset(userId: string): Promise<string> {
+  const t = token();
+  await q("insert into password_resets values ($1,$2, now() + interval '24 hours')", [sha256(t), userId]);
+  return new URL(`/reset?token=${t}`, config.baseUrl).href;
+}
+export async function useReset(t: string, password: string): Promise<void> {
+  validatePassword(password);
+  const hash = await hashPassword(password);
+  await tx(async (c) => {
+    const r = await one("delete from password_resets where token_hash = $1 and expires_at > now() returning user_id", [sha256(t)], c);
+    if (!r) throw new UserError("Сілтеменің мерзімі өтіп кеткен. Қолдаудан жаңасын сұраңыз");
+    await q("update users set password_hash = $1 where id = $2", [hash, r.user_id], c);
+    await q("delete from password_resets where user_id = $1", [r.user_id], c);
+    await revokeAll(r.user_id, c);
+    await audit(r.user_id, "құпиясөз жаңартылды", "", c);
+  });
+}
+
+export function plan(u: Pick<User, "trial_ends_at" | "paid_until">) {
+  const paid = !!u.paid_until && u.paid_until > u.trial_ends_at;
+  const until = paid ? u.paid_until! : u.trial_ends_at;
+  const left = until.getTime() - Date.now();
+  const daysLeft = Math.max(0, Math.ceil(left / 86400_000));
+  const active = left > 0;
+  let notice = "";
+  if (!active) notice = `Мерзім ${fmtDate(until)} күні бітті, сайттар тоқтап тұр. Код сақталған. Төлем жасалған соң сайт бірден қосылады.`;
+  else if (daysLeft <= 3) notice = `${paid ? "Төленген мерзім" : "Тегін сынақ"} ${daysLeft} күннен кейін бітеді (${fmtDate(until)}). Содан кейін сайттар тоқтайды.`;
+  return { paid, until, daysLeft, active, notice };
+}
+
+export async function recordPayment(userId: string, months: number, adminId: string): Promise<Date> {
+  if (!Number.isInteger(months) || months < 1 || months > 24) throw new UserError("Ай саны 1 мен 24 арасында болуы керек");
+  return tx(async (c) => {
+    const u = await one(
+      `update users set paid_until = greatest(now(), trial_ends_at, coalesce(paid_until, now())) + make_interval(months => $2)
+       where id = $1 returning paid_until`,
+      [userId, months],
+      c,
+    );
+    if (!u) throw new UserError("Клиент табылмады");
+    await q("insert into payments (user_id, months, amount_kzt, paid_until, recorded_by) values ($1,$2,$3,$4,$5)", [userId, months, months * config.priceKzt, u.paid_until, adminId], c);
+    await audit(adminId, "төлем белгіленді", `клиент #${userId}, ${months} ай`, c);
+    return u.paid_until;
+  });
+}

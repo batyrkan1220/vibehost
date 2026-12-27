@@ -1,0 +1,177 @@
+import pg from "pg";
+import { config } from "./config.js";
+
+export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 15 });
+pool.on("error", (e) => console.error("DB байланыс қатесі", e.message));
+
+export type Db = pg.Pool | pg.PoolClient;
+
+export async function q<T extends pg.QueryResultRow = any>(sql: string, params: unknown[] = [], db: Db = pool): Promise<T[]> {
+  return (await db.query<T>(sql, params)).rows;
+}
+export async function one<T extends pg.QueryResultRow = any>(sql: string, params: unknown[] = [], db: Db = pool): Promise<T | undefined> {
+  return (await q<T>(sql, params, db))[0];
+}
+export async function tx<T>(fn: (c: pg.PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query("begin");
+    const r = await fn(c);
+    await c.query("commit");
+    return r;
+  } catch (e) {
+    await c.query("rollback").catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+// Әр элемент бір рет қана орындалады. Бар миграцияны өзгертпеңіз, соңына жаңасын қосыңыз.
+const migrations: string[] = [
+  `
+  create table users (
+    id bigint generated always as identity primary key,
+    email text not null unique,
+    name text not null,
+    phone text not null,
+    password_hash text not null,
+    is_admin boolean not null default false,
+    blocked boolean not null default false,
+    trial_ends_at timestamptz not null,
+    paid_until timestamptz,
+    created_at timestamptz not null default now()
+  );
+  create table sessions (
+    token_hash text primary key,
+    user_id bigint not null references users on delete cascade,
+    expires_at timestamptz not null
+  );
+  create table password_resets (
+    token_hash text primary key,
+    user_id bigint not null references users on delete cascade,
+    expires_at timestamptz not null
+  );
+  create table payments (
+    id bigint generated always as identity primary key,
+    user_id bigint not null references users on delete cascade,
+    months int not null check (months between 1 and 24),
+    amount_kzt int not null,
+    paid_until timestamptz not null,
+    recorded_by bigint references users on delete set null,
+    created_at timestamptz not null default now()
+  );
+
+  create table projects (
+    id bigint generated always as identity primary key,
+    user_id bigint not null references users on delete cascade,
+    slug text not null unique,
+    title text not null,
+    blocked boolean not null default false,
+    active_version_id bigint,
+    created_at timestamptz not null default now()
+  );
+  create index on projects (user_id);
+  create table blobs (
+    hash text primary key,
+    data bytea not null,
+    size int not null
+  );
+  create table draft_files (
+    project_id bigint not null references projects on delete cascade,
+    path text not null,
+    hash text not null references blobs,
+    primary key (project_id, path)
+  );
+  create index on draft_files (hash);
+  create table versions (
+    id bigint generated always as identity primary key,
+    project_id bigint not null references projects on delete cascade,
+    number int not null,
+    note text not null default '',
+    created_at timestamptz not null default now(),
+    unique (project_id, number)
+  );
+  create table version_files (
+    version_id bigint not null references versions on delete cascade,
+    path text not null,
+    hash text not null references blobs,
+    primary key (version_id, path)
+  );
+  create index on version_files (hash);
+  alter table projects add foreign key (active_version_id) references versions on delete set null;
+  create table domains (
+    id bigint generated always as identity primary key,
+    project_id bigint not null references projects on delete cascade,
+    domain text not null,
+    token text not null,
+    verified_at timestamptz,
+    unique (project_id, domain)
+  );
+  create unique index domains_verified on domains (domain) where verified_at is not null;
+
+  create table oauth_clients (
+    client_id text primary key,
+    data jsonb not null,
+    created_at timestamptz not null default now()
+  );
+  create table oauth_requests (
+    id text primary key,
+    client_id text not null references oauth_clients on delete cascade,
+    params jsonb not null,
+    expires_at timestamptz not null
+  );
+  create table oauth_codes (
+    code_hash text primary key,
+    client_id text not null references oauth_clients on delete cascade,
+    user_id bigint not null references users on delete cascade,
+    code_challenge text not null,
+    redirect_uri text not null,
+    expires_at timestamptz not null
+  );
+  create table oauth_tokens (
+    token_hash text primary key,
+    kind text not null check (kind in ('access','refresh')),
+    family text not null,
+    client_id text not null references oauth_clients on delete cascade,
+    user_id bigint not null references users on delete cascade,
+    expires_at timestamptz not null,
+    used_at timestamptz,
+    created_at timestamptz not null default now()
+  );
+  create index on oauth_tokens (family);
+  create index on oauth_tokens (user_id);
+
+  create table reports (
+    id bigint generated always as identity primary key,
+    site text not null,
+    reason text not null,
+    contact text not null default '',
+    resolved boolean not null default false,
+    created_at timestamptz not null default now()
+  );
+  create table audit (
+    id bigint generated always as identity primary key,
+    user_id bigint references users on delete set null,
+    action text not null,
+    detail text not null default '',
+    created_at timestamptz not null default now()
+  );
+  create index on audit (created_at);
+  `,
+];
+
+export async function migrate(): Promise<void> {
+  await tx(async (c) => {
+    await c.query("select pg_advisory_xact_lock(727274)");
+    await c.query("create table if not exists schema_version (n int not null)");
+    const cur = (await one<{ n: number }>("select n from schema_version", [], c))?.n ?? 0;
+    for (const sql of migrations.slice(cur)) await c.query(sql);
+    await c.query("delete from schema_version");
+    await c.query("insert into schema_version values ($1)", [migrations.length]);
+  });
+}
+
+export async function audit(userId: string | null, action: string, detail = "", db: Db = pool): Promise<void> {
+  await q("insert into audit (user_id, action, detail) values ($1,$2,$3)", [userId, action, detail.slice(0, 500)], db);
+}

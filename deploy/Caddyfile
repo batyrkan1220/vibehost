@@ -1,0 +1,22 @@
+{
+	email {$ACME_EMAIL}
+	on_demand_tls {
+		# Тек біздегі сайттар мен расталған домендерге сертификат алынады.
+		ask http://app:3000/tls-check
+	}
+}
+
+{$PLATFORM_DOMAIN}, www.{$PLATFORM_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy app:3000
+}
+
+# Клиент сайттары: *.SITES_DOMAIN және жеке домендер
+https:// {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	reverse_proxy app:3000
+}

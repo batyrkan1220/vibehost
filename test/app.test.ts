@@ -1,0 +1,275 @@
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, test } from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+// Порт config-ке алдын ала керек, сондықтан бос портты бірінші аламыз.
+const probe = http.createServer().listen(0);
+await new Promise((r) => probe.once("listening", r));
+const port = (probe.address() as AddressInfo).port;
+await new Promise((r) => probe.close(r));
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:5432/vibehost_test";
+Object.assign(process.env, { BASE_URL: `http://localhost:${port}`, SITES_DOMAIN: "sites.test", MAX_PROJECTS: "3", MAX_FILE_MB: "1", MAX_PROJECT_MB: "2" });
+
+const { pool, q, one, migrate } = await import("../src/db.js");
+const { createApp } = await import("../src/app.js");
+const { cleanup } = await import("../src/jobs.js");
+const P = await import("../src/projects.js");
+const U = await import("../src/users.js");
+
+const base = `http://localhost:${port}`;
+let server: http.Server;
+before(async () => {
+  await pool.query("drop schema public cascade; create schema public");
+  await migrate();
+  await migrate(); // қайталау қауіпсіз
+  server = createApp().listen(port);
+});
+after(async () => { server.close(); server.closeAllConnections(); await pool.end(); });
+
+type R = { status: number; headers: http.IncomingHttpHeaders; body: string; raw: Buffer };
+function raw(path: string, o: { host?: string; method?: string; headers?: Record<string, string>; body?: string | Buffer } = {}): Promise<R> {
+  return new Promise((ok, bad) => {
+    const r = http.request({ port, host: "127.0.0.1", path, method: o.method ?? "GET", headers: { host: o.host ?? `localhost:${port}`, ...o.headers } }, (res) => {
+      const parts: Buffer[] = [];
+      res.on("data", (d) => parts.push(d));
+      res.on("end", () => { const b = Buffer.concat(parts); ok({ status: res.statusCode!, headers: res.headers, body: b.toString(), raw: b }); });
+    });
+    r.on("error", bad);
+    r.end(o.body);
+  });
+}
+const site = (slug: string, path = "/", headers = {}) => raw(path, { host: `${slug}.sites.test`, headers });
+const post = (path: string, data: Record<string, string>, cookie = "", origin = base) =>
+  raw(path, { method: "POST", headers: { origin, cookie, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(data).toString() });
+const cookieOf = (r: R) => r.headers["set-cookie"]![0]!.split(";")[0]!;
+
+let n = 0;
+async function signup(): Promise<{ id: string; email: string; cookie: string }> {
+  const email = `u${++n}@test.kz`;
+  const u = await U.createUser({ email, name: "Тест", phone: "87011234567", password: "password1" });
+  const r = await post("/login", { email, password: "password1" });
+  assert.equal(r.status, 303);
+  return { id: u.id, email, cookie: cookieOf(r) };
+}
+
+const redirect = "https://claude.ai/api/mcp/auth_callback";
+async function registerClient(uri = redirect) {
+  const r = await fetch(base + "/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [uri], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"] }) });
+  return { status: r.status, body: await r.json() as any };
+}
+const tokenCall = async (data: Record<string, string>) => { const r = await fetch(base + "/token", { method: "POST", body: new URLSearchParams(data) }); return { status: r.status, body: await r.json() as any }; };
+async function connect(cookie: string) {
+  const client = (await registerClient()).body.client_id;
+  const verifier = randomBytes(32).toString("base64url");
+  const qs = new URLSearchParams({ response_type: "code", client_id: client, redirect_uri: redirect, code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", state: "st", resource: base + "/mcp" });
+  const a = await raw("/authorize?" + qs);
+  assert.equal(a.status, 302);
+  const loc = a.headers.location!;
+  const anon = await raw(loc);
+  assert.match(anon.headers.location!, /^\/login\?next=/);
+  const consent = await raw(loc, { headers: { cookie } });
+  assert.equal(consent.status, 200);
+  assert.match(consent.headers["content-security-policy"] as string, /form-action 'self' https:\/\/claude\.ai/);
+  const id = new URL(loc, base).searchParams.get("id")!;
+  const done = await post("/connect/approve", { id, answer: "yes" }, cookie);
+  const back = new URL(done.headers.location!);
+  assert.equal(back.origin + back.pathname, redirect);
+  assert.equal(back.searchParams.get("state"), "st");
+  return { client, verifier, code: back.searchParams.get("code")! };
+}
+async function mcp(cookie: string) {
+  const c = await connect(cookie);
+  const t = (await tokenCall({ grant_type: "authorization_code", client_id: c.client, code: c.code, code_verifier: c.verifier, redirect_uri: redirect })).body;
+  const client = new Client({ name: "test", version: "1" });
+  await client.connect(new StreamableHTTPClientTransport(new URL(base + "/mcp"), { requestInit: { headers: { authorization: `Bearer ${t.access_token}` } } }) as any);
+  const call = async (name: string, args: object = {}) => { const r: any = await client.callTool({ name, arguments: args as any }); return { text: r.content[0].text as string, err: !!r.isError }; };
+  return { client, call, tokens: t, clientId: c.client };
+}
+
+test("тіркелу: кіру, қате енгізу, CSRF", async () => {
+  const ok = await post("/signup", { name: "Айгүл <b>", email: "AIGUL@test.kz", phone: "+7 701 123 45 67", password: "password1", terms: "1" });
+  assert.equal(ok.status, 303);
+  assert.equal((await one("select phone from users where email='aigul@test.kz'")).phone, "77011234567");
+  const acc = await raw("/account", { headers: { cookie: cookieOf(ok) } });
+  assert.ok(acc.body.includes("Айгүл &#60;b&#62;") && !acc.body.includes("Айгүл <b>"));
+  assert.equal((await post("/signup", { name: "А", email: "aigul@test.kz", phone: "87011234567", password: "password1", terms: "1" })).status, 400);
+  assert.equal((await post("/login", { email: "aigul@test.kz", password: "қате" })).status, 400);
+  assert.equal((await post("/logout", {}, cookieOf(ok), "https://evil.example")).status, 403);
+  assert.equal((await raw("/logout", { method: "POST", headers: { cookie: cookieOf(ok) } })).status, 403);
+  const next = await post("/login", { email: "aigul@test.kz", password: "password1", next: "//evil.example/x" });
+  assert.equal(next.headers.location, "/dashboard");
+  for (const p of ["/", "/signup", "/login", "/terms", "/privacy", "/report", "/assets/style.css"]) assert.equal((await raw(p)).status, 200, p);
+});
+
+test("MCP: сайтты басынан аяғына дейін шығару", async () => {
+  const u = await signup();
+  const { client, call } = await mcp(u.cookie);
+  assert.equal((await client.listTools()).tools.length, 9);
+  assert.match(client.getInstructions()!, /create_project/);
+  assert.equal((await call("create_project", { slug: "gul", title: "Гүл дүкені" })).err, false);
+  assert.match((await site("gul")).body, /әлі шығарылмаған/);
+  assert.equal((await call("deploy", { project: "gul" })).err, true);
+  await call("write_files", { project: "gul", files: [{ path: "index.html", content: "<h1>Сәлем 1</h1>" }, { path: "css/a.css", content: "a{}" }, { path: "about/index.html", content: "about" }, { path: "baga.html", content: "баға" }, { path: "img/x.png", content: "iVBORw==", encoding: "base64" }] });
+  assert.match((await call("deploy", { project: "gul", note: "алғашқы" })).text, /v1/);
+  const home = await site("gul");
+  assert.equal(home.body, "<h1>Сәлем 1</h1>");
+  assert.equal(home.headers["content-type"], "text/html; charset=utf-8");
+  assert.equal((await site("gul", "/", { "if-none-match": home.headers.etag! })).status, 304);
+  assert.equal((await site("gul", "/baga")).body, "баға");
+  assert.equal((await site("gul", "/about?x=1")).headers.location, "./about/?x=1");
+  assert.equal((await site("gul", "/img/x.png")).raw.toString("hex"), "89504e47");
+  const part = await site("gul", "/css/a.css", { range: "bytes=1-2" });
+  assert.deepEqual([part.status, part.body, part.headers["content-range"]], [206, "{}", "bytes 1-2/3"]);
+  assert.equal((await site("gul", "/joq")).status, 404);
+  assert.equal((await site("gul", "/%zz")).status, 400);
+  assert.equal((await site("gul", "/%00")).status, 400);
+
+  assert.equal((await call("edit_file", { project: "gul", path: "index.html", old_text: "Сәлем 1", new_text: "$& Сәлем 2" })).err, false);
+  assert.match((await site("gul")).body, /Сәлем 1/, "deploy-ға дейін сайт өзгермейді");
+  await call("deploy", { project: "gul" });
+  assert.equal((await site("gul")).body, "<h1>$& Сәлем 2</h1>");
+  assert.match((await call("rollback", { project: "gul" })).text, /v1/);
+  assert.match((await site("gul")).body, /Сәлем 1/);
+  assert.match((await call("read_file", { project: "gul", path: "index.html" })).text, /Сәлем 1/, "файлдар да бірге қайтады");
+  assert.match((await call("deploy", { project: "gul" })).text, /v3/);
+  assert.match((await call("list_projects")).text, /gul \| Гүл дүкені \| v3/);
+});
+
+test("бөтен жобаға қол жетпейді", async () => {
+  const a = await signup(), b = await signup();
+  await P.createProject(a.id, "private-a", "A");
+  await P.writeFiles(a.id, "private-a", [{ path: "index.html", data: Buffer.from("құпия") }]);
+  const { call } = await mcp(b.cookie);
+  for (const [t, args] of [["list_files", {}], ["read_file", { path: "index.html" }], ["write_files", { files: [{ path: "index.html", content: "x" }] }], ["edit_file", { path: "index.html", old_text: "құпия", new_text: "x" }], ["delete_files", { paths: ["index.html"] }], ["deploy", {}], ["rollback", {}]] as const) {
+    const r = await call(t, { project: "private-a", ...args });
+    assert.ok(r.err && !r.text.includes("құпия"), t);
+  }
+  assert.doesNotMatch((await call("list_projects")).text, /private-a/);
+  for (const p of ["/projects/private-a", "/projects/private-a/zip"]) assert.equal((await raw(p, { headers: { cookie: b.cookie } })).status, 400);
+  await post("/projects/private-a/delete", { confirm: "private-a" }, b.cookie);
+  assert.ok(await one("select 1 from projects where slug='private-a'"));
+  assert.equal((await raw("/admin", { headers: { cookie: b.cookie } })).status, 404);
+  assert.equal((await post(`/admin/users/${b.id}/pay`, { months: "12" }, b.cookie)).status, 404);
+});
+
+test("файл жолы, атау және көлем шектері", async () => {
+  for (const p of ["../x.html", "a/../x.html", "/etc/x.html", ".env", ".git/x.txt", "a\\b.html", "x.php", "x", "", "a//b.html", "x.html\0", "x.constructor"]) assert.throws(() => P.cleanPath(p), Error, p);
+  assert.equal(P.cleanPath("./сурет/гүл 1.jpg"), "сурет/гүл 1.jpg");
+  for (const s of ["ab", "-abc", "Гүл", "a.b.c", "www", "kaspi-bonus", "my-egov", "a--b"]) assert.throws(() => P.cleanSlug(s), Error, s);
+  const u = await signup();
+  await P.createProject(u.id, "lim1", ""); 
+  await assert.rejects(P.writeFiles(u.id, "lim1", [{ path: "a.txt", data: Buffer.alloc(1048577) }]), /тым үлкен/);
+  const big = (c: string) => ({ path: c + ".txt", data: Buffer.alloc(900_000, c) });
+  await assert.rejects(P.writeFiles(u.id, "lim1", [big("a"), big("b"), big("c")]), /шегінен/);
+  assert.equal((await P.listFiles((await P.getProject(u.id, "lim1")).id)).length, 0, "толық кері қайтады");
+  const made = await Promise.allSettled(["lim2", "lim3", "lim4", "lim5"].map((s) => P.createProject(u.id, s, "")));
+  assert.equal(made.filter((r) => r.status === "fulfilled").length, 2, "параллель сұраумен де шектен аспайды");
+});
+
+test("OAuth: код бір реттік, PKCE, токен айналымы, бөтен redirect", async () => {
+  assert.equal((await registerClient("https://evil.example/cb")).status, 400);
+  const u = await signup();
+  const c = await connect(u.cookie);
+  const ex = { grant_type: "authorization_code", client_id: c.client, code: c.code, redirect_uri: redirect };
+  assert.equal((await tokenCall({ ...ex, code_verifier: "x".repeat(43) })).status, 400);
+  assert.equal((await tokenCall({ ...ex, code_verifier: c.verifier, client_id: (await registerClient()).body.client_id })).status, 400);
+  const t = await tokenCall({ ...ex, code_verifier: c.verifier });
+  assert.equal(t.status, 200);
+  assert.equal((await tokenCall({ ...ex, code_verifier: c.verifier })).status, 400);
+  const refresh = (rt: string) => tokenCall({ grant_type: "refresh_token", client_id: c.client, refresh_token: rt });
+  const t2 = await refresh(t.body.refresh_token);
+  assert.equal(t2.status, 200);
+  assert.equal((await refresh(t.body.refresh_token)).status, 200, "қысқа уақытта қайталауға болады");
+  await q("update oauth_tokens set used_at = now() - interval '5 minutes' where used_at is not null");
+  assert.equal((await refresh(t.body.refresh_token)).status, 400);
+  assert.equal((await refresh(t2.body.refresh_token)).status, 400, "ұрлық белгісі: бүкіл қосылым жабылады");
+  const no = await raw("/mcp", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${t2.body.access_token}` }, body: "{}" });
+  assert.equal(no.status, 401);
+  assert.match(no.headers["www-authenticate"] as string, /resource_metadata="[^"]+\/\.well-known\/oauth-protected-resource\/mcp"/);
+  assert.equal((await raw("/.well-known/oauth-protected-resource/mcp")).status, 200);
+  assert.equal(JSON.parse((await raw("/.well-known/oauth-authorization-server")).body).code_challenge_methods_supported[0], "S256");
+});
+
+test("мерзім бітсе сайт тоқтайды, төлемнен кейін қосылады", async () => {
+  const u = await signup(), a = await signup();
+  await q("update users set is_admin = true where id = $1", [a.id]);
+  const { call } = await mcp(u.cookie);
+  await call("create_project", { slug: "tolem", title: "Т" });
+  await call("write_files", { project: "tolem", files: [{ path: "index.html", content: "ok" }] });
+  await call("deploy", { project: "tolem" });
+  await q("update users set trial_ends_at = now() + interval '2 days' where id = $1", [u.id]);
+  assert.match((await call("list_projects")).text, /2 күннен кейін/);
+  await q("update users set trial_ends_at = now() - interval '1 day' where id = $1", [u.id]);
+  assert.equal((await site("tolem")).status, 402);
+  assert.ok((await call("write_files", { project: "tolem", files: [{ path: "a.txt", content: "x" }] })).err);
+  assert.equal((await call("read_file", { project: "tolem", path: "index.html" })).err, false);
+  const zip = await raw("/projects/tolem/zip", { headers: { cookie: u.cookie } });
+  assert.equal(zip.raw.subarray(0, 2).toString(), "PK");
+  assert.equal((await post(`/admin/users/${u.id}/pay`, { months: "1" }, a.cookie)).headers.location, "/admin?ok=paid");
+  assert.equal((await site("tolem")).body, "ok");
+  const admin = await raw("/admin", { headers: { cookie: a.cookie } });
+  assert.ok(admin.status === 200 && admin.body.includes("tolem"));
+  const pid = (await one("select id from projects where slug='tolem'")).id;
+  await post(`/admin/projects/${pid}/block`, {}, a.cookie);
+  assert.equal((await site("tolem")).status, 451);
+  assert.ok((await call("deploy", { project: "tolem" })).err);
+  await post(`/admin/projects/${pid}/block`, {}, a.cookie);
+  await post(`/admin/users/${u.id}/block`, {}, a.cookie);
+  assert.equal((await site("tolem")).status, 451);
+  await assert.rejects(call("list_projects"));
+  assert.match((await raw("/dashboard", { headers: { cookie: u.cookie } })).headers.location!, /login/);
+});
+
+test("жеке домен TXT арқылы расталады", async () => {
+  const u = await signup(), thief = await signup();
+  await P.createProject(u.id, "dom", ""); await P.createProject(thief.id, "thief", "");
+  await P.writeFiles(u.id, "dom", [{ path: "index.html", data: Buffer.from("менікі") }]); await P.deploy(u.id, "dom");
+  await assert.rejects(P.addDomain(u.id, "dom", "x.sites.test"));
+  await assert.rejects(P.addDomain(u.id, "dom", "127.0.0.1"));
+  await P.addDomain(u.id, "dom", "https://GulDukeni.kz/x"); await P.addDomain(thief.id, "thief", "guldukeni.kz");
+  const [d] = await P.listDomains((await P.getProject(u.id, "dom")).id), [e] = await P.listDomains((await P.getProject(thief.id, "thief")).id);
+  const tls = async (h: string) => (await raw("/tls-check?domain=" + h, { host: "app:3000" })).status;
+  assert.equal(await tls("guldukeni.kz"), 404);
+  const dns = async () => [[d!.token]];
+  await assert.rejects(P.verifyDomain(thief.id, "thief", e!.id, dns));
+  await assert.rejects(P.verifyDomain(thief.id, "thief", d!.id, dns));
+  await P.verifyDomain(u.id, "dom", d!.id, dns);
+  assert.deepEqual([await tls("guldukeni.kz"), await tls("dom.sites.test"), await tls("joq.sites.test")], [200, 200, 404]);
+  assert.equal((await raw("/", { host: "guldukeni.kz" })).body, "менікі");
+});
+
+test("сурет жүктеу, құпиясөзді қалпына келтіру, өшіру, тазалау", async () => {
+  const u = await signup();
+  await P.createProject(u.id, "foto", "");
+  const up = (name: string, body: Buffer) => raw("/projects/foto/upload?name=" + encodeURIComponent(name), { method: "POST", headers: { origin: base, cookie: u.cookie, "content-type": "application/octet-stream" }, body });
+  assert.match(JSON.parse((await up("Гүл Photo.JPG", Buffer.from("jpg"))).body).path, /^images\/photo-[0-9a-f]{4}\.jpg$/);
+  assert.equal((await up("a.html", Buffer.from("x"))).status, 400);
+  assert.match((await up("a.png", Buffer.alloc(1048577))).body, /тым үлкен/);
+  assert.ok((await raw("/projects/foto", { headers: { cookie: u.cookie } })).body.includes("images/photo-"));
+
+  const link = await U.createReset(u.id);
+  const t = new URL(link).searchParams.get("token")!;
+  assert.equal((await post("/reset", { token: t, password: "newpassword" })).status, 303);
+  assert.equal((await post("/reset", { token: t, password: "newpassword" })).status, 400);
+  assert.match((await raw("/dashboard", { headers: { cookie: u.cookie } })).headers.location!, /login/, "ескі сессия жабылады");
+  const cookie = cookieOf(await post("/login", { email: u.email, password: "newpassword" }));
+  const before = (await one("select count(*)::int n from blobs")).n;
+  assert.equal((await post("/account/delete", { password: "newpassword" }, cookie)).status, 303);
+  assert.equal(await one("select 1 from projects where slug='foto'"), undefined);
+  await cleanup();
+  assert.ok((await one("select count(*)::int n from blobs")).n < before);
+  assert.equal((await site("gul")).status, 200, "тірі сайт файлдары сақталады");
+});
+
+test("ескі нұсқалар шектеледі", async () => {
+  const u = await signup();
+  await P.createProject(u.id, "vers", "");
+  await P.writeFiles(u.id, "vers", [{ path: "index.html", data: Buffer.from("x") }]);
+  for (let i = 0; i < 12; i++) await P.deploy(u.id, "vers");
+  const v = await P.listVersions((await P.getProject(u.id, "vers")).id);
+  assert.deepEqual([v.length, v[0]!.number, v.at(-1)!.number], [10, 12, 3]);
+});

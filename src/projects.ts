@@ -1,0 +1,234 @@
+import { randomInt } from "node:crypto";
+import { Resolver } from "node:dns/promises";
+import { domainToASCII } from "node:url";
+import type { PoolClient } from "pg";
+import { config } from "./config.js";
+import { audit, one, pool, q, tx, type Db } from "./db.js";
+import { fmtSize, sha256, token, UserError } from "./util.js";
+
+export interface Project {
+  id: string;
+  user_id: string;
+  slug: string;
+  title: string;
+  blocked: boolean;
+  active_version_id: string | null;
+  created_at: Date;
+}
+export interface FileInput {
+  path: string;
+  data: Buffer;
+}
+
+export const MIME: Record<string, string> = {
+  html: "text/html; charset=utf-8", css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
+  json: "application/json; charset=utf-8", webmanifest: "application/manifest+json", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8",
+  xml: "application/xml; charset=utf-8", csv: "text/csv; charset=utf-8", map: "application/json", svg: "image/svg+xml",
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", gif: "image/gif", ico: "image/x-icon",
+  woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", pdf: "application/pdf", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg",
+};
+export const ext = (p: string) => p.slice(p.lastIndexOf(".") + 1).toLowerCase();
+
+export function cleanPath(p: string): string {
+  const s = p.normalize("NFC").replace(/^\.\//, "");
+  if (!s || s.length > 200) throw new UserError(`Файл жолы бос немесе тым ұзын: ${p.slice(0, 80)}`);
+  for (const seg of s.split("/")) {
+    if (!/^[\p{L}\p{N}_@(+\-][\p{L}\p{N} _.@()+\-]*$/u.test(seg)) {
+      throw new UserError(`Файл жолы жарамсыз: "${p}". Мысалы: index.html, css/style.css. "..", "/" басында және нүктеден басталатын атауларға болмайды`);
+    }
+  }
+  if (!s.slice(s.lastIndexOf("/") + 1).includes(".") || !Object.hasOwn(MIME, ext(s))) {
+    throw new UserError(`"${p}" файлының түріне рұқсат жоқ. Рұқсат етілгені: ${Object.keys(MIME).join(", ")}`);
+  }
+  return s;
+}
+
+const RESERVED = new Set("www api app admin mail smtp imap ftp ns1 ns2 mcp cdn static assets status help support login auth account billing pay oplata blog docs dev test staging root host".split(" "));
+// Банк, төлем және мемлекеттік қызметке ұқсатып алдайтын сайттардың алдын алу.
+const BRANDS = /kaspi|halyk|homebank|egov|jusan|forte-?bank|bcc-?kz|eurasian-?bank|freedom-?bank|otbasy|kazpost|qazpost|enpf|claude|anthropic/;
+
+export function cleanSlug(s: string): string {
+  const slug = s.trim().toLowerCase();
+  if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/.test(slug) || slug.includes("--")) {
+    throw new UserError("Адрес 3–40 таңба, тек латын әріптері, сан және сызықша болуы керек. Мысалы: gul-dukeni");
+  }
+  if (RESERVED.has(slug) || BRANDS.test(slug)) throw new UserError(`"${slug}" адресін алуға болмайды, басқасын таңдаңыз`);
+  return slug;
+}
+
+export async function getProject(userId: string, slug: string, db: Db = pool): Promise<Project> {
+  const p = await one<Project>("select * from projects where slug = $1 and user_id = $2", [slug.trim().toLowerCase(), userId], db);
+  if (!p) throw new UserError(`"${slug}" жобасы табылмады. Жобалар тізімін қараңыз`);
+  return p;
+}
+
+async function lockProject(userId: string, slug: string, c: PoolClient): Promise<Project> {
+  const p = await one<Project>("select * from projects where slug = $1 and user_id = $2 for update", [slug.trim().toLowerCase(), userId], c);
+  if (!p) throw new UserError(`"${slug}" жобасы табылмады. Жобалар тізімін қараңыз`);
+  if (p.blocked) throw new UserError("Бұл жоба бұғатталған. Қолдау қызметіне жазыңыз");
+  return p;
+}
+
+export async function listProjects(userId: string) {
+  return q<Project & { number: number | null; deployed_at: Date | null; domain: string | null }>(
+    `select p.*, v.number, v.created_at as deployed_at,
+       (select domain from domains d where d.project_id = p.id and verified_at is not null order by id limit 1) as domain
+     from projects p left join versions v on v.id = p.active_version_id where p.user_id = $1 order by p.created_at desc`,
+    [userId],
+  );
+}
+
+export async function createProject(userId: string, slugIn: string, titleIn: string): Promise<Project> {
+  const slug = cleanSlug(slugIn);
+  const title = titleIn.trim().slice(0, 100) || slug;
+  return tx(async (c) => {
+    await q("select 1 from users where id = $1 for update", [userId], c);
+    const n = await one<{ n: number }>("select count(*)::int n from projects where user_id = $1", [userId], c);
+    if (n!.n >= config.maxProjects) throw new UserError(`Тарифте ${config.maxProjects} жобаға дейін болады. Керек емесін жеке кабинеттен өшіріңіз`);
+    const p = await one<Project>("insert into projects (user_id, slug, title) values ($1,$2,$3) on conflict (slug) do nothing returning *", [userId, slug, title], c);
+    if (!p) throw new UserError(`"${slug}" адресі бос емес. Мысалы, "${slug.slice(0, 35)}-${randomInt(10, 99)}" деп көріңіз`);
+    await audit(userId, "жоба ашылды", slug, c);
+    return p;
+  });
+}
+
+export async function deleteProject(userId: string, slug: string): Promise<void> {
+  await tx(async (c) => {
+    // Бұғатталған жобаны иесі өшіре алмайды: дәлел сақталуы керек.
+    const p = await lockProject(userId, slug, c);
+    await q("delete from projects where id = $1", [p.id], c);
+    await audit(userId, "жоба өшірілді", p.slug, c);
+  });
+}
+
+async function putFiles(p: Project, files: FileInput[], c: PoolClient): Promise<void> {
+  for (const f of files) {
+    if (f.data.length > config.maxFileBytes) throw new UserError(`"${f.path}" тым үлкен (${fmtSize(f.data.length)}). Шек: ${fmtSize(config.maxFileBytes)}`);
+  }
+  const rows = files.map((f) => ({ path: cleanPath(f.path), data: f.data, hash: sha256(f.data) }));
+  // Бірдей ретпен құлыптау deadlock болдырмайды.
+  for (const r of [...rows].sort((a, b) => (a.hash < b.hash ? -1 : 1))) {
+    // "do update" жолды құлыптайды, сондықтан тазалау жұмысы оны осы сәтте өшіре алмайды.
+    await q("insert into blobs values ($1,$2,$3) on conflict (hash) do update set size = excluded.size", [r.hash, r.data, r.data.length], c);
+  }
+  for (const r of rows) {
+    await q("insert into draft_files values ($1,$2,$3) on conflict (project_id, path) do update set hash = excluded.hash", [p.id, r.path, r.hash], c);
+  }
+  const t = await one("select count(*)::int n, coalesce(sum(b.size),0)::bigint::float8 size from draft_files d join blobs b using (hash) where project_id = $1", [p.id], c);
+  if (t.n > config.maxFiles) throw new UserError(`Жобада ${config.maxFiles} файлға дейін болады`);
+  if (t.size > config.maxProjectBytes) throw new UserError(`Жоба көлемі ${fmtSize(config.maxProjectBytes)} шегінен асты`);
+}
+
+export async function writeFiles(userId: string, slug: string, files: FileInput[]): Promise<void> {
+  await tx(async (c) => putFiles(await lockProject(userId, slug, c), files, c));
+}
+
+export async function editFile(userId: string, slug: string, path: string, oldText: string, newText: string): Promise<void> {
+  await tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    const text = (await readDraft(p.id, path, c)).toString("utf8");
+    const i = text.indexOf(oldText);
+    if (i < 0) throw new UserError(`"${path}" ішінен ондай мәтін табылмады. Алдымен read_file арқылы файлды оқыңыз`);
+    if (text.indexOf(oldText, i + 1) >= 0) throw new UserError("Мәтін файлда бірнеше рет кездеседі. Ұзынырақ, қайталанбайтын үзінді беріңіз");
+    await putFiles(p, [{ path, data: Buffer.from(text.slice(0, i) + newText + text.slice(i + oldText.length)) }], c);
+  });
+}
+
+export async function deleteFiles(userId: string, slug: string, paths: string[]): Promise<number> {
+  return tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    return (await q("delete from draft_files where project_id = $1 and path = any($2) returning path", [p.id, paths], c)).length;
+  });
+}
+
+export const listFiles = (projectId: string) =>
+  q<{ path: string; size: number }>("select path, size from draft_files join blobs using (hash) where project_id = $1 order by path", [projectId]);
+
+export async function readDraft(projectId: string, path: string, db: Db = pool): Promise<Buffer> {
+  const r = await one<{ data: Buffer }>("select data from draft_files join blobs using (hash) where project_id = $1 and path = $2", [projectId, path], db);
+  if (!r) throw new UserError(`"${path}" файлы жоқ. list_files арқылы тізімді қараңыз`);
+  return r.data;
+}
+
+export async function deploy(userId: string, slug: string, note = ""): Promise<{ project: Project; number: number }> {
+  return tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    if (!(await one("select 1 from draft_files where project_id = $1 and path = 'index.html'", [p.id], c))) {
+      throw new UserError("Түбірде index.html файлы жоқ. Алдымен оны жазыңыз");
+    }
+    const v = await one(
+      "insert into versions (project_id, number, note) select $1, coalesce(max(number),0)+1, $2 from versions where project_id = $1 returning id, number",
+      [p.id, note.trim().slice(0, 200)], c,
+    );
+    await q("insert into version_files select $1, path, hash from draft_files where project_id = $2", [v.id, p.id], c);
+    await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
+    await q("delete from versions where project_id = $1 and id <> $2 and number <= $3", [p.id, v.id, v.number - config.keepVersions], c);
+    await audit(userId, "сайт шығарылды", `${p.slug} v${v.number}`, c);
+    return { project: p, number: v.number };
+  });
+}
+
+export const listVersions = (projectId: string) =>
+  q<{ id: string; number: number; note: string; created_at: Date }>("select id, number, note, created_at from versions where project_id = $1 order by number desc", [projectId]);
+
+/** Сайтты да, жұмыс файлдарын да сол нұсқаға қайтарады: келесі түзету ескі қатені қайта шығармауы үшін. */
+export async function rollback(userId: string, slug: string, number?: number): Promise<{ project: Project; number: number }> {
+  return tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    const v = number !== undefined
+      ? await one("select id, number from versions where project_id = $1 and number = $2", [p.id, number], c)
+      : await one("select id, number from versions where project_id = $1 and number < (select number from versions where id = $2) order by number desc limit 1", [p.id, p.active_version_id], c);
+    if (!v) throw new UserError("Қайтатын нұсқа табылмады");
+    await q("delete from draft_files where project_id = $1", [p.id], c);
+    await q("insert into draft_files select $1, path, hash from version_files where version_id = $2", [p.id, v.id], c);
+    await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
+    await audit(userId, "нұсқа қайтарылды", `${p.slug} v${v.number}`, c);
+    return { project: p, number: v.number };
+  });
+}
+
+export const exportFiles = (projectId: string) =>
+  q<{ path: string; data: Buffer }>("select path, data from draft_files join blobs using (hash) where project_id = $1", [projectId]);
+
+/* ---------- Жеке домен ---------- */
+
+export const listDomains = (projectId: string) =>
+  q<{ id: string; domain: string; token: string; verified_at: Date | null }>("select * from domains where project_id = $1 order by id", [projectId]);
+
+export async function addDomain(userId: string, slug: string, input: string): Promise<void> {
+  const domain = domainToASCII(input.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
+  if (!/^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(domain)) throw new UserError("Доменді дұрыс жазыңыз, мысалы: guldukeni.kz");
+  for (const own of [config.sitesDomain, config.baseUrl.hostname]) {
+    if (domain === own || domain.endsWith("." + own)) throw new UserError("Бұл платформаның өз домені");
+  }
+  await tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    const n = await one("select count(*)::int n from domains where project_id = $1", [p.id], c);
+    if (n.n >= 4) throw new UserError("Бір жобаға 4 доменге дейін қосылады");
+    await q("insert into domains (project_id, domain, token) values ($1,$2,$3) on conflict do nothing", [p.id, domain, "vibehost-" + token(16)], c);
+  });
+}
+
+export type TxtLookup = (name: string) => Promise<string[][]>;
+const resolver = new Resolver({ timeout: 4000, tries: 2 });
+
+export async function verifyDomain(userId: string, slug: string, id: string, lookup: TxtLookup = (n) => resolver.resolveTxt(n)): Promise<void> {
+  const p = await getProject(userId, slug);
+  const d = await one("select * from domains where id = $1 and project_id = $2", [id, p.id]);
+  if (!d) throw new UserError("Домен табылмады");
+  const records = await lookup(`_vibehost.${d.domain}`).catch(() => [] as string[][]);
+  if (!records.some((r) => r.join("") === d.token)) {
+    throw new UserError("TXT жазбасы әлі көрінбейді. DNS жаңаруы кейде бірнеше сағатқа созылады, кейінірек қайта тексеріңіз");
+  }
+  await tx(async (c) => {
+    // DNS-ті қазір кім басқарса, домен соныкі: бұрынғы иесінен алынады.
+    await q("update domains set verified_at = null where domain = $1 and id <> $2", [d.domain, d.id], c);
+    await q("update domains set verified_at = now() where id = $1", [d.id], c);
+    await audit(userId, "домен қосылды", `${p.slug}: ${d.domain}`, c);
+  });
+}
+
+export async function removeDomain(userId: string, slug: string, id: string): Promise<void> {
+  const p = await getProject(userId, slug);
+  await q("delete from domains where id = $1 and project_id = $2", [id, p.id]);
+}
