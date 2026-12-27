@@ -4,6 +4,7 @@ import { Resolver } from "node:dns/promises";
 import { domainToASCII } from "node:url";
 import type { PoolClient } from "pg";
 import { config } from "./config.js";
+import { signal } from "./live.js";
 import { log } from "./logs.js";
 import { limits, type PlanId } from "./plans.js";
 import { diskOf, MB } from "./usage.js";
@@ -163,6 +164,7 @@ export const onDeploy = (fn: (projectId: string, message: string) => void) => vo
 export const writeFiles = (userId: string, slug: string, files: FileInput[], via: Via = "") => logged(userId, slug, `${who(via)}файлы не записаны`, () => tx(async (c) => {
   const p = await lockProject(userId, slug, c);
   await putFiles(p, files, c);
+  if (via === "claude" || via === "github") signal(userId, p.id, "writing");
   await log(p.id, "info", `${who(via)}записано файлов: ${files.length} (${fmtSize(files.reduce((a, f) => a + f.data.length, 0))}). ${some(files.map((f) => f.path))}`, c);
 }));
 
@@ -228,6 +230,7 @@ export async function editFile(userId: string, slug: string, path: string, oldTe
     if (i < 0) throw new UserError(`В файле "${path}" нет такого текста. Сначала прочитайте его через read_file`);
     if (text.indexOf(oldText, i + 1) >= 0) throw new UserError("Этот текст встречается в файле несколько раз. Передайте более длинный уникальный фрагмент");
     await putFiles(p, [{ path, data: Buffer.from(text.slice(0, i) + newText + text.slice(i + oldText.length)) }], c);
+    if (via === "claude") signal(userId, p.id, "writing");
     await log(p.id, "info", `${who(via)}изменён файл ${path}`, c);
   }));
 }
@@ -259,6 +262,8 @@ export async function readDraft(projectId: string, path: string, db: Db = pool):
 }
 
 export async function deploy(userId: string, slug: string, note = "", source: Via = ""): Promise<{ project: Project; number: number }> {
+  const target = await getProject(userId, slug);
+  signal(userId, target.id, "deploying");
   const done = await logged(userId, slug, "Публикация не удалась", () => tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     await log(p.id, "info", `${who(source)}начинаем публикацию${note.trim() ? ` «${note.trim().slice(0, 200)}»` : ""}`, c);

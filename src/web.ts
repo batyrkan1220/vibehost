@@ -7,6 +7,7 @@ import { createReadStream } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import * as G from "./github.js";
+import { subscribe } from "./live.js";
 import * as P from "./projects.js";
 import { deployLogs, failedDeploys, fixPrompt, health, siteErrors, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
 import * as S from "./services.js";
@@ -113,6 +114,7 @@ web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s
 /* ---------- Claude қосу ---------- */
 web.get("/connect", async (req, res) => page(req, res, req.user?.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : ""), { description: `Видео на 25 секунд: как подключить ${config.brand} к Claude и опубликовать первый сайт.` }));
 web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); await audit(req.user!.id, "Claude отключён"); res.redirect(303, "/connect?ok=revoked"); });
+web.get("/events", (req, res) => (req.user ? subscribe(uid(req), res) : void res.status(401).end()));
 web.get("/live", async (req, res) => { if (!req.user) return void res.status(401).end(); res.json({ stamp: await stamp(req.user) }); });
 web.get("/connect/approve", authed, async (req, res) => {
   const id = s(req.query.id);

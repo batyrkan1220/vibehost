@@ -259,6 +259,33 @@ const migrations: string[] = [
   create table github_links (project_id bigint primary key references projects on delete cascade, repo_id bigint not null, repo text not null, installation_id bigint not null, branch text not null, dir text not null default '',
     auto_pull boolean not null default false, auto_push boolean not null default false, last_sha text not null default '', synced jsonb not null default '{}', synced_at timestamptz, checked_at timestamptz not null default now(), error text not null default '');
   create index on github_links (repo_id);`,
+  // Live беттер: өзгеріс туралы хабарды базаның өзі таратады. Бір транзакциядағы бірдей хабар бір рет қана кетеді.
+  `create function live_logs() returns trigger language plpgsql as $$ begin
+    perform pg_notify('live', p.user_id || ':' || p.id || ':') from (select distinct project_id from fresh) f join projects p on p.id = f.project_id;
+    return null;
+  end $$;
+  create trigger live_logs after insert on logs referencing new table as fresh for each statement execute function live_logs();
+  create function live_project() returns trigger language plpgsql as $$ begin
+    perform pg_notify('live', coalesce(new.user_id, old.user_id) || ':' || coalesce(new.id, old.id) || ':');
+    return null;
+  end $$;
+  create trigger live_project after insert or update or delete on projects for each row execute function live_project();
+  create function live_child() returns trigger language plpgsql as $$ begin
+    perform pg_notify('live', p.user_id || ':' || p.id || ':') from projects p where p.id = coalesce(new.project_id, old.project_id);
+    return null;
+  end $$;
+  create trigger live_services after insert or update of status, detail, suspended, image or delete on services for each row execute function live_child();
+  create trigger live_domains after insert or update or delete on domains for each row execute function live_child();
+  create function live_build() returns trigger language plpgsql as $$ begin
+    perform pg_notify('live', p.user_id || ':' || p.id || ':') from services s join projects p on p.id = s.project_id where s.id = new.service_id;
+    return null;
+  end $$;
+  create trigger live_builds after insert or update of status on builds for each row execute function live_build();
+  create function live_user() returns trigger language plpgsql as $$ begin
+    perform pg_notify('live', coalesce(new.user_id, old.user_id) || '::');
+    return null;
+  end $$;
+  create trigger live_tokens after insert or delete on oauth_tokens for each row execute function live_user();`,
 ];
 
 export async function migrate(): Promise<void> {

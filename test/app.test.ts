@@ -19,6 +19,7 @@ const { pool, q, one, migrate } = await import("../src/db.js");
 const { createApp } = await import("../src/app.js");
 const { cleanup } = await import("../src/jobs.js");
 const P = await import("../src/projects.js");
+const L = await import("../src/live.js");
 const U = await import("../src/users.js");
 
 const base = `http://localhost:${port}`;
@@ -28,8 +29,9 @@ before(async () => {
   await migrate();
   await migrate(); // қайталау қауіпсіз
   server = createApp().listen(port);
+  await L.startLive();
 });
-after(async () => { server.close(); server.closeAllConnections(); await pool.end(); });
+after(async () => { await L.stopLive(); server.close(); server.closeAllConnections(); await pool.end(); });
 
 type R = { status: number; headers: http.IncomingHttpHeaders; body: string; raw: Buffer };
 function raw(path: string, o: { host?: string; method?: string; headers?: Record<string, string>; body?: string | Buffer } = {}): Promise<R> {
@@ -547,4 +549,39 @@ test("логи: нақты оқиғалар, қателер, сұраулар, �
   assert.equal((await raw(`/projects/logsait/logs?after=0`, { headers: { cookie: (await signup()).cookie } })).status, 400);
   await cleanup();
   assert.ok((await texts()).length > 8);
+});
+
+test("Live: өзгеріс иесіне бірден жетеді, бөтенге жетпейді, сервер тоқтаса арна жабылады", async () => {
+  const a = await signup(), b = await signup();
+  assert.equal((await raw("/events")).status, 401);
+  const listen = (cookie: string) => new Promise<{ got: { p: string; s: string }[]; ended: () => boolean; type: string }>((ok, bad) => {
+    const got: { p: string; s: string }[] = []; let ended = false;
+    http.get({ port, host: "127.0.0.1", path: "/events", headers: { host: `localhost:${port}`, cookie } }, (res) => {
+      res.setEncoding("utf8"); res.on("data", (d: string) => { for (const m of d.matchAll(/^data: (.*)$/gm)) got.push(JSON.parse(m[1]!)); }); res.on("end", () => { ended = true; });
+      ok({ got, ended: () => ended, type: String(res.headers["content-type"]) });
+    }).on("error", bad);
+  });
+  const mine = await listen(a.cookie), other = await listen(b.cookie);
+  assert.match(mine.type, /text\/event-stream/);
+  const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((r) => setTimeout(r, 20)); assert.ok(f(), JSON.stringify(mine.got)); };
+  const p = await P.createProject(a.id, "livetest", "Live");
+  await until(() => mine.got.some((e) => e.p === p.id));
+  mine.got.length = 0;
+  await P.writeFiles(a.id, "livetest", [{ path: "index.html", data: Buffer.from("<h1>1</h1>") }], "claude");
+  await until(() => mine.got.some((e) => e.s === "writing") && mine.got.some((e) => e.s === ""));
+  mine.got.length = 0;
+  await P.deploy(a.id, "livetest", "", "claude");
+  await until(() => mine.got.length > 1 && mine.got.at(-1)!.s === "");
+  assert.equal(mine.got[0]!.s, "deploying", "алдымен «Публикуется», сосын нәтиже");
+  mine.got.length = 0;
+  await q("insert into services (project_id, name, type) values ($1,'api','web')", [p.id]);
+  await q("update services set status = 'building' where project_id = $1", [p.id]);
+  await until(() => mine.got.length >= 2);
+  mine.got.length = 0;
+  await P.deleteProject(a.id, "livetest");
+  await until(() => mine.got.some((e) => e.p === p.id));
+  assert.deepEqual(other.got, [], "бөтен адам ештеңе көрмейді");
+  const page = (await raw("/dashboard", { headers: { cookie: a.cookie } })).body;
+  assert.match(page, /data-part="dash"/);
+  await L.stopLive(); await until(() => mine.ended() && other.ended());
 });

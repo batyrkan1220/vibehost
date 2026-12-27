@@ -44,18 +44,76 @@ addEventListener("hashchange", openNew);
 document.addEventListener("click", (e) => { if (e.target.closest('a[href$="#new"]')) setTimeout(openNew); });
 openNew();
 
-// Claude сайт шығарса не қосылса, ашық тұрған бет өзі жаңарады. Адам бірдеңе жазып отырса, күтеміз.
-const mark = document.querySelector("[data-live]");
-if (mark) {
-  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("input:not([type=hidden]), textarea")].some((i) => i.value && i.value !== i.defaultValue);
-  const timer = setInterval(async () => {
-    if (document.hidden) return;
-    const r = await fetch("/live").catch(() => null);
-    if (r?.status === 401) return clearInterval(timer);
-    const j = r?.ok ? await r.json().catch(() => null) : null;
-    if (j && j.stamp !== mark.dataset.live && !typing()) location.replace(location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1"));
-  }, 5000);
-}
+// Live: сервер өзгерісті сол сәтте айтады (EventSource), бет тек өзгерген бөлігін [data-part] ауыстырады.
+// Байланыс жоқ болса, бет өзі сұрап тұрады, сондықтан ескі күй экранда қалып қоймайды.
+const live = (() => {
+  const mark = document.querySelector("[data-live]"), parts = () => [...document.querySelectorAll("[data-part]")], logs = document.getElementById("logs");
+  const subs = new Set(), api = { on: false, sub: (fn) => subs.add(fn) };
+  if (!mark && !parts().length && !logs) return api;
+  const chip = document.getElementById("on-air"), seen = new Map(parts().map((el) => [el.dataset.part, el.innerHTML]));
+  const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("main input:not([type=hidden],[type=search]), main textarea")].some((i) => i.value && i.value !== i.defaultValue);
+  const here = () => location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1");
+  let es, timer, busy = false, dirty = false, last = 0, hold = 0, closing = false;
+  const tag = (id, text) => {
+    for (const el of document.querySelectorAll(`[data-st="${CSS.escape(id)}"]`)) el.replaceChildren(Object.assign(document.createElement("span"), { className: "tag go run", textContent: text }));
+    // Мәтін ауысты, енді келесі жаңартуда сервердің күйі міндетті түрде қайта қойылуы керек.
+    for (const el of parts()) if (el.querySelector(`[data-st="${CSS.escape(id)}"]`)) seen.delete(el.dataset.part);
+  };
+  const swap = (el, html) => {
+    const open = new Set([...el.querySelectorAll("details[open][data-key]")].map((d) => d.dataset.key)), old = new Set([...el.querySelectorAll("tr[data-key]")].map((t) => t.dataset.key));
+    el.innerHTML = html;
+    for (const d of el.querySelectorAll("details[data-key]")) if (open.has(d.dataset.key)) d.open = true;
+    if (old.size) for (const t of el.querySelectorAll("tr[data-key]")) if (!old.has(t.dataset.key)) t.classList.add("fresh");
+  };
+  const refresh = async () => {
+    if (busy) { dirty = true; return; }
+    busy = true; dirty = false; last = Date.now();
+    try {
+      if (!parts().length) {
+        if (!mark) return;
+        const r = await fetch("/live"); if (r.status === 401) return location.reload();
+        const j = await r.json(); if (j.stamp !== mark.dataset.live && !typing()) location.replace(here());
+        return;
+      }
+      const r = await fetch(here());
+      if (r.redirected || r.status === 404) return location.replace(r.status === 404 ? "/dashboard" : r.url);
+      if (!r.ok) return;
+      const doc = new DOMParser().parseFromString(await r.text(), "text/html"), next = new Map([...doc.querySelectorAll("[data-part]")].map((el) => [el.dataset.part, el.innerHTML]));
+      const now = parts();
+      // Беттің құрылымы өзгерді (мысалы, алғашқы жоба пайда болды): бөліктеп емес, толық ашамыз.
+      if (next.size !== now.length || now.some((el) => !next.has(el.dataset.part))) { if (!typing()) location.replace(here()); return; }
+      for (const el of now) {
+        const k = el.dataset.part, html = next.get(k);
+        if (seen.get(k) === html) continue;
+        if (el.querySelector(":popover-open") || el.contains(document.activeElement) && typing()) { dirty = true; continue; }
+        swap(el, html); seen.set(k, html);
+      }
+      document.dispatchEvent(new Event("live:swap"));
+    } catch { /* байланыс жоқ: келесі айналымда қайталаймыз */ }
+    finally { busy = false; if (dirty) plan(1500); }
+  };
+  // Бір сәтте көп хабар келсе, бір-ақ рет жаңартамыз. «Публикуется» жазуы көзге көрініп үлгеруі керек.
+  const plan = (ms = 150) => { if (document.hidden) { dirty = true; return; } clearTimeout(timer); timer = setTimeout(refresh, Math.max(ms, last + 900 - Date.now(), hold - Date.now())); };
+  const say = (on) => { api.on = on; if (chip) chip.hidden = !on; };
+  const connect = () => {
+    if (es || closing) return;
+    es = new EventSource("/events");
+    es.onopen = () => { say(true); plan(); for (const f of subs) f(); };
+    es.onerror = () => { say(false); if (es?.readyState === 2) { es = undefined; } };
+    es.onmessage = (e) => {
+      const { p, s } = JSON.parse(e.data);
+      if (s) { tag(p, s === "deploying" ? "Публикуется" : "Файлы обновляются"); hold = Date.now() + (s === "deploying" ? 1100 : 700); }
+      plan(); for (const f of subs) f();
+    };
+  };
+  const stop = () => { es?.close(); es = undefined; say(false); };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else connect(); });
+  addEventListener("pagehide", () => { closing = true; stop(); });
+  addEventListener("pageshow", (e) => { if (e.persisted) { closing = false; connect(); } });
+  if (!document.hidden) connect();
+  setInterval(() => { if (document.hidden) return; if (!es) connect(); if (!api.on || document.querySelector('[data-part="out"]')) plan(); }, 7000);
+  return api;
+})();
 
 // Дайын сайтты ZIP архивімен жүктеу.
 for (const f of document.querySelectorAll("[data-import]")) {
@@ -113,11 +171,18 @@ if (list) {
     if (w && !shown) empty.textContent = "Ничего не найдено.";
   };
   let last = [...list.children].reduce((m, li) => Math.max(m, Number(li.dataset.id)), 0);
+  let busy = false, more = false, next;
+  const soon = () => { clearTimeout(next); next = setTimeout(load, 700); };
   const load = async () => {
     if (document.hidden) return;
+    if (busy) { more = true; return; }
+    busy = true;
+    try { await pull(); } finally { busy = false; if (more) { more = false; soon(); } }
+  };
+  const pull = async () => {
     const r = await fetch(`${list.dataset.src}&after=${last}`).catch(() => null);
     state.classList.toggle("off", !r?.ok);
-    state.textContent = r?.ok ? "Обновляется" : "Нет связи, пробуем снова";
+    state.textContent = r?.ok ? "Live" : "Нет связи, пробуем снова";
     if (!r?.ok) return;
     const { html } = await r.json();
     if (!html) return;
@@ -136,7 +201,9 @@ if (list) {
   list.addEventListener("scroll", () => { if (atEnd()) down.hidden = true; });
   view(); bottom();
   document.fonts?.ready.then(bottom);
-  setInterval(load, 3000);
+  live.sub(soon);
+  let tick = 0;
+  setInterval(() => { if (!live.on || ++tick % 5 === 0) load(); }, 4000);
 }
 
 // Айнымалылар: мән тек басқанда серверден алынады, жасырғанда беттен өшеді.
@@ -253,25 +320,28 @@ if (fx && cmds && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
 const plist = document.getElementById("projects");
 if (plist) {
-  const rows = [...plist.querySelectorAll("tbody tr")], segs = [...plist.querySelectorAll("[data-seg]")], find = document.getElementById("p-find"), sort = document.getElementById("p-sort");
+  const body = plist.querySelector("tbody"), bar = plist.querySelector(".seg"), find = document.getElementById("p-find"), sort = document.getElementById("p-sort");
   let seg = "all";
   const view = () => {
     const w = find.value.trim().toLowerCase(); let n = 0;
-    for (const r of rows) { r.hidden = (seg !== "all" && r.dataset.on !== seg) || (w !== "" && !r.dataset.text.toLowerCase().includes(w)); if (!r.hidden) n++; }
+    for (const r of body.rows) { r.hidden = (seg !== "all" && r.dataset.on !== seg) || (w !== "" && !r.dataset.text.toLowerCase().includes(w)); if (!r.hidden) n++; }
     document.getElementById("p-none").hidden = n > 0; plist.querySelector(".num").textContent = n;
   };
-  const pick = (k) => { seg = k; for (const b of segs) b.setAttribute("aria-pressed", b.dataset.seg === k); view(); };
-  for (const b of segs) { b.addEventListener("click", () => pick(b.dataset.seg)); b.parentElement.hidden = false; }
-  plist.querySelector(".find").hidden = false;
+  const pick = (k) => { seg = k; for (const b of bar.children) b.setAttribute("aria-pressed", b.dataset.seg === k); view(); };
+  const order = () => { const up = sort.classList.contains("up"), at = (r) => r.querySelector("time").dateTime; body.append(...[...body.rows].sort((a, b) => (at(a) < at(b) ? 1 : -1) * (up ? -1 : 1))); };
+  bar.addEventListener("click", (e) => { const b = e.target.closest("[data-seg]"); if (b) pick(b.dataset.seg); });
+  bar.hidden = false; plist.querySelector(".find").hidden = false;
   find.addEventListener("input", view);
-  sort.addEventListener("click", () => { const up = sort.classList.toggle("up"); const at = (r) => r.querySelector("time").dateTime; plist.querySelector("tbody").append(...rows.sort((a, b) => (at(a) < at(b) ? 1 : -1) * (up ? -1 : 1))); });
-  for (const m of plist.querySelectorAll(".menu")) m.addEventListener("beforetoggle", (e) => {
-    if (e.newState !== "open") return;
+  sort.addEventListener("click", () => { sort.classList.toggle("up"); order(); });
+  document.addEventListener("live:swap", () => { if (sort.classList.contains("up")) order(); pick(seg); });
+  plist.addEventListener("beforetoggle", (e) => {
+    const m = e.target;
+    if (e.newState !== "open" || !m.matches(".menu")) return;
     const b = m.previousElementSibling.getBoundingClientRect();
     m.style.top = `${Math.min(b.bottom + 4, innerHeight - 200)}px`; m.style.left = `${Math.max(8, b.right - 190)}px`;
-  });
+  }, true);
   addEventListener("scroll", () => plist.querySelector(".menu:popover-open")?.hidePopover(), { passive: true });
-  pick(rows.some((r) => r.dataset.on === "on") ? "on" : "all");
+  pick([...body.rows].some((r) => r.dataset.on === "on") ? "on" : "all");
 }
 
 // Ашылмалы мәзірлер (телефондағы және аккаунт): сілтеме басылса не сыртынан түртілсе жабылады.
@@ -329,5 +399,5 @@ for (const box of document.querySelectorAll("[data-gh]")) {
 { const sel = document.querySelector(".gh-link select"); sel?.addEventListener("change", () => { sel.form.elements.branch.placeholder = sel.selectedOptions[0].dataset.branch; }); }
 {
   const input = document.getElementById("f-find");
-  if (input) { input.parentElement.hidden = false; input.addEventListener("input", () => { const t = input.value.trim().toLowerCase(); for (const tr of document.querySelectorAll(".fs-list tbody tr")) tr.hidden = !tr.dataset.name.includes(t); }); }
+  if (input) { input.parentElement.hidden = false; document.addEventListener("live:swap", () => input.dispatchEvent(new Event("input"))); input.addEventListener("input", () => { const t = input.value.trim().toLowerCase(); for (const tr of document.querySelectorAll(".fs-list tbody tr")) tr.hidden = !tr.dataset.name.includes(t); }); }
 }
