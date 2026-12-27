@@ -262,3 +262,6 @@ tr.fresh td{background:#eef8f2}
 @keyframes fresh{from{background:#d9f2e4}}
 #projects .seg[hidden],#projects .find[hidden]{display:flex;visibility:hidden}
 .with span{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}.with .kz{border-radius:2px;box-shadow:0 0 0 1px #0000001a}
+
+/* Ұранның екі сөйлемі екі жолда тұрады, экран қандай болса да бөлінбейді. */
+.hero-in h1 span{display:block;white-space:nowrap}.hero-in h1{font-size:clamp(38px,4.75vw,58px);line-height:1.06}.hero-in .lead{max-width:34em;text-wrap:balance}@media(max-width:760px){.hero-in h1{font-size:clamp(25px,8.2vw,52px);line-height:1.1}}
