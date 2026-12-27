@@ -90,7 +90,7 @@ const OFFER: [string, string, string, boolean][] = [
 ];
 const soon = html`<span class="tag">Скоро</span>`;
 export const landing = () => html`
-<section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude</p><h1>Хостинг для проектов, созданных с Claude</h1>
+<section class="hero wrap"><p class="with">${claudeMark(18)}Работает вместе с Claude</p><h1>Облачная платформа для проектов, созданных с Claude</h1>
 <p class="lead">Опишите проект в чате Claude. Он напишет код и развернёт его на ${B}: с адресом, версиями, логами и статусом работы.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="/connect">Подключить Claude</a><small>${trial} бесплатно, карта не нужна</small></p>
 <div class="console" role="img" aria-label="Пример панели: список проектов со статусами и лог публикации">
@@ -116,10 +116,10 @@ ${GENERAL()}<p><a href="/faq">Все вопросы и ответы</a></p></div
 <section class="wrap band end"><h2>Разверните первый проект</h2><p>Подключение Claude делается один раз.</p><a class="btn big" href="/signup">Начать бесплатно</a></section><div class="wrap"><p class="legal">${B} является независимым сервисом. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div>`;
 
 /** Басты бетте де, FAQ-та да тұратын сұрақтар. */
-const GENERAL = () => html`<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше хостинг платный: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит хостинг ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
+const GENERAL = () => html`<details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше платно: тарифы видны в панели после регистрации${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
 <details><summary>Нужно ли отдельно платить за Claude?</summary><p>Начать можно с бесплатным аккаунтом Claude, но у него небольшие лимиты. Для частой работы может понадобиться платный тариф Claude. Его оплачивают напрямую компании Anthropic.</p></details>
-<details><summary>Что будет, если не продлить хостинг?</summary><p>Сайт остановится, но код сохранится. Его можно скачать архивом, а после оплаты сайт сразу заработает снова.</p></details>
-<details><summary>${B} связан с Anthropic?</summary><p>Нет. Мы независимый хостинг, а Claude разрабатывает компания Anthropic.</p></details>`;
+<details><summary>Что будет, если не продлить тариф?</summary><p>Сайт остановится, но код сохранится. Его можно скачать архивом, а после оплаты сайт сразу заработает снова.</p></details>
+<details><summary>${B} связан с Anthropic?</summary><p>Нет. Мы независимая платформа, а Claude разрабатывает компания Anthropic.</p></details>`;
 export const faqPage = (u: User | undefined) => html`<div class="faq-page"><h1>Вопросы и ответы</h1>
 <nav class="chips" aria-label="Темы"><a href="#start">Начало и оплата</a><a href="#claude">Claude</a><a href="#site">Мой сайт</a><a href="#data">Файлы и данные</a></nav>
 <section id="start"><h2>Начало и оплата</h2>${GENERAL()}
@@ -152,7 +152,7 @@ const field = (label: string, name: string, attrs: Html, hint?: string) => html`
 /** Claude ішінен келген адам қай қадамда тұрғанын көреді. */
 const fromClaude = (next: string) => next.startsWith("/connect/approve");
 const joinSteps = (now: 1 | 2) => html`<ol class="join" aria-label="Подключение Claude, шаг ${now} из 2"><li${now === 1 ? html` aria-current="step"` : html` class="done"`}>Аккаунт ${B}</li><li${now === 2 ? html` aria-current="step"` : ""}>Доступ для Claude</li></ol>`;
-export const registerPage = (v: Record<string, string>, next: string) => html`<div class="form-page">${fromClaude(next) && joinSteps(1)}<h1>Создать аккаунт</h1>${fromClaude(next) && html`<p>Claude почти подключён. Создайте аккаунт ${B}, в нём будут храниться ваши проекты.</p><p class="have">Уже есть аккаунт? <a class="btn line" href="/login?next=${encodeURIComponent(next)}">Войти</a></p>`}<p>${trial} бесплатно. Дальше хостинг платный, тарифы увидите в панели. Если не продлите, ничего не спишется, сайт просто остановится.</p>
+export const registerPage = (v: Record<string, string>, next: string) => html`<div class="form-page">${fromClaude(next) && joinSteps(1)}<h1>Создать аккаунт</h1>${fromClaude(next) && html`<p>Claude почти подключён. Создайте аккаунт ${B}, в нём будут храниться ваши проекты.</p><p class="have">Уже есть аккаунт? <a class="btn line" href="/login?next=${encodeURIComponent(next)}">Войти</a></p>`}<p>${trial} бесплатно. Дальше платно, тарифы увидите в панели. Если не продлите, ничего не спишется, сайт просто остановится.</p>
 <form method="post" action="/signup"><input type="hidden" name="next" value="${next}">
 ${field("Имя", "name", html`required maxlength="80" autocomplete="name" value="${v.name}"`)}
 ${field("Email", "email", html`required type="email" autocomplete="email" value="${v.email}"`)}
