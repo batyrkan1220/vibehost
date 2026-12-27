@@ -88,7 +88,8 @@ web.post("/report", limit(60, 5), form, async (req, res) => {
 });
 
 web.get("/signup", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Регистрация", V.registerPage({}, s(req.query.next)))));
-web.post("/signup", limit(60, 10), form, async (req, res) => {
+// Сабақта бүкіл аудитория бір Wi-Fi-дан тіркеледі, сондықтан IP шегі кең.
+web.post("/signup", limit(60, 80), form, async (req, res) => {
   const b = req.body ?? {};
   try {
     if (!b.terms) throw new UserError("Чтобы продолжить, примите условия");
@@ -101,7 +102,7 @@ web.post("/signup", limit(60, 10), form, async (req, res) => {
   }
 });
 web.get("/login", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Вход", V.loginPage("", s(req.query.next)))));
-web.post("/login", limit(15, 30), form, limit(15, 10, (r) => "e:" + s(r.body?.email).trim().toLowerCase()), async (req, res) => {
+web.post("/login", limit(15, 150), form, limit(15, 10, (r) => "e:" + s(r.body?.email).trim().toLowerCase()), async (req, res) => {
   const b = req.body ?? {};
   try {
     const u = await U.login(s(b.email), s(b.password));
