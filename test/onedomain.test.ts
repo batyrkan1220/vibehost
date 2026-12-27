@@ -23,7 +23,7 @@ test("Бір домен: платформа tap.test, сайттар аты.tap.
   await P.createProject(u.id, "gulder", "Гүлдер");
   await P.writeFiles(u.id, "gulder", [{ path: "index.html", data: Buffer.from("<h1>Гүлдер сайты</h1>") }]);
   await P.deploy(u.id, "gulder");
-  assert.match((await get("tap.test")).body, /Создавайте в Claude/);
+  assert.match((await get("tap.test")).body, /Создавайте в <em>Claude</);
   assert.match((await get("gulder.tap.test")).body, /Гүлдер сайты/);
   assert.equal((await get("www.tap.test")).headers.location, "https://tap.test/");
   assert.equal((await get("joq.tap.test")).status, 404);

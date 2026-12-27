@@ -338,3 +338,4 @@ h1{font-size:25px;line-height:31px}.wrap{padding-inline:max(16px,env(safe-area-i
 @media(prefers-reduced-motion:no-preference){.ideas .beat{animation:beat 2s ease-in-out infinite}}
 .launch{display:flex;align-items:center;justify-content:space-between;gap:16px 32px;margin-top:20px;padding:24px;background:#fafafa;border:1px solid #e4e4e7;border-radius:16px}.launch h3{margin:0 0 2px;font-size:19px;line-height:26px;letter-spacing:-.025em}.launch p{margin:0;font-size:14.5px;line-height:21px;color:#71717a}.launch .btn{flex:none;height:46px;padding-inline:22px!important;font-size:15.5px}
 @media(max-width:1000px){.ideas{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.ideas{grid-template-columns:minmax(0,1fr);gap:16px}.launch{flex-direction:column;align-items:stretch;padding:20px}}
+.hero-in h1 em{font-style:normal;color:#d97757}
