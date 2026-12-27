@@ -64,16 +64,38 @@ if (tour) {
   }
 }
 
-// Беттің ішіндегі сілтеме (#access) орнына жеткен соң адрестен белгіні аламыз. Әйтпесе телефонда бетті тартып жаңартқанда
-// браузер сол белгіге қайта секіріп, адамды төмен лақтырады. Біртіндеп жылжу да тек адам басқанда ғана қосылады.
+// Беттің ішіндегі сілтеме (#access) адреске белгі қалдырмайды: әйтпесе телефонда бетті жаңартқанда браузер сол белгіге
+// қайта секіреді. Басты бет жаңартылса, әрқашан төбесінен ашылады: браузер ескі орнын не белгіні өзі қайтарса да, жоғары
+// шығарамыз (адам саусағын тигізгенше). Белгі тек сайт ішіндегі сілтемені басып келгенде ғана істейді.
 {
-  const root = document.documentElement, marked = () => location.hash.length > 1 && location.hash !== "#new";
+  const root = document.documentElement, home = location.pathname === "/", nav = performance.getEntriesByType("navigation")[0]?.type;
+  const marked = () => location.hash.length > 1 && location.hash !== "#new";
   const clean = () => { if (marked()) history.replaceState(history.state, "", location.pathname + location.search); };
+  const box = (f) => { try { return f(sessionStorage); } catch { return null; } };
   let timer;
   const later = () => { clearTimeout(timer); timer = setTimeout(() => { clean(); root.classList.remove("soft"); }, 1200); };
-  if (marked() && performance.getEntriesByType("navigation")[0]?.type === "reload") { history.scrollRestoration = "manual"; clean(); addEventListener("load", () => setTimeout(() => { scrollTo(0, 0); history.scrollRestoration = "auto"; }, 60), { once: true }); }
-  else if (marked()) addEventListener("load", later, { once: true });
-  addEventListener("click", (e) => { if (e.target.closest?.('a[href*="#"]')) { root.classList.add("soft"); later(); } }, true);
+  const jump = box((s) => { const j = s.getItem("jump"); s.removeItem("jump"); return j; }) === location.hash;
+  if (home ? nav !== "back_forward" && !(marked() && jump) : marked() && nav === "reload") {
+    history.scrollRestoration = "manual"; clean();
+    let free = false;
+    const up = () => { if (!free && scrollY > 0) scrollTo({ top: 0, behavior: "instant" }); };
+    const end = () => { free = true; removeEventListener("scroll", up); };
+    for (const t of ["touchstart", "pointerdown", "wheel", "keydown"]) addEventListener(t, end, { once: true, passive: true, capture: true });
+    addEventListener("scroll", up, { passive: true }); up();
+    addEventListener("load", () => { up(); setTimeout(up, 60); setTimeout(up, 400); setTimeout(end, 1200); }, { once: true });
+  } else if (marked()) addEventListener("load", later, { once: true });
+  if (home) history.scrollRestoration = "manual";
+  addEventListener("click", (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || a.origin !== location.origin) return;
+    const here = a.pathname + a.search === location.pathname + location.search;
+    // Басқа бетке кетерде орнын сақтаймыз: «Артқа» басса, сол жеріне қайтады.
+    if (!here || !a.hash) { history.scrollRestoration = "auto"; if (a.hash) box((s) => s.setItem("jump", a.hash)); return; }
+    if (a.hash === "#new") return;
+    root.classList.add("soft"); later();
+    const to = document.getElementById(a.hash.slice(1));
+    if (to && !a.classList.contains("skip")) { e.preventDefault(); to.scrollIntoView(); }
+  }, true);
   addEventListener("hashchange", later);
 }
 
