@@ -69,8 +69,9 @@ async function buildServer(user: User): Promise<McpServer> {
   s.registerTool("list_projects", { title: "Список проектов", description: "Показывает все проекты пользователя, их ссылки и состояние.", inputSchema: {}, annotations: ro }, () =>
     run(async () => {
       const list = await P.listProjects(uid);
-      if (!list.length) return "Проектов пока нет. Создай первый через create_project.";
-      return list.map((p) => {
+      const who = `Аккаунт ${config.brand}: ${user.email}\n`;
+      if (!list.length) return who + "Проектов пока нет. Создай первый через create_project.";
+      return who + list.map((p) => {
         const url = p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug);
         return `${p.slug} | ${p.title} | ${p.blocked ? "заблокирован" : p.number ? `v${p.number}, ${fmtDate(p.deployed_at!)}, ${url}` : "не опубликован"}`;
       }).join("\n");

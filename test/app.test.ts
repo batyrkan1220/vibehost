@@ -284,3 +284,27 @@ test("ескі нұсқалар шектеледі", async () => {
   const v = await P.listVersions((await P.getProject(u.id, "vers")).id);
   assert.deepEqual([v.length, v[0]!.number, v.at(-1)!.number], [10, 12, 3]);
 });
+
+test("екі клиент қатар жұмыс істесе де, жобалары араласпайды", async () => {
+  const a = await signup(), b = await signup();
+  const A = await mcp(a.cookie), B = await mcp(b.cookie);
+  // Екеуі бір мезетте, бір сервер арқылы жасайды.
+  const made = await Promise.all([A.call("create_project", { slug: "aigul-shop", title: "Айгүл" }), B.call("create_project", { slug: "batyr-shop", title: "Батыр" }),
+    ...Array.from({ length: 10 }, (_, i) => (i % 2 ? A : B).call("list_projects"))]);
+  assert.ok(made.every((r) => !r.err));
+  await Promise.all([A.call("write_files", { project: "aigul-shop", files: [{ path: "index.html", content: "<h1>AIGUL-SECRET</h1>" }] }), B.call("write_files", { project: "batyr-shop", files: [{ path: "index.html", content: "<h1>BATYR</h1>" }] })]);
+  const owner = async (slug: string) => (await one("select user_id from projects where slug=$1", [slug])).user_id;
+  assert.equal(await owner("aigul-shop"), a.id);
+  assert.equal(await owner("batyr-shop"), b.id);
+  const la = (await A.call("list_projects")).text, lb = (await B.call("list_projects")).text;
+  assert.ok(la.includes(a.email) && la.includes("aigul-shop") && !la.includes("batyr-shop"));
+  assert.ok(lb.includes(b.email) && lb.includes("batyr-shop") && !lb.includes("aigul-shop"));
+  // Батыр Айгүлдің жобасының атын біледі және барлық командамен көреді.
+  const p = { project: "aigul-shop" };
+  for (const [name, args] of Object.entries({ write_files: { ...p, files: [{ path: "index.html", content: "ұрланды" }] }, edit_file: { ...p, path: "index.html", old_text: "AIGUL", new_text: "X" }, delete_files: { ...p, paths: ["index.html"] }, list_files: p, read_file: { ...p, path: "index.html" }, deploy: p, rollback: p, create_project: { slug: "aigul-shop", title: "x" } })) {
+    const r = await B.call(name, args);
+    assert.ok(r.err && !r.text.includes("AIGUL-SECRET"), `${name}: ${r.text}`);
+  }
+  for (const u of ["", "/zip"]) assert.equal((await raw(`/projects/aigul-shop${u}`, { headers: { cookie: b.cookie } })).status, 400);
+  assert.match((await A.call("read_file", { ...p, path: "index.html" })).text, /AIGUL-SECRET/);
+});

@@ -183,7 +183,7 @@ ${config.appsEnabled && html`<div><dt>«Сохраняй заказы в баз�
 <details><summary>Я работаю в Claude Code</summary><p>Выполните команду, затем введите /mcp и войдите:</p>${copyBox(`claude mcp add --transport http ${B.toLowerCase().replace(/[^a-z0-9]+/g, "-")} ${config.mcpUrl.href}`)}</details></section>
 ${connected && html`<form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn line">Отключить Claude</button></form>`}</div>`;
 
-export const approvePage = (u: User, id: string, client: string, host: string) => html`<div class="form-page"><h1>Подключить ${client}?</h1><p>Приложение просит доступ к проектам аккаунта ${u.email}. Оно сможет:</p>
+export const approvePage = (u: User, id: string, client: string, host: string) => html`<div class="form-page"><h1>Подключить ${client}?</h1><p>Вы вошли как <b>${u.email}</b>. Все сайты, созданные в этом Claude, попадут в этот аккаунт. Приложение просит доступ к его проектам. Оно сможет:</p>
 <ul><li>видеть ваши проекты и файлы;</li><li>создавать проекты и менять файлы;</li><li>публиковать сайты в интернете.</li></ul><p>Доступа к оплате, доменам и паролю у него не будет. После разрешения откроется <b>${host}</b>.</p>
 <form method="post" action="/connect/approve" class="row"><input type="hidden" name="id" value="${id}"><button class="btn big" name="answer" value="yes">Разрешить</button><button class="btn big line" name="answer" value="no">Отказать</button></form></div>`;
 
