@@ -102,6 +102,8 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
   assert.equal((await post("/login", { email: "aigul@test.kz", password: "қате" })).status, 400);
   assert.equal((await post("/logout", {}, cookieOf(ok), "https://evil.example")).status, 403);
   assert.equal((await raw("/logout", { method: "POST", headers: { cookie: cookieOf(ok) } })).status, 403);
+  assert.equal((await post("/logout", { to: "login" })).headers.location, "/login"); assert.equal((await post("/logout", {})).headers.location, "/");
+  assert.equal((await post("/logout", { to: "https://evil.example" })).headers.location, "/");
   const next = await post("/login", { email: "aigul@test.kz", password: "password1", next: "//evil.example/x" });
   assert.equal(next.headers.location, "/dashboard");
   for (const p of ["/", "/signup", "/terms"]) assert.ok(!/₸|тенге/.test((await raw(p)).body), "ашық бетте баға жазылмайды: " + p);

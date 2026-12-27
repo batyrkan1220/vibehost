@@ -103,7 +103,7 @@ web.post("/login", limit(15, 30), form, limit(15, 10, (r) => "e:" + s(r.body?.em
     page(req, res, "Вход", V.loginPage(s(b.email), s(b.next)), { status: 400, flash: { kind: "err", text: e.message } });
   }
 });
-web.post("/logout", async (req, res) => { await U.endSession(req, res); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });
+web.post("/logout", form, async (req, res) => { await U.endSession(req, res); res.redirect(303, req.body?.to === "login" ? "/login" : "/"); });
 web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.resetPage(s(req.query.token))));
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
