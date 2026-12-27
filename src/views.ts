@@ -265,7 +265,7 @@ const guide = (u: User | undefined) => html`<section class="guide"><div class="g
 <li data-at="0"><b>Нажмите «Добавить ${B} в Claude»</b><span>Кнопка ниже. Откроется Claude, адрес уже заполнен</span></li>
 <li data-at="2.7"><b>Подтвердите добавление</b><span>«Продолжить», затем «Подтвердить и добавить». Адрес должен быть ${config.mcpUrl.host}</span></li>
 <li data-at="9.3"><b>Нажмите «Подключить»</b><span>Чёрная кнопка справа вверху. Без неё плагин останется «Не подключено»</span></li>
-<li data-at="12.3"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? `Откроется ${B}, нажмите «Разрешить»` : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
+<li data-at="12.3"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? `Вы уже вошли в ${B}, поэтому сразу нажмите «Разрешить»` : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
 <li data-at="18.7"><b>Напишите, что нужно создать</b><span>Нажмите «Попробовать в чате». Claude сделает проект и пришлёт ссылку</span></li></ol>
 <p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a></p></div>
 <div class="guide-film"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.jpg")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 30 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure>
