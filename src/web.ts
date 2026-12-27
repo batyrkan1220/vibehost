@@ -54,7 +54,7 @@ const OK: Record<string, string> = {
   asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
-  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
+  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Сервисы проекта сейчас перезапустятся.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
 };
 const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/login?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
 const admin = (req: Request, res: Response, next: NextFunction) => (req.user?.is_admin ? next() : void page(req, res, "Страница не найдена", V.errorPage("Страница не найдена", "Проверьте адрес."), { status: 404 }));
@@ -130,8 +130,8 @@ web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   if (["visits", "logs"].includes(s(req.query.tab))) await flushVisits();
   const lf = logFilter(req);
-  const [stats, files, versions, domains, services, used, pending, events] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
-  page(req, res, p.title, V.projectPage({ p, stats, logs: req.query.tab === "logs" ? await readLogs(p.id, lf) : [], logFilter: lf, files, versions, domains, services, pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
+  const [stats, files, versions, domains, services, env, used, pending, events] = await Promise.all([visits(p.id), P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p)]);
+  page(req, res, p.title, V.projectPage({ p, stats, logs: req.query.tab === "logs" ? await readLogs(p.id, lf) : [], logFilter: lf, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab: s(req.query.tab), stamp: await stamp(req.user!) }));
 });
 const logFilter = (req: Request): LogFilter => (Object.hasOwn(LOG_FILTERS, s(req.query.show)) ? (s(req.query.show) as LogFilter) : "all");
 web.get("/projects/:slug/logs", authed, limit(1, 90, (r) => "logs:" + uid(r)), async (req, res) => {
@@ -165,15 +165,13 @@ web.get("/projects/:slug/services/:name", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   const x = await S.getService(p, svc(req));
   const code = S.isCode(x.type);
-  const [builds, env, runs, logs, backups] = await Promise.all([code ? S.listBuilds(x.id) : [], code ? S.envKeys(x.id) : [], x.type === "cron" ? S.listRuns(x.id) : [], code ? S.runtimeLogs(x) : "", x.type === "postgres" ? backupsOf(x.id) : []]);
-  page(req, res, x.name, V.servicePage(p, x, { builds, env, runs, logs, backups }));
+  const [builds, runs, logs, backups] = await Promise.all([code ? S.listBuilds(x.id) : [], x.type === "cron" ? S.listRuns(x.id) : [], code ? S.runtimeLogs(x) : "", x.type === "postgres" ? backupsOf(x.id) : []]);
+  page(req, res, x.name, V.servicePage(p, x, { builds, runs, logs, backups }));
 });
 const act = (path: string, ok: string, fn: (req: Request) => Promise<unknown>, needPaid = true) =>
   web.post(`/projects/:slug/services/:name/${path}`, authed, ...(needPaid ? [paidOnly] : []), form, async (req, res) => { await fn(req); res.redirect(303, `${svcPath(req)}?ok=${ok}`); });
 act("deploy", "building", (r) => S.deployService(uid(r), slugOf(r), svc(r)));
 act("settings", "saved", (r) => S.updateService(uid(r), slugOf(r), svc(r), { start: s(r.body?.start), ...(r.body?.schedule !== undefined && { schedule: s(r.body.schedule) }) }));
-act("env", "saved", (r) => S.setEnv(uid(r), slugOf(r), svc(r), s(r.body?.key), s(r.body?.value)));
-act("env/delete", "saved", (r) => S.deleteEnv(uid(r), slugOf(r), svc(r), s(r.body?.key)));
 act("restart", "saved", (r) => S.restart(uid(r), slugOf(r), svc(r)));
 act("run", "started", (r) => S.runCronNow(uid(r), slugOf(r), svc(r)));
 act("rollback", "saved", (r) => S.rollbackService(uid(r), slugOf(r), svc(r), Number(r.body?.number) || 0));
@@ -190,6 +188,25 @@ web.get("/projects/:slug/services/:name/backups/:file", authed, limit(10, 20), a
   if (x.type !== "postgres" || !(await backupsOf(x.id)).includes(f)) throw new UserError("Копия не найдена");
   res.set("Content-Disposition", `attachment; filename="${x.name}-${f}"`).type("application/octet-stream");
   createReadStream(join(config.clientBackupsDir, x.id, f)).on("error", () => res.destroy()).pipe(res);
+});
+/* ---------- Айнымалылар ---------- */
+const list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(s);
+web.post("/projects/:slug/env", authed, paidOnly, express.urlencoded({ extended: false, limit: "600kb" }), async (req, res) => {
+  const b = (req.body ?? {}) as Record<string, unknown>, values = list(b.value);
+  const kept = list(b.old_value);
+  const set: [string, string][] = list(b.key).map((k, n) => [k, values[n] ?? ""]);
+  // Ескі айнымалының бос өрісі «өзгертпеу» дегенді білдіреді.
+  list(b.old_key).forEach((k, n) => { if (kept[n]?.trim()) set.push([k, kept[n]]); });
+  const changed = await S.saveEnv(uid(req), slugOf(req), { set, remove: list(b.remove), file: s(b.file) });
+  res.redirect(303, `/projects/${slugOf(req)}?tab=env&ok=${changed.length ? "env" : "env_same"}`);
+});
+web.post("/projects/:slug/env/value", authed, limit(1, 60, (r) => "env:" + uid(r)), form, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req));
+  res.json({ value: await S.readEnv(p.id, s(req.body?.key)) });
+});
+web.get("/projects/:slug/env", authed, limit(1, 20, (r) => "envfile:" + uid(r)), async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req));
+  res.set("Content-Disposition", `attachment; filename="${p.slug}.env"`).type("text/plain").send(S.envFile(await S.allEnv(p.id)));
 });
 web.post("/projects/:slug/rename", authed, form, async (req, res) => { await P.updateProject(uid(req), slugOf(req), { title: s(req.body?.title) }); res.redirect(303, `/projects/${slugOf(req)}?tab=settings&ok=saved_name`); });
 web.post("/projects/:slug/pause", authed, form, async (req, res) => {

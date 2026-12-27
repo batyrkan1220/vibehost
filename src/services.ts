@@ -1,10 +1,11 @@
+import { parseEnv } from "node:util";
 import type { PoolClient } from "pg";
 import { config } from "./config.js";
 import { parseCron } from "./cron.js";
 import { log } from "./logs.js";
 import { audit, one, q, tx } from "./db.js";
 import { lockProject, SERVICE_DIR, type Project } from "./projects.js";
-import { derive, seal } from "./secrets.js";
+import { derive, open, seal } from "./secrets.js";
 import { UserError } from "./util.js";
 
 export const TYPES = {
@@ -112,20 +113,57 @@ export const deleteService = (userId: string, slug: string, name: string) =>
   });
 
 const ENV_BLOCKED = /^(PATH|HOME|PORT|HOSTNAME|DOCKER_.*|LD_.*|BUILDKIT_.*|COMPOSE_.*|DATABASE_URL|REDIS_URL|APP_SECRET)$/;
-export const setEnv = (userId: string, slug: string, name: string, key: string, value: string) =>
-  change(userId, slug, name, async (s, c) => {
-    if (!isCode(s.type)) throw new UserError("Переменные задаются только для сервисов с кодом");
-    const k = key.trim();
-    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(k)) throw new UserError("Имя переменной: заглавные латинские буквы, цифры и _. Пример: BOT_TOKEN");
+const MAX_ENV = 50;
+/** Мәндер шифрлы жатады. Тек иесі «көрсету» басқанда ғана ашылады, Claude-қа ешқашан берілмейді. */
+export const listEnv = (projectId: string) => q<{ key: string; updated_at: Date }>("select key, updated_at from project_env where project_id = $1 order by key", [projectId]);
+export async function readEnv(projectId: string, key: string): Promise<string> {
+  const r = await one("select value from project_env where project_id = $1 and key = $2", [projectId, key]);
+  if (!r) throw new UserError("Такой переменной нет");
+  return open(r.value);
+}
+export const allEnv = async (projectId: string): Promise<Record<string, string>> =>
+  Object.fromEntries((await q("select key, value from project_env where project_id = $1 order by key", [projectId])).map((r) => [r.key, open(r.value)]));
+
+/** .env файлының мәтіні. Тырнақша мәннің ішінде жоғы таңдалады, сонда кері оқығанда өзгермейді. */
+export const envFile = (env: Record<string, string>) => Object.entries(env).map(([k, v]) => {
+  const quote = /^[\w.:/@+,=-]*$/.test(v) ? "" : (["'", "`", '"'].find((c) => !v.includes(c)) ?? "'");
+  return `${k}=${quote}${v}${quote}\n`;
+}).join("");
+
+/** Барлық өзгерісті бірден сақтайды: сервистер бір-ақ рет қайта қосылады. Өзгерген атауларды қайтарады. */
+export async function saveEnv(userId: string, slug: string, i: { set: [string, string][]; remove: string[]; file: string }): Promise<string[]> {
+  needApps();
+  const next = new Map<string, string>();
+  // Дайын .env ішінде платформа өзі беретін атаулар жиі болады: оларды үнсіз өткіземіз.
+  for (const [k, v] of Object.entries(parseEnv(i.file.replace(/\r\n?/g, "\n")))) if (v && !ENV_BLOCKED.test(k)) next.set(k, v);
+  for (const [key, value] of i.set) {
+    const k = key.trim(), v = value.replace(/\r\n?/g, "\n").trim();
+    if (!k && !v) continue;
+    if (!k) throw new UserError("Напишите имя переменной, например BOT_TOKEN");
+    if (!v) throw new UserError(`Напишите значение для ${k}`);
     if (ENV_BLOCKED.test(k)) throw new UserError(`${k} задаёт сама платформа, выберите другое имя`);
-    if (!value || value.length > 8000 || value.includes("\0")) throw new UserError("Значение пустое или слишком длинное");
-    if ((await q("select key from service_env where service_id = $1 and key <> $2", [s.id, k], c)).length >= 50) throw new UserError("Можно задать до 50 переменных");
-    await q("insert into service_env values ($1,$2,$3) on conflict (service_id, key) do update set value = excluded.value", [s.id, k, seal(value)], c);
-    await q("update services set config_rev = config_rev + 1 where id = $1", [s.id], c);
+    next.set(k, v);
+  }
+  if (i.file.trim() && !next.size) throw new UserError("В тексте нет новых переменных. Каждая пишется с новой строки: BOT_TOKEN=значение");
+  for (const [k, v] of next) {
+    if (!/^[A-Z][A-Z0-9_]{0,63}$/.test(k)) throw new UserError(`Имя ${k.slice(0, 64)} не подходит. Нужны заглавные латинские буквы, цифры и _. Пример: BOT_TOKEN`);
+    if (v.length > 8000 || v.includes("\0")) throw new UserError(`Значение ${k} слишком длинное`);
+  }
+  return tx(async (c) => {
+    const p = await lockProject(userId, slug, c);
+    const old = new Map((await q("select key, value from project_env where project_id = $1", [p.id], c)).map((r) => [r.key as string, open(r.value)]));
+    const gone = i.remove.filter((k) => old.has(k) && !next.has(k)), put = [...next].filter(([k, v]) => old.get(k) !== v);
+    if (old.size - gone.length + put.filter(([k]) => !old.has(k)).length > MAX_ENV) throw new UserError(`Можно задать до ${MAX_ENV} переменных`);
+    if (gone.length) await q("delete from project_env where project_id = $1 and key = any($2)", [p.id, gone], c);
+    for (const [k, v] of put) await q("insert into project_env (project_id, key, value) values ($1,$2,$3) on conflict (project_id, key) do update set value = excluded.value, updated_at = now()", [p.id, k, seal(v)], c);
+    if (gone.length + put.length) {
+      await touchCode(p.id, c);
+      if (put.length) await log(p.id, "info", `Переменные сохранены: ${put.map(([k]) => k).join(", ")}`, c);
+      if (gone.length) await log(p.id, "info", `Переменные удалены: ${gone.join(", ")}`, c);
+    }
+    return [...put.map(([k]) => k), ...gone];
   });
-export const deleteEnv = (userId: string, slug: string, name: string, key: string) =>
-  change(userId, slug, name, async (s, c) => { await q("delete from service_env where service_id = $1 and key = $2", [s.id, key], c); await q("update services set config_rev = config_rev + 1 where id = $1", [s.id], c); });
-export const envKeys = async (serviceId: string) => (await q("select key from service_env where service_id = $1 order by key", [serviceId])).map((r) => r.key as string);
+}
 
 /** Файлдардың дәл қазіргі көшірмесін алып, кезекке қояды. Жинауды runner орындайды. */
 export async function deployService(userId: string, slug: string, name: string): Promise<string> {

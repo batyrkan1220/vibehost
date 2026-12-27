@@ -166,3 +166,43 @@ if (list) {
   document.fonts?.ready.then(bottom);
   setInterval(load, 3000);
 }
+
+// Айнымалылар: мән тек басқанда серверден алынады, жасырғанда беттен өшеді.
+const envBox = document.querySelector("[data-env]");
+if (envBox) {
+  const status = document.getElementById("env-status");
+  const value = async (key) => {
+    const r = await fetch(envBox.dataset.env, { method: "POST", body: new URLSearchParams({ key }) });
+    if (!r.ok) throw new Error();
+    return (await r.json()).value;
+  };
+  const show = async (b, on) => {
+    const cell = b.closest(".env-row").querySelector(".val");
+    cell.textContent = on ? await value(b.dataset.envShow) : "••••••••••••";
+    cell.toggleAttribute("data-hidden", !on); b.setAttribute("aria-pressed", on); b.title = on ? "Скрыть" : "Показать";
+  };
+  envBox.addEventListener("click", async (e) => {
+    const eye = e.target.closest("[data-env-show]"), copy = e.target.closest("[data-env-copy]");
+    try {
+      if (eye) await show(eye, eye.getAttribute("aria-pressed") !== "true");
+      if (copy) {
+        // Safari буферге жазуды тек басқан сәтте рұқсат етеді, сондықтан мән уәде түрінде беріледі.
+        const text = value(copy.dataset.envCopy).then((v) => new Blob([v], { type: "text/plain" }));
+        text.catch(() => {});
+        try { await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]); status.textContent = "Скопировано"; copy.classList.add("done"); setTimeout(() => copy.classList.remove("done"), 1500); }
+        catch { await show(copy.parentElement.querySelector("[data-env-show]"), true); }
+      }
+    } catch { status.classList.remove("sr"); status.textContent = "Не получилось. Обновите страницу и попробуйте ещё раз."; }
+  });
+}
+const envAdd = document.getElementById("env-add");
+if (envAdd) {
+  const box = document.getElementById("env-new");
+  envAdd.hidden = false;
+  envAdd.addEventListener("click", () => {
+    const row = box.lastElementChild.cloneNode(true);
+    for (const f of row.querySelectorAll("input, textarea")) f.value = "";
+    box.append(row); row.querySelector("input").focus();
+  });
+  document.getElementById("env-form").addEventListener("input", (e) => { if (e.target.name === "key") e.target.value = e.target.value.toUpperCase().replace(/[\s-]/g, "_"); });
+}

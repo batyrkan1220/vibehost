@@ -72,7 +72,7 @@ async function openNet(projectId: string): Promise<string> {
 /* ---------- Айнымалылар ---------- */
 async function envFor(s: Row): Promise<Record<string, string>> {
   const env: Record<string, string> = { NODE_ENV: "production", PYTHONUNBUFFERED: "1", PORT: String(PORT), HOME: "/tmp", APP_SECRET: derive("app:" + s.project_id), PUBLIC_URL: config.sitesUrl(s.slug) };
-  for (const r of await q("select key, value from service_env where service_id = $1", [s.id])) env[r.key] = open(r.value);
+  for (const r of await q("select key, value from project_env where project_id = $1", [s.project_id])) env[r.key] = open(r.value);
   for (const d of await q<Service>("select * from services where project_id = $1 and type in ('postgres','keyvalue')", [s.project_id])) {
     if (d.type === "postgres") env.DATABASE_URL = databaseUrl(d); else env.REDIS_URL = redisUrl(d);
   }

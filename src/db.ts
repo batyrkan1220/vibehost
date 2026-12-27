@@ -248,6 +248,10 @@ const migrations: string[] = [
   `create table logs (id bigint generated always as identity primary key, project_id bigint not null references projects on delete cascade, at timestamptz not null default now(), kind text not null, text text not null);
   create index on logs (project_id, id);
   insert into logs (project_id, at, kind, text) select project_id, created_at, 'ok', 'Опубликована версия ' || number || case when note = '' then '' else ': ' || note end from versions order by created_at;`,
+  // Айнымалылар енді бүкіл жобаға ортақ: бот пен серверге бір токенді екі рет жазудың қажеті жоқ.
+  `create table project_env (project_id bigint not null references projects on delete cascade, key text not null, value text not null, updated_at timestamptz not null default now(), primary key (project_id, key));
+  insert into project_env (project_id, key, value) select distinct on (s.project_id, e.key) s.project_id, e.key, e.value from service_env e join services s on s.id = e.service_id order by s.project_id, e.key, e.service_id;
+  drop table service_env;`,
 ];
 
 export async function migrate(): Promise<void> {

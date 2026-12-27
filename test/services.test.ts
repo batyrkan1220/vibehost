@@ -1,3 +1,4 @@
+import { parseEnv } from "node:util";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
@@ -96,14 +97,28 @@ test("айнымалылар мен база қосылуы қызметті ж�
   await P.createProject(u.id, "envs", "");
   const s = await S.createService(u.id, "envs", { name: "bot", type: "worker", runtime: "python", start: "python bot.py" });
   const rev = async () => (await one("select config_rev from services where id = $1", [s.id])).config_rev;
-  await S.setEnv(u.id, "envs", "bot", "BOT_TOKEN", "123:abc");
+  const pid = s.project_id, set = (...a: [string, string][]) => S.saveEnv(u.id, "envs", { set: a, remove: [], file: "" });
+  assert.deepEqual(await set(["BOT_TOKEN", " 123:abc\r\n"], ["", ""]), ["BOT_TOKEN"]);
   assert.equal(await rev(), 2);
-  assert.ok(!(await one("select value from service_env")).value.includes("abc"));
-  for (const k of ["PATH", "DATABASE_URL", "DOCKER_HOST", "LD_PRELOAD", "a", "A-B"]) await assert.rejects(S.setEnv(u.id, "envs", "bot", k, "x"), Error, k);
-  await assert.rejects(S.setEnv(thief.id, "envs", "bot", "X", "y"), /не найден/);
+  assert.ok(!(await one("select value from project_env")).value.includes("abc"));
+  assert.equal(await S.readEnv(pid, "BOT_TOKEN"), "123:abc");
+  assert.deepEqual(await set(["BOT_TOKEN", "123:abc"]), []);
+  assert.equal(await rev(), 2, "өзгермесе, қайта қосылмайды");
+  for (const k of ["PATH", "DATABASE_URL", "DOCKER_HOST", "LD_PRELOAD", "a", "A-B", ""]) await assert.rejects(set([k, "x"]), Error, k);
+  await assert.rejects(set(["EMPTY", ""]), /значение/);
+  await assert.rejects(S.saveEnv(thief.id, "envs", { set: [["X", "y"]], remove: [], file: "" }), /не найден/);
+  // .env файлы: платформа атаулары өткізіледі, күрделі мәндер жүктеп алып қайта салғанда өзгермейді
+  const file = `# ескерту\nPORT=3000\nDATABASE_URL=x\nexport PAY_KEY="a b#c"\r\nPEM="-----BEGIN\nqq==\n-----END"\n`;
+  assert.deepEqual((await S.saveEnv(u.id, "envs", { set: [["JSON", `{"a":"it's"}`]], remove: ["BOT_TOKEN"], file })).sort(), ["BOT_TOKEN", "JSON", "PAY_KEY", "PEM"]);
+  assert.equal(await rev(), 3, "бірнеше өзгеріс, бір қайта қосу");
+  const all = await S.allEnv(pid);
+  assert.deepEqual(all, { JSON: `{"a":"it's"}`, PAY_KEY: "a b#c", PEM: "-----BEGIN\nqq==\n-----END" });
+  assert.deepEqual({ ...parseEnv(S.envFile(all)) }, all);
+  assert.ok(!(await q("select text from logs where project_id = $1", [pid])).some((r) => /123:abc|a b#c|BEGIN/.test(r.text)), "мәндер логқа түспейді");
+  await assert.rejects(set(...Array.from({ length: 48 }, (_, n): [string, string] => [`K${n}`, "1"])), /до 50/);
   await assert.rejects(S.deleteService(thief.id, "envs", "bot"), /не найден/);
   const db = await S.createService(u.id, "envs", { name: "db", type: "postgres" });
-  assert.equal(await rev(), 3);
+  assert.equal(await rev(), 4);
   assert.match(S.databaseUrl(db), /^postgres:\/\/app:[0-9a-f]{40}@db:5432\/app$/);
   await P.deleteProject(u.id, "envs");
   assert.deepEqual((await q("select type from tombstones where service_id in ($1,$2) order by type", [s.id, db.id])).map((r) => r.type), ["postgres", "worker"]);

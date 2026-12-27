@@ -39,7 +39,7 @@ const apps = (mb: number, used: number) => `
 - Платформа сама задаёт DATABASE_URL (без SSL), REDIS_URL, APP_SECRET (постоянный секрет проекта для подписи сессий) и PUBLIC_URL. Не проси их у пользователя.
 - Таблицы создавай при запуске через create table if not exists. Прямого доступа к базе снаружи нет.
 - Диск только для чтения, кроме /tmp (64 МБ, очищается). Данные храни в Postgres, SQLite не подойдёт. На сервис 256 МБ памяти.
-- Токены и ключи (BOT_TOKEN и подобные) никогда не пиши в файлы и не проси прислать в чат. Пользователь вводит их сам: панель, проект, сервис, раздел «Переменные». Попроси сделать это до deploy_service, иначе сервис не запустится.
+- Токены и ключи (BOT_TOKEN и подобные) никогда не пиши в файлы и не проси прислать в чат. Пользователь вводит их сам: ${config.origin}/projects/<проект>?tab=env. Они общие для всех сервисов проекта, значения тебе не видны. Попроси сделать это до deploy_service, иначе сервис не запустится.
 - Адрес сервиса: https://<сервис>--<проект>.${config.sitesDomain}. Если в проекте есть статический сайт, то на его адресе путь /api/... тоже ведёт в web-сервис, CORS не нужен. Если статического сайта нет, главный адрес проекта открывает web-сервис.
 - Пароли пользователей хешируй (в Node: crypto.scrypt), запросы к базе только с параметрами, формы проверяй на сервере.`;
 
@@ -165,8 +165,8 @@ async function describe(p: P.Project, s: S.Service, withLogs: boolean): Promise<
   if (s.type === "cron") lines.push(`Расписание: ${s.schedule}`);
   if (s.detail) lines.push(s.detail);
   if (!withLogs || !S.isCode(s.type)) return lines.join("\n");
-  const [builds, env] = [await S.listBuilds(s.id), await S.envKeys(s.id)];
-  lines.push(`Команда запуска: ${s.start_cmd}`, `Переменные пользователя: ${env.join(", ") || "нет"}`);
+  const [builds, env] = [await S.listBuilds(s.id), (await S.listEnv(s.project_id)).map((e) => e.key)];
+  lines.push(`Команда запуска: ${s.start_cmd}`, `Переменные проекта: ${env.join(", ") || "нет"}`);
   if (builds[0]) lines.push(`Публикация №${builds[0].number}: ${builds[0].status}`, ...(builds[0].status === "failed" ? [builds[0].log.slice(-5000)] : []));
   if (s.type === "cron") for (const r of (await S.listRuns(s.id)).slice(0, 3)) lines.push(`Запуск ${r.scheduled_at.toISOString()}: ${r.status}\n${r.log.slice(-1500)}`);
   else lines.push(`Последние записи журнала:\n${(await S.runtimeLogs(s)).slice(-5000) || "пусто"}`);
