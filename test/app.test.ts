@@ -388,7 +388,7 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   assert.doesNotMatch(p, /неопубликованные/); assert.match(p, /файлы: добавлено 1, изменено 1, удалено 1/); assert.match(p, /через Claude/); assert.match(p, /На сайте/); assert.match(p, /<code>v2<\/code>/); assert.match(p, /name="number" value="1"/);
   const v2 = (await get("/projects/kab/deploys/2")).body;
   assert.match(v2, /Логи публикации[^]*начинаем публикацию «Новая цена»[^]*Версия 2 опубликована/); assert.ok(!v2.includes("Удалено файлов: 1. old.js")); assert.match(v2, /\+ new\.js/); assert.match(v2, /~ index\.html/); assert.match(v2, /- old\.js/); assert.ok(!v2.includes("a.css"));
-  assert.match((await get("/projects/kab/deploys/1")).body, /Вернуть эту версию/);
+  assert.match((await get("/projects/kab/deploys/1")).body, /Откатить к этой версии/);
   for (const n of ["9", "x", "99999999999999"]) assert.equal((await get("/projects/kab/deploys/" + n)).status, 400);
   await post("/projects/kab/rollback", { number: "1" }, u.cookie);
   assert.match((await get("/projects/kab?tab=logs")).body, /Сайт возвращён к версии 1/);
@@ -398,8 +398,8 @@ test("кабинет: қосылған соң шақыру жоғалады, ж�
   // Өзі ажыратса, қайта қосыл деп мазаламайды; мерзімі бітсе ғана айтады.
   await post("/connect/revoke", {}, u.cookie);
   const home = (await get("/dashboard")).body, inside = (await get("/projects/kab")).body;
-  assert.ok(!/href="[^"]*kab\.sites\.test/.test(home) && /href="[^"]*kab\.sites\.test/.test(inside), "сайт сілтемесі тек жоба ішінде");
-  assert.match(home, /data-seg="on"[^>]*>Активные \(1\)/); assert.match(home, /<span class="live">Работает<\/span>/); assert.match(home, /class="kind">Static/); assert.match(home, /только что|мин назад/);
+  assert.ok(/href="[^"]*kab\.sites\.test/.test(home) && /href="[^"]*kab\.sites\.test/.test(inside), "сайт сілтемесі карточкада да, жоба ішінде де бар");
+  assert.match(home, /data-seg="on"[^>]*>Активные \(1\)/); assert.match(home, /<span class="live mono">Live · 200 OK<\/span>/); assert.match(home, /class="kind">Static/); assert.match(home, /только что|мин назад/);
   await q("update projects set paused = true where slug = 'kab'"); const off = (await get("/dashboard")).body;
   assert.match(off, /Остановленные \(1\)/); assert.match(off, /Закрыт вами/); await q("update projects set paused = false where slug = 'kab'");
   assert.doesNotMatch((await get("/dashboard")).body, /подключите Claude ещё раз/);

@@ -204,7 +204,7 @@ web.get("/projects/:slug/errors", authed, async (req, res) => {
 web.get("/projects/:slug/deploys/:number", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
   const d = await P.getDeploy(p.id, /^\d{1,9}$/.test(s(req.params.number)) ? Number(req.params.number) : 0);
-  page(req, res, `${p.title}: версия ${d.number}`, V.deployPage(p, d, await deployLogs(p.id, d.number, d.created_at)), { project: { slug: p.slug, title: p.title, tab: "", page: `Версия ${d.number}` } });
+  page(req, res, `${p.title}: версия ${d.number}`, V.deployPage(p, d, await deployLogs(p.id, d.number, d.created_at)), { project: { slug: p.slug, title: p.title, tab: "versions", page: `Версия ${d.number}` } });
 });
 
 /* ---------- Сервистер ---------- */

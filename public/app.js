@@ -25,13 +25,26 @@ const warm = (() => {
 })();
 const markMenu = () => { for (const a of document.querySelectorAll(".side nav:not(.sub) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); };
 markMenu();
-for (const cur of document.querySelectorAll(".side [aria-current]")) { const n = cur.closest("nav"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; }
+// Қысқа хабарлама: көшірілді, сақталды, қайтарылды.
+const toast = (text) => {
+  const box = document.querySelector(".toasts") ?? document.body.appendChild(Object.assign(document.createElement("div"), { className: "toasts", role: "status" }));
+  const p = Object.assign(document.createElement("p"), { textContent: text });
+  box.replaceChildren(p);
+  setTimeout(() => { p.classList.add("gone"); setTimeout(() => p.remove(), 300); }, 2600 + text.length * 35);
+};
+{
+  // Сервердің «сәтті» хабары да осылай шығады. Қате хабары бетте қала береді.
+  const ok = document.querySelector("main > .flash.ok");
+  if (ok && !ok.querySelector("a")) { toast(ok.textContent); ok.remove(); }
+  if (/[?&]ok=/.test(location.search)) { const q = new URLSearchParams(location.search); q.delete("ok"); history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash); }
+}
+for (const cur of document.querySelectorAll(".sub [aria-current],.chips [aria-current]")) { const n = cur.closest(".sub,.chips"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
-  if ("quiet" in b.dataset) { try { await navigator.clipboard.writeText(b.dataset.copy); b.classList.add("done"); b.title = "Скопировано"; setTimeout(() => b.classList.remove("done"), 1500); } catch { getSelection().selectAllChildren(b.previousElementSibling); } return; }
+  if ("quiet" in b.dataset) { try { await navigator.clipboard.writeText(b.dataset.copy); b.classList.add("done"); toast("Ссылка скопирована"); setTimeout(() => b.classList.remove("done"), 1500); } catch { getSelection().selectAllChildren(b.previousElementSibling); } return; }
   const label = b.dataset.label ??= b.textContent;
-  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Скопировано"; }
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Скопировано"; toast("Скопировано"); }
   catch { if (b.previousElementSibling?.matches("code")) { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Нажмите Ctrl+C"; } else getSelection().selectAllChildren(b); }
   setTimeout(() => (b.textContent = label), 2000);
 });
@@ -124,7 +137,7 @@ const live = (() => {
     for (const el of parts()) if (el.querySelector(`[data-st="${CSS.escape(id)}"]`)) seen.delete(el.dataset.part);
   };
   const swap = (el, html) => {
-    const open = new Set([...el.querySelectorAll("details[open][data-key]")].map((d) => d.dataset.key)), old = new Set([...el.querySelectorAll("tr[data-key]")].map((t) => t.dataset.key));
+    const open = new Set([...el.querySelectorAll("details[open][data-key]")].map((d) => d.dataset.key)), old = new Set([...el.querySelectorAll("tr[data-key],.cards>[data-key]")].map((t) => t.dataset.key));
     el.innerHTML = html;
     for (const d of el.querySelectorAll("details[data-key]")) if (open.has(d.dataset.key)) d.open = true;
     if (old.size) for (const t of el.querySelectorAll("tr[data-key]")) if (!old.has(t.dataset.key)) t.classList.add("fresh");
@@ -265,6 +278,12 @@ if (list) {
   bar.addEventListener("change", (e) => { if (e.target.matches("select")) bar.submit(); });
   bar.addEventListener("submit", (e) => e.preventDefault());
   down.addEventListener("click", bottom);
+  const take = document.getElementById("log-copy");
+  take.hidden = false;
+  take.addEventListener("click", async () => {
+    const rows = [...list.querySelectorAll("[data-id]")].filter((li) => !li.hidden);
+    try { await navigator.clipboard.writeText(rows.map((li) => `${li.dataset.day} ${[...li.children].map((x) => x.textContent).join(" ")}`).join("\n")); toast(rows.length ? `Скопировано записей: ${rows.length}` : "Записей нет"); } catch { toast("Браузер не дал скопировать"); }
+  });
   list.addEventListener("scroll", () => { if (atEnd()) down.hidden = true; });
   view(); bottom();
   document.fonts?.ready.then(bottom);
@@ -359,28 +378,28 @@ if (talk && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 // Жобалар тізімі: қойынды, іздеу, реті, «⋯» мәзірі.
 const plist = document.getElementById("projects");
 if (plist) {
-  const body = plist.querySelector("tbody"), bar = plist.querySelector(".seg"), find = document.getElementById("p-find"), sort = document.getElementById("p-sort");
+  const body = plist.querySelector(".cards"), bar = plist.querySelector(".seg"), find = document.getElementById("p-find"), sort = document.getElementById("p-sort");
   let seg = "all";
   const view = () => {
     const w = find.value.trim().toLowerCase(); let n = 0;
-    for (const r of body.rows) { r.hidden = (seg !== "all" && r.dataset.on !== seg) || (w !== "" && !r.dataset.text.toLowerCase().includes(w)); if (!r.hidden) n++; }
-    document.getElementById("p-none").hidden = n > 0; plist.querySelector(".num").textContent = n;
+    for (const r of body.children) { r.hidden = (seg !== "all" && r.dataset.on !== seg) || (w !== "" && !r.dataset.text.toLowerCase().includes(w)); if (!r.hidden) n++; }
+    document.getElementById("p-none").hidden = n > 0;
   };
   const pick = (k) => { seg = k; for (const b of bar.children) b.setAttribute("aria-pressed", b.dataset.seg === k); view(); };
-  const order = () => { const up = sort.classList.contains("up"), at = (r) => r.querySelector("time").dateTime; body.append(...[...body.rows].sort((a, b) => (at(a) < at(b) ? 1 : -1) * (up ? -1 : 1))); };
+  const order = () => { const up = sort.classList.contains("up"), at = (r) => r.querySelector("time").dateTime; body.append(...[...body.children].sort((a, b) => (at(a) < at(b) ? 1 : -1) * (up ? -1 : 1))); };
   bar.addEventListener("click", (e) => { const b = e.target.closest("[data-seg]"); if (b) pick(b.dataset.seg); });
-  bar.hidden = false; plist.querySelector(".find").hidden = false;
+  bar.hidden = false; plist.querySelector(".find").hidden = false; sort.hidden = body.children.length < 2;
   find.addEventListener("input", view);
-  sort.addEventListener("click", () => { sort.classList.toggle("up"); order(); });
+  sort.addEventListener("click", () => { sort.firstChild.textContent = sort.classList.toggle("up") ? "Сначала старые " : "Сначала новые "; order(); });
   document.addEventListener("live:swap", () => { if (sort.classList.contains("up")) order(); pick(seg); });
   plist.addEventListener("beforetoggle", (e) => {
     const m = e.target;
     if (e.newState !== "open" || !m.matches(".menu")) return;
     const b = m.previousElementSibling.getBoundingClientRect();
-    m.style.top = `${Math.min(b.bottom + 4, innerHeight - 200)}px`; m.style.left = `${Math.max(8, b.right - 190)}px`;
+    m.style.top = `${Math.min(b.bottom + 4, innerHeight - 250)}px`; m.style.left = `${Math.max(8, b.right - 190)}px`;
   }, true);
   addEventListener("scroll", () => plist.querySelector(".menu:popover-open")?.hidePopover(), { passive: true });
-  pick([...body.rows].some((r) => r.dataset.on === "on") ? "on" : "all");
+  pick([...body.children].some((r) => r.dataset.on === "on") ? "on" : "all");
 }
 
 // Ашылмалы мәзірлер (телефондағы және аккаунт): сілтеме басылса не сыртынан түртілсе жабылады.
@@ -392,14 +411,24 @@ for (const box of document.querySelectorAll(".burger,.acct")) {
 // Бет ауысқанда жоғарыда жүктелу сызығы: экран «қатып қалғандай» көрінбейді.
 const bar = Object.assign(document.createElement("div"), { className: "loading" });
 document.body.append(bar);
-let stop; const go = () => { bar.classList.add("on"); clearTimeout(stop); stop = setTimeout(() => bar.classList.remove("on"), 12000); };
+let stop; const work = document.querySelector("main.work"), rest = () => { bar.classList.remove("on"); clearTimeout(slow); work?.classList.remove("wait"); };
+let slow; const go = () => { bar.classList.add("on"); clearTimeout(stop); stop = setTimeout(rest, 12000); };
+// Кабинет бөлімі 200 мс ішінде ашылмаса, ескі бет орнына келесі беттің қаңқасы көрінеді.
+const bones = () => {
+  if (!work) return;
+  clearTimeout(slow);
+  slow = setTimeout(() => {
+    if (!work.querySelector(":scope > .bones")) { const b = document.createElement("div"); b.className = "bones"; b.setAttribute("aria-hidden", "true"); b.append(...Array.from({ length: 4 }, () => document.createElement("i"))); work.append(b); }
+    work.classList.add("wait");
+  }, 200);
+};
 addEventListener("click", (e) => {
   const a = e.target.closest?.("a[href]");
   if (!a || e.defaultPrevented || e.button || e.ctrlKey || e.metaKey || e.shiftKey || a.target || a.hasAttribute("download") || a.origin !== location.origin || /\/zip$|file=1|backup|\.dump/.test(a.href)) return;
-  if (a.pathname + a.search !== location.pathname + location.search || !a.hash) go();
+  if (a.pathname + a.search !== location.pathname + location.search || !a.hash) { go(); if (a.closest(".side nav, .sub, .cards")) bones(); }
 });
 addEventListener("submit", (e) => { if (!e.defaultPrevented) { if (e.target.method === "post") warm.drop(); go(); } });
-addEventListener("pageshow", (e) => { bar.classList.remove("on"); if (e.persisted) markMenu(); });
+addEventListener("pageshow", (e) => { rest(); if (e.persisted) markMenu(); });
 
 // Мәзір: басқан сәтте бөлім белгіленеді, көрші беттер бос уақытта алдын ала жүктеледі.
 if (document.querySelector(".side")) {
@@ -440,7 +469,7 @@ if (document.querySelector(".side")) {
 
 // Кіру формалары: құпиясөзді көрсету, ұзындығы, Caps Lock, телефон пішімі.
 for (const input of document.querySelectorAll(".auth input[type=password],.stack input[type=password]")) {
-  const wrap = document.createElement("span"), eye = document.createElement("button"), hint = input.parentElement.querySelector("small"), base = hint?.textContent, fresh = input.autocomplete === "new-password";
+  const wrap = document.createElement("span"), eye = document.createElement("button"), hint = input.parentElement.querySelector("small:not(.fe)"), base = hint?.textContent, fresh = input.autocomplete === "new-password";
   wrap.className = "pw"; eye.type = "button"; eye.setAttribute("aria-label", "Показать пароль"); eye.setAttribute("aria-pressed", "false");
   eye.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s4-6.500 10-6.500S22 12 22 12s-4 6.500-10 6.500S2 12 2 12zM12 9a3 3 0 100 6 3 3 0 000-6z"/><path class="off" d="M4 4l16 16"/></svg>';
   input.replaceWith(wrap); wrap.append(input, eye);
@@ -452,6 +481,28 @@ for (const input of document.querySelectorAll(".auth input[type=password],.stack
   input.addEventListener("input", say);
   input.addEventListener("keyup", (e) => { const on = !!e.getModifierState?.("CapsLock"); if (on !== caps) { caps = on; say(); } });
   input.addEventListener("blur", () => { caps = false; say(); });
+}
+// Қате әр өрістің астында шығады. JS жоқ болса, браузердің өз тексеруі мен сервердікі істейді.
+for (const f of document.querySelectorAll(".auth form")) {
+  f.noValidate = true;
+  const say = (i, text) => {
+    const at = i.closest("label"); let e = at.querySelector(".fe");
+    if (!text) { e?.remove(); i.removeAttribute("aria-invalid"); return; }
+    if (!e) { e = Object.assign(document.createElement("small"), { className: "fe", id: `e-${i.name}` }); at.append(e); }
+    e.textContent = text; i.setAttribute("aria-invalid", "true"); i.setAttribute("aria-describedby", e.id);
+  };
+  const why = (i) => {
+    const s = i.validity;
+    if (i.type === "checkbox") return s.valid ? "" : "Без согласия аккаунт создать нельзя";
+    if (s.valueMissing || !i.value.trim()) return { name: "Укажите имя", phone: "Укажите телефон", email: "Укажите email", password: "Введите пароль" }[i.name] ?? "Заполните поле";
+    if (i.name === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.value.trim())) return "Проверьте email: в адресе ошибка";
+    if (i.name === "phone" && !/^\d{10,15}$/.test(i.value.replace(/\D/g, ""))) return "Укажите номер полностью, например +7 701 123 45 67";
+    if (i.autocomplete === "new-password" && i.value.length < 8) return "Пароль должен быть не короче 8 символов";
+    return s.valid ? "" : i.validationMessage;
+  };
+  const all = [...f.elements].filter((i) => i.matches("input:not([type=hidden])"));
+  f.addEventListener("submit", (e) => { const bad = all.filter((i) => { const t = why(i); say(i, t); return t; }); if (bad.length) { e.preventDefault(); bad[0].focus(); } });
+  for (const i of all) i.addEventListener("input", () => { if (i.getAttribute("aria-invalid")) say(i, i.type === "checkbox" ? why(i) : ""); });
 }
 const tel = document.querySelector(".auth input[type=tel]");
 // Теріп жатқанда тек +7 не 8-ден басталса пішімдейміз. Кодсыз 701… нөмірін адам өрістен шыққанда ғана толықтырамыз, әйтпесе қате нөмір шығады.
