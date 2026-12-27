@@ -75,18 +75,40 @@ export async function tlsAllowed(host: string): Promise<boolean> {
   return host === config.sitesDomain || !!(await find(host));
 }
 
+function refererSlug(req: Request): string | undefined {
+  const r = req.headers.referer;
+  if (!config.sitesPathMode || !r || !URL.canParse(r)) return undefined;
+  const u = new URL(r);
+  return u.hostname === config.sitesDomain ? /^\/([a-z0-9-]+)\//.exec(u.pathname)?.[1] : undefined;
+}
+
 const file = (version: string, path: string) =>
   one<{ hash: string; data: Buffer }>("select hash, data from version_files join blobs using (hash) where version_id = $1 and path = $2", [version, path]);
 
 export async function serveSite(req: Request, res: Response): Promise<void> {
-  const host = req.hostname.toLowerCase();
-  if (host === config.sitesDomain) return void res.redirect(302, config.origin);
+  let host = req.hostname.toLowerCase();
+  let sitePath = req.path;
+  if (host === config.sitesDomain) {
+    const m = config.sitesPathMode ? /^\/([a-z0-9-]+)(\/.*)?$/.exec(req.path) : null;
+    if (!m) {
+      // Сайт коды "/css/a.css" деп жазса, қай сайттан сұралғанын Referer арқылы табамыз.
+      const from = refererSlug(req);
+      return void res.redirect(302, from ? `/${from}${req.url}` : config.origin);
+    }
+    if (!(await find(`${m[1]}.${config.sitesDomain}`))) {
+      const from = refererSlug(req);
+      if (from && from !== m[1]) return void res.redirect(302, `/${from}${req.url}`);
+    }
+    if (!m[2]) return void res.redirect(301, `/${m[1]}/`);
+    host = `${m[1]}.${config.sitesDomain}`;
+    sitePath = m[2];
+  }
   const site = await find(host);
   const page = (code: number, title: string, body: string) => void res.status(code).set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").type("html").send(notice(title, body));
   if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");
   if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
   if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
-  if (goesToService(site, req.path)) {
+  if (goesToService(site, sitePath)) {
     return site.container ? proxy(req, res, site.container) : page(503, "Сервис ещё не запущен", "Владелец его готовит. Загляните позже.");
   }
   if (req.method !== "GET" && req.method !== "HEAD") return void res.status(405).set("Allow", "GET, HEAD").end();
@@ -94,7 +116,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
 
   let path: string;
   try {
-    path = decodeURIComponent(req.path).normalize("NFC").slice(1);
+    path = decodeURIComponent(sitePath).normalize("NFC").slice(1);
   } catch {
     return page(400, "В адресе ошибка", "Проверьте ссылку и откройте её снова.");
   }

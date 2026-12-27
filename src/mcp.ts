@@ -11,7 +11,7 @@ import { fmtDate, UserError } from "./util.js";
 
 const TEXT = new Set([...P.SOURCE_EXT, "html", "css", "js", "mjs", "json", "webmanifest", "txt", "md", "xml", "csv", "map", "svg"]);
 
-const siteInstructions = `${config.brand} — хостинг в Казахстане. Этими инструментами ты публикуешь сайт пользователя в интернете. Отвечай на языке пользователя.
+const siteInstructions = `${config.brand} — хостинг${config.serverInKz ? " в Казахстане" : ""}. Этими инструментами ты публикуешь сайт пользователя в интернете. Отвечай на языке пользователя.
 
 Новый сайт: create_project → write_files → deploy. В конце дай пользователю готовую ссылку.
 Изменить сайт: list_projects → list_files → read_file → edit_file или write_files → deploy. Не перезаписывай файл, не прочитав его.
@@ -21,7 +21,7 @@ const siteInstructions = `${config.brand} — хостинг в Казахста
 - Файл до ${config.maxFileBytes / 1048576} МБ, проект до ${config.maxProjectBytes / 1048576} МБ. Много файлов дели на несколько вызовов write_files.
 - Фото пользователь загружает сам: ${config.origin}/dashboard, открыть проект, раздел «Изображения». Потом найди пути images/... через list_files и вставь их в HTML.
 - Никогда не пиши в код сайта секретные ключи (API key, пароль): файлы сайта видны всем.
-- Сайт должен хорошо выглядеть на телефоне. Не выдумывай адреса, цены, телефоны и отзывы, спроси у пользователя.`;
+${config.sitesPathMode ? "- Сайт открывается не в корне домена, поэтому все ссылки на файлы и страницы пиши относительными: css/style.css, а не /css/style.css.\n" : ""}- Сайт должен хорошо выглядеть на телефоне. Не выдумывай адреса, цены, телефоны и отзывы, спроси у пользователя.`;
 
 const noApps = `
 
@@ -77,7 +77,7 @@ async function buildServer(user: User): Promise<McpServer> {
     })());
 
   s.registerTool("create_project", {
-    title: "Создать проект", description: `Создаёт место для нового сайта. Адрес будет https://<slug>.${config.sitesDomain}.`,
+    title: "Создать проект", description: `Создаёт место для нового сайта. Адрес будет https://${config.siteLabel("<slug>")}`,
     inputSchema: { slug: z.string().describe("Латинские буквы, цифры, дефис, 3–40 символов. Например: my-shop"), title: z.string().describe("Понятное название сайта") },
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
   }, (a) => run(async () => {

@@ -43,16 +43,16 @@ export const notice = (title: string, body: string) => "<!doctype html>" + html`
 const live = html`<span class="live">Работает</span>`;
 export const landing = () => html`
 <section class="hero wrap"><h1>Опишите сайт в чате. ${B} откроет его в интернете</h1>
-<p class="lead">Хостинг в Казахстане для сайтов, которые пишет Claude. Без серверов, терминала и ручной загрузки файлов.</p>
+<p class="lead">Хостинг${config.serverInKz && " в Казахстане"} для сайтов, которые пишет Claude. Без серверов, терминала и ручной загрузки файлов.</p>
 <p class="cta"><a class="btn big" href="/signup">Начать бесплатно</a><a class="btn big line" href="#how">Как это работает</a></p></section>
 <section class="wrap"><div class="stage" role="img" aria-label="Пример: сообщение в чате, журнал публикации и готовый сайт цветочного магазина">
-  <div class="card chat"><p class="me">Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.</p><p class="bot">Готово. Сайт открыт по адресу lavka.${config.sitesDomain}</p></div>
+  <div class="card chat"><p class="me">Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.</p><p class="bot">Готово. Сайт открыт по адресу ${config.siteLabel("lavka")}</p></div>
   <pre class="log"><b>create_project</b>  lavka
 <b>write_files</b>     index.html, css/style.css
 <b>deploy</b>          версия 1
 Сертификат https выпущен
 <i>Сайт опубликован</i></pre>
-  <div class="card shop"><div class="bar"><span>lavka.${config.sitesDomain}</span>${live}</div><div class="shop-in"><p>Цветочная лавка</p><small>Тюльпаны, срезанные утром</small>
+  <div class="card shop"><div class="bar"><span>${config.siteLabel("lavka")}</span>${live}</div><div class="shop-in"><p>Цветочная лавка</p><small>Тюльпаны, срезанные утром</small>
   <svg viewBox="0 0 320 120"><g fill="none" stroke="#2f7d4f" stroke-width="5" stroke-linecap="round"><path d="M50 120V66M105 120V48M160 120V70M215 120V42M270 120V64"/><path d="M50 112q-18-6-22-26M105 106q18-8 22-28M160 114q-18-6-22-26M215 104q18-8 22-28M270 112q-18-6-22-26"/></g><path fill="#e8436a" d="M28 30l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0zM193 6l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#ffb92e" d="M83 12l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0zM248 28l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/><path fill="#f4703a" d="M138 34l11 12 11-16 11 16 11-12v20a22 22 0 0 1-44 0z"/></svg></div></div>
 </div></section>
 <section id="how" class="wrap band"><h2>Три шага до готового сайта</h2><ol class="steps">
@@ -62,7 +62,7 @@ export const landing = () => html`
 <section id="features" class="wrap band"><h2>Всё, что нужно сайту, уже настроено</h2><dl class="feats">
 <div><dt>Публикация из чата</dt><dd>Claude сам создаёт проект, записывает файлы и возвращает ссылку.</dd></div>
 <div><dt>Возврат к прошлой версии</dt><dd>Хранятся последние ${config.keepVersions} версий. Если правка не понравилась, верните любую из них.</dd></div>
-<div><dt>Свой домен</dt><dd>Подключите адрес вида myshop.kz. Подскажем, какие записи внести.</dd></div>
+${!config.sitesPathMode && html`<div><dt>Свой домен</dt><dd>Подключите адрес вида myshop.kz. Подскажем, какие записи внести.</dd></div>`}
 <div><dt>Сертификат https</dt><dd>Выпускается и продлевается автоматически для каждого сайта.</dd></div>
 <div><dt>Загрузка фото</dt><dd>Загрузите снимки в панели, мы уменьшим их для быстрой загрузки.</dd></div>
 <div><dt>Код остаётся вашим</dt><dd>Скачайте сайт одним ZIP-архивом и перенесите куда угодно.</dd></div></dl></section>
@@ -116,9 +116,9 @@ const copyBox = (text: string) => html`<div class="copy"><code>${text}</code><bu
 
 export const dashboard = (u: User, projects: (Project & { number: number | null; deployed_at: Date | null; domain: string | null })[], connected: boolean) => html`${planBar(u)}<h1>Проекты</h1>
 ${!connected && html`<div class="callout"><p>Claude ещё не подключён. Подключите его, чтобы публиковать сайты из чата.</p><a class="btn" href="/connect">Подключить Claude</a></div>`}
-${projects.length ? html`<div class="scroll"><table class="grid"><thead><tr><th>Проект</th><th>Состояние</th><th>Адрес</th><th>Версия</th><th>Обновлён</th></tr></thead><tbody>${projects.map((p) => html`<tr><td><a href="/projects/${p.slug}"><b>${p.title}</b></a></td><td>${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.number ? html`<span class="tag">Черновик</span>` : plan(u).active ? live : html`<span class="tag bad">Остановлен</span>`}</td><td>${p.number ? html`<a href="${p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${p.domain ?? `${p.slug}.${config.sitesDomain}`}</a>` : "Не опубликован"}</td><td>${p.number}</td><td>${p.deployed_at && fmtDateTime(p.deployed_at)}</td></tr>`)}</tbody></table></div>`
+${projects.length ? html`<div class="scroll"><table class="grid"><thead><tr><th>Проект</th><th>Состояние</th><th>Адрес</th><th>Версия</th><th>Обновлён</th></tr></thead><tbody>${projects.map((p) => html`<tr><td><a href="/projects/${p.slug}"><b>${p.title}</b></a></td><td>${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : !p.number ? html`<span class="tag">Черновик</span>` : plan(u).active ? live : html`<span class="tag bad">Остановлен</span>`}</td><td>${p.number ? html`<a href="${p.domain ? `https://${p.domain}` : config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${p.domain ?? config.siteLabel(p.slug)}</a>` : "Не опубликован"}</td><td>${p.number}</td><td>${p.deployed_at && fmtDateTime(p.deployed_at)}</td></tr>`)}</tbody></table></div>`
     : html`<div class="empty"><p>Проектов пока нет. Напишите в чате Claude:</p>${copyBox(`Сделай сайт цветочного магазина и опубликуй на ${B}. Заказы пусть приходят в WhatsApp.`)}</div>`}
-${projects.length < config.maxProjects && html`<details class="new"><summary>Создать проект вручную</summary><p>Пригодится, если хотите заранее загрузить фото. Обычно Claude создаёт проект сам.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида my-shop.${config.sitesDomain}</small></p></details>`}`;
+${projects.length < config.maxProjects && html`<details class="new"><summary>Создать проект вручную</summary><p>Пригодится, если хотите заранее загрузить фото. Обычно Claude создаёт проект сам.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
 
 export const connectPage = (connected: boolean) => html`<h1>Подключить Claude</h1>${connected && html`<p class="flash ok">Claude подключён.</p>`}
 <ol class="howto"><li><p>Скопируйте ссылку:</p>${copyBox(config.mcpUrl.href)}</li>
@@ -137,17 +137,17 @@ export const projectPage = (p: Project, files: { path: string; size: number }[],
   const total = files.reduce((a, f) => a + f.size, 0);
   return html`<p><a href="/dashboard">Все проекты</a></p><h1>${p.title}</h1>
 ${p.blocked && html`<p class="flash err">Проект заблокирован за нарушение правил. Напишите в поддержку.</p>`}
-<p>${p.active_version_id ? html`<a href="${config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${p.slug}.${config.sitesDomain}</a>` : "Сайт ещё не опубликован."}</p>
+<p>${p.active_version_id ? html`<a href="${config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${config.siteLabel(p.slug)}</a>` : "Сайт ещё не опубликован."}</p>
 ${serviceMap(p, services, memory)}
 <section class="block"><h2>Публикации сайта</h2>${versions.length ? html`<ul class="rows">${versions.map((v) => html`<li><div><b>Версия ${v.number}</b> ${fmtDateTime(v.created_at)}${v.note && html`<br>${v.note}`}</div>${v.id === p.active_version_id ? html`<span class="live">На сайте</span>` : html`<form method="post" action="${base}/rollback" data-confirm="Вернуть сайт к версии ${v.number}? Неопубликованные изменения пропадут."><input type="hidden" name="number" value="${v.number}"><button class="btn line">Вернуть</button></form>`}</li>`)}</ul>` : html`<p>Здесь появится каждая опубликованная версия сайта.</p>`}
 ${files.some((f) => f.path === "index.html") && html`<form method="post" action="${base}/deploy"><button class="btn">Опубликовать последние файлы</button></form>`}</section>
 <section class="block"><h2>Изображения</h2><p>Загрузите фото сюда, затем напишите Claude: «Добавь новые фото на сайт».</p>
 <form class="upload" data-upload="${base}/upload" data-max="${config.maxFileBytes}"><label class="btn line">Выбрать фото<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"></label><p role="status"></p></form></section>
-<section class="block"><h2>Свой домен</h2><p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
+${!config.sitesPathMode && html`<section class="block"><h2>Свой домен</h2><p>Сначала купите домен у регистратора, например PS.kz, затем добавьте его здесь.</p>
 ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified_at ? html`<span class="live">Подтверждён</span>` : html`<span class="tag">Нужно подтвердить</span>`}</p>
 <p>Внесите эти записи в настройках DNS домена:</p><div class="scroll"><table><tr><th>Тип</th><th>Имя</th><th>Значение</th></tr><tr><td>A</td><td>${d.domain}</td><td>${config.serverIp || "IP-адрес сервера"}</td></tr>${!d.verified_at && html`<tr><td>TXT</td><td>_vibehost.${d.domain}</td><td><code>${d.token}</code></td></tr>`}</table></div>
 <div class="row">${!d.verified_at && html`<form method="post" action="${base}/domains/${d.id}/verify"><button class="btn">Проверить</button></form>`}<form method="post" action="${base}/domains/${d.id}/delete" data-confirm="Отключить ${d.domain} от сайта?"><button class="btn line">Отключить домен</button></form></div></div>`)}
-<form method="post" action="${base}/domains" class="inline">${field("Домен", "domain", html`required placeholder="myshop.kz" autocapitalize="none"`)}<button class="btn line">Добавить домен</button></form></section>
+<form method="post" action="${base}/domains" class="inline">${field("Домен", "domain", html`required placeholder="myshop.kz" autocapitalize="none"`)}<button class="btn line">Добавить домен</button></form></section>`}
 <section class="block"><h2>Файлы</h2>${files.length ? html`<p>Файлов: ${files.length}, ${fmtSize(total)}. <a href="${base}/zip">Скачать ZIP</a></p><details><summary>Показать список</summary><ul class="files">${files.map((f) => html`<li><span>${f.path}</span><span>${fmtSize(f.size)}</span></li>`)}</ul></details>` : html`<p>Файлов пока нет.</p>`}</section>
 ${!p.blocked && html`<section class="block"><details><summary>Удалить проект</summary><p>Сайт и все его версии будут удалены навсегда. Для подтверждения введите <b>${p.slug}</b>.</p><form method="post" action="${base}/delete" class="inline">${field("Адрес проекта", "confirm", html`required autocomplete="off" autocapitalize="none"`)}<button class="btn danger">Удалить навсегда</button></form></details></section>`}`;
 };

@@ -16,6 +16,11 @@ export function createApp() {
   // Алдында дәл бір прокси (Caddy) тұр: клиент IP-і мен хосты содан алынады.
   app.set("trust proxy", 1);
   app.set("query parser", "simple");
+  if (config.clientIpHeader) app.use((req, _res, next) => {
+    const ip = req.headers[config.clientIpHeader];
+    if (typeof ip === "string") req.headers["x-forwarded-for"] = ip;
+    next();
+  });
 
   // Docker желісінің ішкі сұраулары (Caddy және healthcheck).
   const internal = express.Router();
