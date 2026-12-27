@@ -322,12 +322,12 @@ const projectTable = (u: User, projects: Listed[]) => {
 export const dashboard = (u: User, projects: Listed[], stamp: string, use: Meter[]) => {
   const on = u.claude?.state === "on";
   const full = projects.length >= limits(u).projects;
-  return html`${liveMark(stamp)}${planBar(u)}${!u.is_admin && nearLimit(use).map((m) => html`<p class="note warn"><b>${m.name}: ${pct(m) >= 100 ? "закончилось" : "скоро закончится"}.</b> Использовано ${fmtSize(m.used)} из ${fmtSize(m.limit)}. <a href="/plan#usage">Что можно сделать</a></p>`)}<div class="title"><h1>Проекты</h1>${projects.length > 0 && (full ? html`<a class="btn line" href="/plan">Увеличить лимит</a>` : html`<a class="btn" href="${on ? askClaude(`Сделай новый проект и опубликуй на ${B}. Сначала спроси, что именно я хочу создать.`) : "/connect"}"${on ? html` target="_blank" rel="noopener"` : ""}>Новый проект</a>`)}</div>
+  return html`${liveMark(stamp)}${planBar(u)}${!u.is_admin && nearLimit(use).map((m) => html`<p class="note warn"><b>${m.name}: ${pct(m) >= 100 ? "закончилось" : "скоро закончится"}.</b> Использовано ${fmtSize(m.used)} из ${fmtSize(m.limit)}. <a href="/plan#usage">Что можно сделать</a></p>`)}<div class="title"><h1>Проекты</h1>${projects.length > 0 && (full ? html`<a class="btn line" href="/plan">Увеличить лимит</a>` : html`<a class="btn" href="${on ? NEW_PROJECT() : "/connect"}"${on ? html` target="_blank" rel="noopener"` : ""}>Новый проект</a>`)}</div>
 ${projects.length > 0 && facts([["Проекты", `${projects.length} из ${limits(u).projects}`], ["Работают", String(projects.filter((p) => p.number && !p.blocked && !p.paused && plan(u).active).length)], ["Посетители сегодня", String(projects.reduce((a, p) => a + p.people, 0))], ...use.filter((m) => m.key === "disk" || m.key === "traffic").map((m): [string, V] => [m.key === "disk" ? "Диск" : "Трафик, месяц", `${fmtSize(m.used)} из ${fmtSize(m.limit)}`]), ["Тариф", u.is_admin ? "Администратор" : html`<a href="/plan">${plan(u).paid ? PLANS[u.plan].name : "Пробный"}, ${plural(plan(u).daysLeft, "день", "дня", "дней")}</a>`]])}
 ${projects.length > 0 && u.claude?.state === "lost" && html`<p class="note">Claude давно не обращался к ${B}, и доступ закрылся. Сайты работают. Чтобы снова менять их из чата, <a href="/connect">подключите Claude ещё раз</a>.</p>`}
 ${!projects.length && html`<ol class="start">
 <li class="${on ? "done" : ""}"><div><b>${on ? "Claude подключён" : "Подключите Claude"}</b><p>${on ? "Этот шаг больше не понадобится." : "Нужно один раз. Займёт около минуты."}</p></div>${!on && html`<a class="btn" href="/connect">Подключить</a>`}</li>
-<li><div><b>Попросите Claude сделать сайт</b><p>Выберите пример, Claude откроется с готовым текстом и сам задаст вопросы.</p>${on && html`<div class="row">${IDEAS.slice(0, 4).map((x, n) => html`<a class="btn ${n ? "line" : ""}" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">${x.title}</a>`)}</div>`}</div></li>
+<li><div><b>Попросите Claude сделать сайт</b><p>Опишите в чате, что нужно, и добавьте «опубликуй на ${B}».</p></div>${on && html`<a class="btn" href="${NEW_PROJECT()}" target="_blank" rel="noopener">Открыть Claude</a>`}</li>
 <li><div><b>Сайт появится здесь</b><p>Страница обновится сама, как только Claude его опубликует.</p></div></li></ol>`}
 ${projects.length > 0 && projectTable(u, projects)}
 ${!full && html`<details class="new" id="new"><summary>Создать пустой проект</summary><p>Обычно Claude создаёт проект сам. Вручную это нужно, если хотите заранее загрузить фото.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
@@ -336,28 +336,8 @@ ${!full && html`<details class="new" id="new"><summary>Создать пусто
 /** Claude-тың ресми сілтемесі: коннектор терезесін толтырылған күйде ашады, растауды адам өзі басады. */
 const addToClaude = `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: "add-custom-connector", connectorName: B, connectorUrl: config.mcpUrl.href })}`;
 const askClaude = (prompt: string) => `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`;
+const NEW_PROJECT = () => askClaude(`Сделай новый проект и опубликуй на ${B}. Сначала спроси, что именно я хочу создать.`);
 
-/** Дайын промттар. */
-const IDEAS: { title: string; prompt: string }[] = [
-  { title: "Сайт-визитка",
-    prompt: `Сделай мне сайт-визитку и опубликуй на ${B}. Сначала спроси имя, профессию, услуги и телефон.` },
-  { title: "Магазин с заказами в WhatsApp",
-    prompt: `Сделай интернет-магазин и опубликуй на ${B}. Заказ должен приходить мне в WhatsApp готовым текстом. Сначала спроси название, товары с ценами и номер WhatsApp.` },
-  { title: "Меню кафе",
-    prompt: `Сделай онлайн-меню для кафе и опубликуй на ${B}. Раздели блюда по категориям, чтобы удобно было открывать с телефона по QR-коду. Сначала спроси название и список блюд с ценами.` },
-  { title: "Страница курса",
-    prompt: `Сделай продающую страницу курса и опубликуй на ${B}. Нужны программа, автор, отзывы и кнопка записи в WhatsApp. Сначала спроси детали, отзывы не придумывай.` },
-  { title: "Приглашение",
-    prompt: `Сделай сайт-приглашение на той и опубликуй на ${B}. Добавь дату, место с ссылкой на карту, программу и кнопку «Приду» через WhatsApp. Сначала спроси имена и детали.` },
-  { title: "Портфолио",
-    prompt: `Сделай сайт-портфолио и опубликуй на ${B}. Сначала спроси, чем я занимаюсь и какие работы показать. Фото я загружу в панели.` },
-  { title: "Калькулятор стоимости",
-    prompt: `Сделай калькулятор стоимости для моих клиентов и опубликуй на ${B}. Сначала спроси, какую услугу считаем, цены и куда отправлять заявку.` },
-  { title: "Игра",
-    prompt: `Сделай простую игру, которая открывается в браузере и на телефоне, и опубликуй на ${B}. Сначала предложи три идеи на выбор.` },
-  { title: "Отчёт с графиками",
-    prompt: `Преврати мои данные в страницу с графиками и опубликуй на ${B}. Сначала попроси таблицу и спроси, какие цифры важнее. Страницу увидит каждый, у кого есть ссылка, предупреди меня об этом.` },
-];
 
 const guide = (u: User | undefined) => html`<section class="guide"><div class="guide-text"><h1>Подключите Claude</h1>
 <ol class="tour">
@@ -373,8 +353,7 @@ export const connectPage = (u: User | undefined, stamp: string) => {
   const c = u?.claude, on = c?.state === "on";
   return html`<div class="connect">${u && liveMark(stamp)}
 ${on ? html`<section class="linked"><div><h1>Claude подключён</h1><p>Всё готово. Пишите в обычном чате Claude, что сделать, и добавляйте «на ${B}». Подключать ещё раз не нужно.</p><p><small>Аккаунт ${u!.email}${c!.since && `. Подключён ${fmtWhen(c!.since)}`}</small></p></div><div class="row"><a class="btn big" href="https://claude.ai/new" target="_blank" rel="noopener">Открыть Claude</a><form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn big line">Отключить</button></form></div></section>` : guide(u)}
-<section class="ideas-wrap" id="ideas"><h2>Готовые запросы</h2><p>Выберите пример. Claude откроется с готовым текстом и сам задаст вопросы.</p><ul class="ideas">${IDEAS.map((x) => html`<li><div><h3>${x.title}</h3><p>${x.prompt}</p></div><div class="row"><a class="btn" href="${askClaude(x.prompt)}" target="_blank" rel="noopener">Открыть в Claude</a><button type="button" class="btn line" data-copy="${x.prompt}">Копировать</button></div></li>`)}</ul></section>
-<section><h2>Что ещё можно попросить</h2><dl class="say-list">
+<section><h2>Что можно попросить</h2><dl class="say-list">
 <div><dt>«Поменяй телефон на +7 701…»</dt><dd>Исправит нужное место и сразу обновит сайт.</dd></div>
 <div><dt>«Верни как было вчера»</dt><dd>Вернёт одну из последних ${config.keepVersions} версий.</dd></div>
 <div><dt>«Добавь новые фото на сайт»</dt><dd>Возьмёт снимки, которые вы загрузили в <a href="/dashboard">панели</a>.</dd></div>
