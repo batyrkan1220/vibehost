@@ -1,18 +1,73 @@
+import http from "node:http";
+import type { Duplex } from "node:stream";
 import type { Request, Response } from "express";
 import { config } from "./config.js";
 import { one } from "./db.js";
 import { ext, MIME } from "./projects.js";
+import { PORT } from "./services.js";
 import { notice } from "./views.js";
 
-const LOOKUP = `
-  select p.id, p.active_version_id as version, p.blocked or u.blocked as blocked,
-         greatest(u.trial_ends_at, u.paid_until) > now() as active
-  from projects p join users u on u.id = p.user_id`;
+interface Site { id: string; version: string | null; blocked: boolean; active: boolean; has_web: boolean; container: string | null; named: boolean }
 
-function find(host: string) {
+/** $2 берілсе, сол атаулы web service, әйтпесе жобадағы ең бірінші ашылғаны. */
+const lookup = (where: string) => `
+  select p.id, p.active_version_id as version, p.blocked or u.blocked as blocked,
+         greatest(u.trial_ends_at, u.paid_until) > now() as active,
+         w.id is not null as has_web, w.container, $2::text is not null as named
+  from projects p join users u on u.id = p.user_id
+  left join lateral (select id, container from services where project_id = p.id and type = 'web' and ($2::text is null or name = $2) order by id limit 1) w on true
+  where ${where}`;
+
+async function find(host: string): Promise<Site | undefined> {
   const suffix = "." + config.sitesDomain;
-  if (host.endsWith(suffix)) return one(`${LOOKUP} where p.slug = $1`, [host.slice(0, -suffix.length)]);
-  return one(`${LOOKUP} join domains d on d.project_id = p.id where d.domain = $1 and d.verified_at is not null`, [host]);
+  if (!host.endsWith(suffix)) return one<Site>(lookup("p.id = (select project_id from domains where domain = $1 and verified_at is not null)"), [host, null]);
+  const label = host.slice(0, -suffix.length);
+  const i = label.indexOf("--");
+  if (i < 0) return one<Site>(lookup("p.slug = $1"), [label, null]);
+  const s = await one<Site>(lookup("p.slug = $1"), [label.slice(i + 2), label.slice(0, i)]);
+  return s?.has_web ? s : undefined;
+}
+
+/** Сұрау серверлік кодқа бара ма? Статикалық сайт бар болса, сервиске тек /api/ беріледі. */
+const goesToService = (s: Site, path: string) => s.named || (s.has_web && (!s.version || path === "/api" || path.startsWith("/api/")));
+
+const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
+const strip = (h: http.IncomingHttpHeaders) => Object.fromEntries(Object.entries(h).filter(([k]) => !HOP.has(k)));
+
+function proxy(req: Request, res: Response, container: string): void {
+  const up = http.request({ host: container, port: PORT, method: req.method, path: req.originalUrl, headers: { ...strip(req.headers), "x-forwarded-for": req.ip ?? "", "x-forwarded-proto": req.protocol, "x-forwarded-host": req.hostname }, timeout: 100_000 }, (r) => {
+    res.writeHead(r.statusCode ?? 502, strip(r.headers) as http.OutgoingHttpHeaders);
+    r.pipe(res);
+    r.on("error", () => res.destroy());
+  });
+  up.on("timeout", () => up.destroy(new Error("timeout")));
+  up.on("error", () => {
+    if (res.headersSent) return void res.destroy();
+    res.status(502).set("Cache-Control", "no-store").type("html").send(notice("Сервис не отвечает", "Он перезапускается или в нём ошибка. Попробуйте через минуту."));
+  });
+  res.on("close", () => up.destroy());
+  req.pipe(up);
+}
+
+/** WebSocket */
+export async function proxyUpgrade(req: http.IncomingMessage, socket: Duplex, head: Buffer): Promise<void> {
+  socket.on("error", () => socket.destroy());
+  const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(":")[0]!.toLowerCase();
+  const s = await find(host);
+  if (!s || s.blocked || !s.active || !s.container || !goesToService(s, (req.url ?? "/").split("?")[0]!)) return void socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+  const up = http.request({ host: s.container, port: PORT, method: "GET", path: req.url, headers: req.headers });
+  up.on("error", () => socket.destroy());
+  up.on("response", () => socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n"));
+  up.on("upgrade", (r, peer, peerHead) => {
+    const lines = Object.entries(r.headers).flatMap(([k, v]) => (Array.isArray(v) ? v : [v]).map((x) => `${k}: ${x}`));
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\n${lines.join("\r\n")}\r\n\r\n`);
+    if (peerHead.length) socket.write(peerHead);
+    if (head.length) peer.write(head);
+    peer.on("error", () => socket.destroy()).on("close", () => socket.destroy());
+    socket.on("close", () => peer.destroy());
+    peer.pipe(socket).pipe(peer);
+  });
+  up.end();
 }
 
 /** Caddy сертификат алар алдында сұрайды: бөтен доменге сертификат алынбауы үшін. */
@@ -26,13 +81,15 @@ const file = (version: string, path: string) =>
 export async function serveSite(req: Request, res: Response): Promise<void> {
   const host = req.hostname.toLowerCase();
   if (host === config.sitesDomain) return void res.redirect(302, config.origin);
-  if (req.method !== "GET" && req.method !== "HEAD") return void res.status(405).set("Allow", "GET, HEAD").end();
-
   const site = await find(host);
   const page = (code: number, title: string, body: string) => void res.status(code).set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").type("html").send(notice(title, body));
   if (!site) return page(404, "По этому адресу нет сайта", "Проверьте, правильно ли написана ссылка.");
   if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
   if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
+  if (goesToService(site, req.path)) {
+    return site.container ? proxy(req, res, site.container) : page(503, "Сервис ещё не запущен", "Владелец его готовит. Загляните позже.");
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") return void res.status(405).set("Allow", "GET, HEAD").end();
   if (!site.version) return page(404, "Сайт ещё не опубликован", "Владелец его готовит. Загляните позже.");
 
   let path: string;

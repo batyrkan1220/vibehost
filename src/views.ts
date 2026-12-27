@@ -1,5 +1,6 @@
 import { config } from "./config.js";
 import type { Project } from "./projects.js";
+import { isCode, PORT, serviceUrl, STATUS, TYPES, type Build, type Service, type ServiceType } from "./services.js";
 import { plan, type User } from "./users.js";
 import { fmtDate, fmtDateTime, fmtKzt, fmtSize, plural } from "./util.js";
 
@@ -66,7 +67,14 @@ export const landing = () => html`
 <div><dt>Загрузка фото</dt><dd>Загрузите снимки в панели, мы уменьшим их для быстрой загрузки.</dd></div>
 <div><dt>Код остаётся вашим</dt><dd>Скачайте сайт одним ZIP-архивом и перенесите куда угодно.</dd></div></dl></section>
 <section class="wrap band split"><div><h2>Что можно запустить сегодня</h2><ul><li>Сайт компании или специалиста</li><li>Страницу товара, услуги или курса</li><li>Каталог или меню с ценами</li><li>Магазин с заказами в WhatsApp</li><li>Портфолио или приглашение</li></ul></div>
-<div><h2>Чего пока нет</h2><ul><li>Базы данных и серверного кода</li><li>Регистрации посетителей на вашем сайте</li><li>Оплаты картой внутри сайта</li></ul></div></section>
+<div>${config.appsEnabled ? html`<h2>Что подключается отдельно</h2><p>Серверный код занимает больше ресурсов, поэтому включаем его по запросу${config.whatsapp && html` в <a href="${wa(`Здравствуйте! Хочу подключить серверный код и базу данных на ${B}.`)}">WhatsApp</a>`}.</p><ul><li>Сайт с регистрацией и личным кабинетом</li><li>Приём и хранение заказов</li><li>Telegram-бот</li></ul>` : html`<h2>Чего пока нет</h2><ul><li>Базы данных и серверного кода</li><li>Регистрации посетителей на вашем сайте</li><li>Оплаты картой внутри сайта</li></ul>`}</div></section>
+${config.appsEnabled && html`<section class="wrap band"><h2>Когда одной страницы мало</h2><dl class="feats">
+<div><dt>Web service</dt><dd>Серверный код на Node.js или Python с публичным адресом.</dd></div>
+<div><dt>Postgres</dt><dd>База данных проекта с ежедневной копией, которую можно скачать.</dd></div>
+<div><dt>Background worker</dt><dd>Процесс, который работает постоянно, например Telegram-бот.</dd></div>
+<div><dt>Cron job</dt><dd>Задача по расписанию: отчёт утром, напоминание вечером.</dd></div>
+<div><dt>Key Value</dt><dd>Быстрый кэш, совместимый с Redis.</dd></div>
+<div><dt>Private service</dt><dd>Внутренний сервис, который виден только вашему проекту.</dd></div></dl></section>`}
 <section id="faq" class="wrap band faq"><h2>Вопросы</h2><div>
 <details><summary>Сколько это стоит?</summary><p>Первые ${trial} бесплатно, карта не нужна. Дальше хостинг платный: стоимость сообщим до оплаты${config.whatsapp && html`, её можно <a href="${wa(`Здравствуйте! Сколько стоит хостинг ${B}?`)}">узнать в WhatsApp</a>`}. Автоматических списаний нет.</p></details>
 <details><summary>Нужно ли отдельно платить за Claude?</summary><p>Начать можно с бесплатным аккаунтом Claude, но у него небольшие лимиты. Для частой работы может понадобиться платный тариф Claude. Его оплачивают напрямую компании Anthropic.</p></details>
@@ -124,13 +132,14 @@ export const approvePage = (u: User, id: string, client: string, host: string) =
 <ul><li>видеть ваши проекты и файлы;</li><li>создавать проекты и менять файлы;</li><li>публиковать сайты в интернете.</li></ul><p>Доступа к оплате, доменам и паролю у него не будет. После разрешения откроется <b>${host}</b>.</p>
 <form method="post" action="/connect/approve" class="row"><input type="hidden" name="id" value="${id}"><button class="btn big" name="answer" value="yes">Разрешить</button><button class="btn big line" name="answer" value="no">Отказать</button></form></div>`;
 
-export const projectPage = (p: Project, files: { path: string; size: number }[], versions: { id: string; number: number; note: string; created_at: Date }[], domains: { id: string; domain: string; token: string; verified_at: Date | null }[]) => {
+export const projectPage = (p: Project, files: { path: string; size: number }[], versions: { id: string; number: number; note: string; created_at: Date }[], domains: { id: string; domain: string; token: string; verified_at: Date | null }[], services: Service[], memory: { used: number; total: number }) => {
   const base = `/projects/${p.slug}`;
   const total = files.reduce((a, f) => a + f.size, 0);
   return html`<p><a href="/dashboard">Все проекты</a></p><h1>${p.title}</h1>
 ${p.blocked && html`<p class="flash err">Проект заблокирован за нарушение правил. Напишите в поддержку.</p>`}
 <p>${p.active_version_id ? html`<a href="${config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${p.slug}.${config.sitesDomain}</a>` : "Сайт ещё не опубликован."}</p>
-<section class="block"><h2>Публикации</h2>${versions.length ? html`<ul class="rows">${versions.map((v) => html`<li><div><b>Версия ${v.number}</b> ${fmtDateTime(v.created_at)}${v.note && html`<br>${v.note}`}</div>${v.id === p.active_version_id ? html`<span class="live">На сайте</span>` : html`<form method="post" action="${base}/rollback" data-confirm="Вернуть сайт к версии ${v.number}? Неопубликованные изменения пропадут."><input type="hidden" name="number" value="${v.number}"><button class="btn line">Вернуть</button></form>`}</li>`)}</ul>` : html`<p>Здесь появится каждая опубликованная версия сайта.</p>`}
+${serviceMap(p, services, memory)}
+<section class="block"><h2>Публикации сайта</h2>${versions.length ? html`<ul class="rows">${versions.map((v) => html`<li><div><b>Версия ${v.number}</b> ${fmtDateTime(v.created_at)}${v.note && html`<br>${v.note}`}</div>${v.id === p.active_version_id ? html`<span class="live">На сайте</span>` : html`<form method="post" action="${base}/rollback" data-confirm="Вернуть сайт к версии ${v.number}? Неопубликованные изменения пропадут."><input type="hidden" name="number" value="${v.number}"><button class="btn line">Вернуть</button></form>`}</li>`)}</ul>` : html`<p>Здесь появится каждая опубликованная версия сайта.</p>`}
 ${files.some((f) => f.path === "index.html") && html`<form method="post" action="${base}/deploy"><button class="btn">Опубликовать последние файлы</button></form>`}</section>
 <section class="block"><h2>Изображения</h2><p>Загрузите фото сюда, затем напишите Claude: «Добавь новые фото на сайт».</p>
 <form class="upload" data-upload="${base}/upload" data-max="${config.maxFileBytes}"><label class="btn line">Выбрать фото<input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/svg+xml"></label><p role="status"></p></form></section>
@@ -143,6 +152,53 @@ ${domains.map((d) => html`<div class="domain"><p><b>${d.domain}</b> ${d.verified
 ${!p.blocked && html`<section class="block"><details><summary>Удалить проект</summary><p>Сайт и все его версии будут удалены навсегда. Для подтверждения введите <b>${p.slug}</b>.</p><form method="post" action="${base}/delete" class="inline">${field("Адрес проекта", "confirm", html`required autocomplete="off" autocapitalize="none"`)}<button class="btn danger">Удалить навсегда</button></form></details></section>`}`;
 };
 
+const statusTag = (st: string) => st === "live" ? live : html`<span class="tag ${st === "failed" || st === "crashing" ? "bad" : st === "building" || st === "starting" ? "go" : ""}">${STATUS[st] ?? st}</span>`;
+const ICONS: Record<ServiceType | "static", string> = {
+  static: "M3 5h18v14H3zM3 9h18", web: "M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18", private: "M5 11h14v9H5zM8 11V8a4 4 0 018 0v3",
+  worker: "M4 6h12M4 11h12M4 16h7M15 14l5 3-5 3z", cron: "M12 6a7.500 7.500 0 100 15 7.500 7.500 0 000-15zM12 9v5l3 2M10 3h4", postgres: "M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0M5 12c0 4 14 4 14 0", keyvalue: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5",
+};
+const icon = (t: ServiceType | "static") => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[t]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+
+/** Жобаның құрамы: сырттан көрінетіні, ішкі код, деректер. */
+const serviceMap = (p: Project, services: Service[], m: { used: number; total: number }) => {
+  if (!config.appsEnabled) return null;
+  const card = (s: Service) => html`<li><a class="svc" href="/projects/${p.slug}/services/${s.name}">${icon(s.type)}<span><b>${s.name}</b><small>${TYPES[s.type].title}</small></span>${statusTag(s.status)}</a></li>`;
+  const col = (title: string, items: V[]) => items.length > 0 && html`<div><h3>${title}</h3><ul>${items}</ul></div>`;
+  const pick = (...t: ServiceType[]) => services.filter((s) => t.includes(s.type)).map(card);
+  const site = p.active_version_id ? [html`<li><a class="svc" href="${config.sitesUrl(p.slug)}" target="_blank" rel="noopener">${icon("static")}<span><b>${p.slug}</b><small>Static site</small></span>${p.blocked ? html`<span class="tag bad">Заблокирован</span>` : live}</a></li>`] : [];
+  return html`<section class="block"><h2>Сервисы</h2>${services.length > 0 && html`<div class="map">${col("Открыто в интернете", [...site, ...pick("web")])}${col("Работает внутри", pick("private", "worker", "cron"))}${col("Хранит данные", pick("postgres", "keyvalue"))}</div>`}
+${m.total === 0 ? html`<p>Серверный код, базы данных и боты подключаются отдельно. ${config.whatsapp ? html`<a href="${wa(`Здравствуйте! Хочу подключить серверный код и базу данных на ${B}.`)}">Написать в WhatsApp</a>` : "Напишите в поддержку."}</p>`
+    : html`<p>Память: занято ${m.used} из ${m.total} МБ.${!services.length && " Проще всего попросить Claude: «Добавь в проект базу данных и приём заказов»."}</p>
+<details><summary>Добавить сервис вручную</summary><form method="post" action="/projects/${p.slug}/services" class="stack" data-service><label>Тип<select name="type">${(Object.keys(TYPES) as ServiceType[]).map((t) => html`<option value="${t}">${TYPES[t].title}: ${TYPES[t].hint} (${TYPES[t].mb} МБ)</option>`)}</select></label>
+${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]" placeholder="api" autocapitalize="none"`)}
+<div data-for="web private worker cron"><label>Среда<select name="runtime"><option value="node">Node.js 22</option><option value="python">Python 3.13</option></select></label>${field("Команда запуска", "start", html`placeholder="node server.js" autocapitalize="none"`)}</div>
+<div data-for="cron">${field("Расписание", "schedule", html`placeholder="0 9 * * *"`, "Минута, час, день, месяц, день недели. Время Астаны")}</div><button class="btn">Создать сервис</button></form></details>`}</section>`;
+};
+
+const BUILD: Record<string, string> = { queued: "В очереди", building: "Собирается", starting: "Запускается", live: "Опубликовано", failed: "Ошибка" };
+const RUN: Record<string, string> = { queued: "В очереди", running: "Выполняется", ok: "Выполнено", failed: "Ошибка", skipped: "Пропущено" };
+export const servicePage = (p: Project, s: Service, d: { builds: Build[]; env: string[]; runs: { status: string; log: string; scheduled_at: Date }[]; logs: string; backups: string[] }) => {
+  const base = `/projects/${p.slug}/services/${s.name}`;
+  const post = (path: string, label: string, cls = "line", ask?: string) => html`<form method="post" action="${base}/${path}"${ask ? html` data-confirm="${ask}"` : ""}><button class="btn ${cls}">${label}</button></form>`;
+  const code = isCode(s.type);
+  const busy = d.builds.some((b) => ["queued", "building", "starting"].includes(b.status));
+  return html`<p><a href="/projects/${p.slug}">${p.title}</a></p><div class="svc-head"><h1>${s.name}</h1>${statusTag(s.status)}</div><p>${TYPES[s.type].title}${s.runtime && `, ${s.runtime === "node" ? "Node.js 22" : "Python 3.13"}`}, ${TYPES[s.type].mb} МБ памяти</p>
+${s.type === "web" && html`<p><a href="${serviceUrl(p.slug, s.name)}" target="_blank" rel="noopener">${s.name}--${p.slug}.${config.sitesDomain}</a></p>`}
+${s.type === "private" && html`<p>Другие сервисы проекта открывают его по адресу <code>http://${s.name}:${PORT}</code></p>`}
+${s.detail && html`<pre class="log small">${s.detail}</pre>`}
+<div class="row">${code && (busy ? html`<span class="tag go">Публикуется</span>` : post("deploy", "Опубликовать последние файлы", ""))}${s.type === "cron" && s.image && post("run", "Запустить сейчас")}${code && s.type !== "cron" && s.image && !s.suspended && post("restart", "Перезапустить")}${s.suspended ? post("resume", "Запустить") : post("suspend", "Остановить", "line", `Остановить сервис ${s.name}? Он перестанет работать, данные сохранятся.`)}</div>
+${s.type === "postgres" && html`<section class="block"><h2>База данных</h2><p>Код проекта получает доступ сам через переменную <code>DATABASE_URL</code>. Из интернета база закрыта.</p><p>Занято ${fmtSize(Number(s.db_bytes))} из ${config.dbMaxMb} МБ.</p><h3>Копии</h3>${d.backups.length ? html`<p>Создаются каждую ночь и хранятся 7 дней.</p><ul class="files">${d.backups.map((f) => html`<li><a href="${base}/backups/${f}">${f}</a></li>`)}</ul>` : html`<p>Первая копия появится в течение нескольких минут после запуска.</p>`}</section>`}
+${s.type === "keyvalue" && html`<section class="block"><h2>Кэш</h2><p>Код проекта получает доступ сам через переменную <code>REDIS_URL</code>. Это кэш на 64 МБ: при перезапуске данные стираются, важное храните в Postgres.</p></section>`}
+${code && html`<section class="block"><h2>Переменные</h2><p>Здесь хранят токены и ключи. Не отправляйте их в чат. После сохранения значение больше не показывается.</p>
+${d.env.length > 0 && html`<ul class="rows">${d.env.map((k) => html`<li><div><code>${k}</code></div><form method="post" action="${base}/env/delete" data-confirm="Удалить переменную ${k}?"><input type="hidden" name="key" value="${k}"><button class="btn line">Удалить</button></form></li>`)}</ul>`}
+<form method="post" action="${base}/env" class="inline">${field("Имя", "key", html`required pattern="[A-Z][A-Z0-9_]*" placeholder="BOT_TOKEN" autocapitalize="characters" autocomplete="off"`)}${field("Значение", "value", html`required type="password" autocomplete="new-password"`)}<button class="btn line">Сохранить</button></form></section>
+${s.type === "cron" ? html`<section class="block"><h2>Запуски</h2>${d.runs.length ? d.runs.map((r) => html`<details><summary>${fmtDateTime(r.scheduled_at)}: ${RUN[r.status]}</summary><pre class="log small">${r.log || "Вывода нет"}</pre></details>`) : html`<p>Запусков пока не было.</p>`}</section>` : html`<section class="block"><h2>Журнал</h2>${d.logs ? html`<pre class="log small">${d.logs}</pre>` : html`<p>Записей пока нет.</p>`}</section>`}
+<section class="block"><h2>Публикации</h2>${d.builds.length ? d.builds.map((b) => html`<details><summary>№${b.number}, ${fmtDateTime(b.created_at)}: ${BUILD[b.status]}${b.image === s.image && b.image && ", сейчас работает"}</summary><pre class="log small">${b.log || "Журнал пуст"}</pre>${b.status === "live" && b.image && b.image !== s.image && html`<form method="post" action="${base}/rollback"><input type="hidden" name="number" value="${b.number}"><button class="btn line">Вернуть эту версию</button></form>`}</details>`) : html`<p>Код должен лежать в папке <code>services/${s.name}/</code>. Обычно его записывает Claude.</p>`}</section>
+<section class="block"><h2>Настройки</h2><form method="post" action="${base}/settings" class="stack">${field("Команда запуска", "start", html`required value="${s.start_cmd}" autocapitalize="none"`)}${s.type === "cron" && field("Расписание", "schedule", html`required value="${s.schedule}"`, "Минута, час, день, месяц, день недели. Время Астаны")}<button class="btn line">Сохранить и перезапустить</button></form></section>`}
+<section class="block"><details><summary>Удалить сервис</summary><p>${s.type === "postgres" ? "Все данные базы будут удалены. Сначала скачайте копию." : "Сервис перестанет работать."} Для подтверждения введите <b>${s.name}</b>.</p><form method="post" action="${base}/delete" class="inline">${field("Имя сервиса", "confirm", html`required autocomplete="off" autocapitalize="none"`)}<button class="btn danger">Удалить сервис</button></form></details></section>`;
+};
+
+export const COMPUTE = [0, 256, 512, 1024, 2048, 4096, 8192];
 export const accountPage = (u: User) => html`${planBar(u)}<h1>Аккаунт</h1><p>${u.name}, ${u.email}, +${u.phone}</p>
 <section class="block"><h2>Сменить пароль</h2><form method="post" action="/account/password" class="stack">${field("Текущий пароль", "current", html`required type="password" autocomplete="current-password"`)}${field("Новый пароль", "password", html`required type="password" minlength="8" autocomplete="new-password"`, "Вы выйдете на всех устройствах, Claude отключится")}<button class="btn">Сменить пароль</button></form></section>
 <section class="block"><form method="post" action="/logout"><button class="btn line">Выйти</button></form></section>
@@ -151,11 +207,12 @@ export const accountPage = (u: User) => html`${planBar(u)}<h1>Аккаунт</h1
 /* ---------- Админ ---------- */
 
 export const adminPage = (d: { stats: any; users: (User & { projects: number })[]; reports: any[]; recent: any[]; log: any[]; search: string }) => html`<h1>Администратор</h1>
-<dl class="stats"><div><dt>Клиенты</dt><dd>${d.stats.users}</dd></div><div><dt>Платят сейчас</dt><dd>${d.stats.paying}</dd></div>${config.priceKzt > 0 && html`<div><dt>Поступления за месяц</dt><dd>${fmtKzt(d.stats.revenue)}</dd></div>`}<div><dt>Сайты</dt><dd>${d.stats.sites}</dd></div></dl>
+<dl class="stats"><div><dt>Клиенты</dt><dd>${d.stats.users}</dd></div><div><dt>Платят сейчас</dt><dd>${d.stats.paying}</dd></div>${config.priceKzt > 0 && html`<div><dt>Поступления за месяц</dt><dd>${fmtKzt(d.stats.revenue)}</dd></div>`}<div><dt>Сайты</dt><dd>${d.stats.sites}</dd></div>${config.appsEnabled && html`<div><dt>Выдано памяти, МБ</dt><dd>${d.stats.compute} / ${config.serverComputeMb}</dd></div>`}</dl>
 ${d.reports.length > 0 && html`<section class="block"><h2>Новые жалобы</h2><ul class="rows">${d.reports.map((r) => html`<li><div><b>${r.site}</b><br>${r.reason}<br><small>${fmtDateTime(r.created_at)} ${r.contact}</small></div><form method="post" action="/admin/reports/${r.id}/resolve"><button class="btn line">Рассмотрено</button></form></li>`)}</ul></section>`}
 <section class="block"><h2>Клиенты</h2><form class="inline" action="/admin">${field("Email, имя или телефон", "q", html`type="search" value="${d.search}"`)}<button class="btn line">Найти</button></form>
 <ul class="rows">${d.users.map((u) => { const p = plan(u); return html`<li><div><b>${u.name}</b>${u.blocked && html` <span class="tag bad">Заблокирован</span>`}<br>${u.email}, <a href="https://wa.me/${u.phone}">+${u.phone}</a><br><small>${p.paid ? "Оплачено" : "Пробный период"} до ${fmtDate(p.until)}${!p.active && ", закончился"}. Проектов: ${u.projects}</small></div>
 <div class="row"><form method="post" action="/admin/users/${u.id}/pay" class="row" data-confirm="${u.name}: отметить оплату?"><label class="mini">Месяцев<input name="months" type="number" min="1" max="24" value="1" required></label><button class="btn">Оплата получена</button></form>
+${config.appsEnabled && html`<form method="post" action="/admin/users/${u.id}/compute" class="row"><label class="mini">Память, МБ<select name="mb">${COMPUTE.map((n) => html`<option value="${n}"${n === u.compute_mb ? html` selected` : ""}>${n === 0 ? "Нет" : n}</option>`)}</select></label><button class="btn line">Выдать</button></form>`}
 <form method="post" action="/admin/users/${u.id}/reset"><button class="btn line">Ссылка для пароля</button></form>${!u.is_admin && html`<form method="post" action="/admin/users/${u.id}/block" data-confirm="${u.blocked ? `Разблокировать клиента ${u.name}?` : `Заблокировать клиента ${u.name}? Все его сайты закроются.`}"><button class="btn line">${u.blocked ? "Разблокировать" : "Заблокировать"}</button></form>`}</div></li>`; })}</ul></section>
 <section class="block"><h2>Последние публикации</h2><p>Просматривайте каждый день: быстро закрытый мошеннический сайт не успеет испортить репутацию домена.</p><ul class="rows">${d.recent.map((s) => html`<li><div><a href="${config.sitesUrl(s.slug)}" target="_blank" rel="noopener noreferrer">${s.slug}</a> ${s.title}<br><small>${s.email}, ${fmtDateTime(s.created_at)}</small></div><form method="post" action="/admin/projects/${s.id}/block" data-confirm="${s.blocked ? "Снова открыть" : "Закрыть"} сайт ${s.slug}?"><button class="btn line">${s.blocked ? "Открыть сайт" : "Закрыть сайт"}</button></form></li>`)}</ul></section>
 <section class="block"><details><summary>Журнал действий</summary><ul class="files">${d.log.map((l) => html`<li><span>${fmtDateTime(l.created_at)} ${l.email ?? "Удалённый аккаунт"}: ${l.action} ${l.detail}</span></li>`)}</ul></details></section>`;
@@ -165,14 +222,14 @@ export const resetLinkPage = (link: string, u: User) => html`<h1>Ссылка д
 /* ---------- Құқықтық мәтіндер (заңгер қарауы керек жоба) ---------- */
 
 export const termsPage = () => html`<article class="text"><h1>Условия использования</h1>
-<h2>Услуга</h2><p>${config.legalName || B} (далее «Сервис») размещает статические сайты в интернете. Первые ${trial} бесплатны. Дальше услуга платная: стоимость и срок сообщаются клиенту до оплаты. Оплата вносится вперёд, автоматических списаний нет.</p>
+<h2>Услуга</h2><p>${config.legalName || B} (далее «Сервис») размещает сайты${config.appsEnabled && ", серверный код и базы данных"} в интернете. Первые ${trial} бесплатны. Дальше услуга платная: стоимость и срок сообщаются клиенту до оплаты. Оплата вносится вперёд, автоматических списаний нет.</p>
 <h2>Когда срок закончился</h2><p>Без оплаты сайт перестаёт показываться. Файлы можно скачать архивом в панели.</p>
-<h2>Запрещено</h2><ul><li>мошенничество, сбор паролей и данных карт обманом;</li><li>сайты от имени банков, госорганов и чужих брендов;</li><li>вредоносный код, спам и майнинг;</li><li>материалы, нарушающие законы Республики Казахстан и чужие авторские права.</li></ul><p>Такие сайты закрываются без предупреждения.</p>
+<h2>Запрещено</h2><ul><li>мошенничество, сбор паролей и данных карт обманом;</li><li>сайты от имени банков, госорганов и чужих брендов;</li><li>вредоносный код, спам, майнинг, VPN и прокси;</li><li>материалы, нарушающие законы Республики Казахстан и чужие авторские права.</li></ul><p>Такие сайты закрываются без предупреждения.</p>
 <h2>Ответственность</h2><p>За содержание сайта отвечает его владелец. Проверяйте код, написанный Claude, перед публикацией и храните у себя копию важных данных.</p>
 <h2>О Claude</h2><p>Claude разрабатывает компания Anthropic. Сервис с ней не связан, на Claude действуют отдельные условия.</p></article>`;
 
 export const privacyPage = () => html`<article class="text"><h1>Конфиденциальность</h1>
-<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов;</li><li>отметки об оплате и журнал действий.</li></ul>
+<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз и зашифрованные переменные"};</li><li>отметки об оплате и журнал действий.</li></ul>
 <h2>Зачем</h2><p>Чтобы оказывать услугу, учитывать оплату, помогать вам и защищать сервис. Мы не продаём данные и не передаём их для рекламы.</p>
 <h2>Claude</h2><p>Если вы подключите Claude, файлы проектов будут передаваться в чат вашего аккаунта Claude. Содержание чатов мы не видим и пароль от Claude не спрашиваем.</p>
 <h2>Удаление</h2><p>Удалить все данные можно на странице аккаунта. Из резервных копий они исчезнут в течение 14 дней.</p></article>`;

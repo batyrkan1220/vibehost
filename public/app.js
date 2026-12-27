@@ -42,3 +42,9 @@ for (const form of document.querySelectorAll("[data-upload]")) {
     status.textContent = `Загружено: ${done}. ${done ? "Теперь напишите Claude: «Добавь новые фото на сайт». " : ""}${errors.join("; ")}`;
   });
 }
+
+for (const f of document.querySelectorAll("[data-service]")) {
+  const sync = () => { for (const d of f.querySelectorAll("[data-for]")) { d.hidden = !d.dataset.for.split(" ").includes(f.elements.type.value); for (const i of d.querySelectorAll("input")) i.required = !d.hidden; } };
+  f.elements.type.addEventListener("change", sync);
+  sync();
+}

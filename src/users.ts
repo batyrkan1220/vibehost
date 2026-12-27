@@ -15,6 +15,7 @@ export interface User {
   phone: string;
   password_hash: string;
   is_admin: boolean;
+  compute_mb: number;
   blocked: boolean;
   trial_ends_at: Date;
   paid_until: Date | null;
@@ -47,9 +48,9 @@ export async function createUser(input: { email: string; name: string; phone: st
   if (!/^\d{10,15}$/.test(phone)) throw new UserError("Укажите номер полностью, например +7 701 123 45 67");
   validatePassword(input.password);
   const user = await one<User>(
-    `insert into users (email, name, phone, password_hash, trial_ends_at)
-     values ($1,$2,$3,$4, now() + make_interval(days => $5)) on conflict (email) do nothing returning *`,
-    [email, name, phone, await hashPassword(input.password), config.trialDays],
+    `insert into users (email, name, phone, password_hash, trial_ends_at, compute_mb)
+     values ($1,$2,$3,$4, now() + make_interval(days => $5), $6) on conflict (email) do nothing returning *`,
+    [email, name, phone, await hashPassword(input.password), config.trialDays, config.defaultComputeMb],
   );
   if (!user) throw new UserError("Этот email уже зарегистрирован. Войдите в аккаунт");
   await audit(user.id, "регистрация");

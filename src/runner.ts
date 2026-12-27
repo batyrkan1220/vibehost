@@ -1,0 +1,395 @@
+/**
+ * Клиент кодын іске қосатын жалғыз бөлік. Docker-ге тек осы процесс қол жеткізеді.
+ * Базадағы қалаулы күйді оқиды да, контейнерлерді соған келтіреді; қайта іске қосылса, жалғастыра береді.
+ */
+import { createWriteStream } from "node:fs";
+import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import http from "node:http";
+import { join } from "node:path";
+import type { Readable } from "node:stream";
+import { pack } from "tar-stream";
+import { config } from "./config.js";
+import { parseCron } from "./cron.js";
+import { one, pool, q } from "./db.js";
+import { docker, must } from "./docker.js";
+import { derive, open } from "./secrets.js";
+import { databaseUrl, isCode, PORT, redisUrl, TYPES, type Service } from "./services.js";
+
+const IMAGES = { node: "node:22-slim", python: "python:3.13-slim", postgres: "postgres:16-alpine", keyvalue: "valkey/valkey:8-alpine" };
+const BUILD_TIMEOUT = 8 * 60_000, CRON_TIMEOUT = 10 * 60_000, MAX_IMAGE_BYTES = 800 * 1024 * 1024;
+const UID = 1000;
+
+type Row = Service & { slug: string; should_run: boolean };
+interface Box { name: string; state: string; service: string; key: string }
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const log = (...a: unknown[]) => console.log(new Date().toISOString(), ...a);
+const net = (projectId: string) => `vh-p${projectId}`;
+const keyOf = (s: Service) => `${s.config_rev}:${s.image}`;
+const tail = (s: string, n = 4000) => s.trim().slice(-n);
+const setStatus = (id: string, status: string, detail = "") => q("update services set status = $2, detail = $3 where id = $1 and (status, detail) is distinct from ($2, $3)", [id, status, detail.slice(0, 4000)]);
+
+/** Бөтен кодқа ортақ шектеулер. */
+const jail = (mb: number) => [
+  "--memory", `${mb}m`, "--memory-swap", `${mb}m`, "--cpus", "0.5", "--pids-limit", "200", "--ulimit", "nofile=4096:4096",
+  "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--log-driver", "json-file", "--log-opt", "max-size=5m", "--log-opt", "max-file=2",
+];
+const sandbox = (mb: number) => [...jail(mb), "--read-only", "--tmpfs", "/tmp:size=64m,mode=1777", "--user", `${UID}:${UID}`, "--init"];
+
+/* ---------- Желі ---------- */
+let gateway = "";
+let gatewayNets = new Set<string>();
+let nets = new Set<string>();
+
+async function refreshNetworks(): Promise<void> {
+  gateway = (await must(["ps", "-q", "--filter", "label=vh.role=gateway"])).split("\n")[0] ?? "";
+  gatewayNets = new Set(gateway ? Object.keys(JSON.parse(await must(["inspect", "-f", "{{json .NetworkSettings.Networks}}", gateway]))) : []);
+  nets = new Set((await must(["network", "ls", "--filter", "label=vh.project", "--format", "{{.Name}}"])).split("\n").filter(Boolean));
+}
+let netQueue: Promise<unknown> = Promise.resolve();
+/** Бір жобаның бірнеше қызметі қатар қосылса да, желі бір рет қана ашылады. */
+function ensureNet(projectId: string): Promise<string> {
+  const p = netQueue.then(() => openNet(projectId));
+  netQueue = p.catch(() => {});
+  return p;
+}
+async function openNet(projectId: string): Promise<string> {
+  const name = net(projectId);
+  if (!nets.has(name)) {
+    // Әр жобаға бөлек /27: 10.200.0.0/14 ішінен. Брандмауэр ережесі де осы аралыққа жазылған.
+    const n = Number(BigInt(projectId) % 8192n) * 32;
+    const subnet = `10.${200 + (n >> 16)}.${(n >> 8) & 255}.${n & 255}/27`;
+    await must(["network", "create", "--label", `vh.project=${projectId}`, "--subnet", subnet, name]);
+    nets.add(name);
+  }
+  if (gateway && !gatewayNets.has(name)) { await must(["network", "connect", name, gateway]); gatewayNets.add(name); }
+  return name;
+}
+
+/* ---------- Айнымалылар ---------- */
+async function envFor(s: Row): Promise<Record<string, string>> {
+  const env: Record<string, string> = { NODE_ENV: "production", PYTHONUNBUFFERED: "1", PORT: String(PORT), HOME: "/tmp", APP_SECRET: derive("app:" + s.project_id), PUBLIC_URL: config.sitesUrl(s.slug) };
+  for (const r of await q("select key, value from service_env where service_id = $1", [s.id])) env[r.key] = open(r.value);
+  for (const d of await q<Service>("select * from services where project_id = $1 and type in ('postgres','keyvalue')", [s.project_id])) {
+    if (d.type === "postgres") env.DATABASE_URL = databaseUrl(d); else env.REDIS_URL = redisUrl(d);
+  }
+  return env;
+}
+const envArgs = (env: Record<string, string>) => Object.keys(env).flatMap((k) => ["-e", k]);
+const labels = (s: Row, key: string) => ["--label", `vh.service=${s.id}`, "--label", `vh.key=${key}`];
+
+/* ---------- Жинау ---------- */
+async function build(b: { id: string; service_id: string; number: number }, s: Row): Promise<void> {
+  const box = `vh-b${b.id}`, image = `vh/s${s.id}:${b.number}`;
+  let output = "";
+  const fail = async (msg: string) => {
+    await q("update builds set status = 'failed', log = $2, finished_at = now() where id = $1", [b.id, tail(`${output}\n${msg}`, 20_000)]);
+    await q("update services set status = case when container is null then 'failed' else status end, detail = $2 where id = $1", [s.id, msg]);
+  };
+  try {
+    await setStatus(s.id, s.container ? s.status : "building");
+    await docker(["rm", "-f", box]);
+    const files = await q<{ path: string; data: Buffer }>("select path, data from build_files join blobs using (hash) where build_id = $1", [b.id]);
+    const has = (p: string) => files.some((f) => f.path === p);
+    const steps = ["set -e", "cd /app"];
+    if (s.runtime === "node" && has("package.json")) steps.push(has("package-lock.json") ? "npm ci --no-audit --no-fund" : "npm install --no-audit --no-fund", "npm run build --if-present", "npm prune --omit=dev --no-audit --no-fund");
+    if (s.runtime === "python") steps.push("python -m venv .venv", has("requirements.txt") ? ".venv/bin/pip install --no-cache-dir --disable-pip-version-check -r requirements.txt" : ":");
+    steps.push("rm -rf /tmp/* /tmp/.[!.]*");
+    await must(["create", "--name", box, "--label", "vh.build=1", "--network", await ensureNet(s.project_id), ...jail(config.buildMemoryMb), "--cpus", "1", "--user", `${UID}:${UID}`, "-e", "HOME=/tmp", IMAGES[s.runtime!], "sh", "-c", steps.join("\n")], { timeoutMs: 180_000 });
+
+    const tar = pack();
+    const own = { uid: UID, gid: UID };
+    tar.entry({ name: "app", type: "directory", mode: 0o755, ...own });
+    const dirs = new Set<string>();
+    for (const f of files) {
+      const parts = f.path.split("/").slice(0, -1);
+      parts.forEach((_, i) => { const d = parts.slice(0, i + 1).join("/"); if (!dirs.has(d)) { dirs.add(d); tar.entry({ name: `app/${d}`, type: "directory", mode: 0o755, ...own }); } });
+      tar.entry({ name: `app/${f.path}`, mode: 0o644, ...own }, f.data);
+    }
+    tar.finalize();
+    await must(["cp", "-", `${box}:/`], { input: tar as unknown as Readable });
+
+    let tooBig = false, finished = false;
+    const watch = (async () => {
+      while (!finished) {
+        await sleep(4000);
+        const size = Number((await docker(["inspect", "--size", "-f", "{{.SizeRw}}", box])).out.trim());
+        if (size > MAX_IMAGE_BYTES) { tooBig = true; await docker(["kill", box]); return; }
+      }
+    })();
+    const run = await docker(["start", "-a", box], { timeoutMs: BUILD_TIMEOUT });
+    finished = true;
+    await docker(["kill", box]);
+    output = run.out;
+    void watch;
+    if (tooBig) return await fail("Проект с зависимостями занимает больше 800 МБ. Уберите лишние пакеты.");
+    const [exit, oom] = (await must(["inspect", "-f", "{{.State.ExitCode}} {{.State.OOMKilled}}", box])).split(" ");
+    if (run.code === 137 && oom !== "true") return await fail("Сборка заняла больше 8 минут и была остановлена.");
+    if (oom === "true") return await fail("Сборке не хватило памяти. Уберите тяжёлые пакеты.");
+    if (exit !== "0") return await fail("Сборка завершилась с ошибкой, подробности выше.");
+    await must(["commit", "-c", "WORKDIR /app", "-c", "ENV PATH=/app/.venv/bin:/app/node_modules/.bin:/usr/local/bin:/usr/bin:/bin", box, image], { timeoutMs: 180_000 });
+    await q("update builds set status = $2, image = $3, log = $4, finished_at = now() where id = $1", [b.id, s.type === "cron" ? "live" : "starting", image, tail(output, 20_000)]);
+    await q("update services set image = $2, failed_key = null, detail = '' where id = $1", [s.id, image]);
+    if (s.type === "cron") await setStatus(s.id, "live");
+    log("жиналды", image);
+  } catch (e) {
+    log("жинау қатесі", s.id, (e as Error).message);
+    await fail("Внутренняя ошибка сборки. Попробуйте опубликовать ещё раз.");
+  } finally {
+    await docker(["rm", "-f", box]);
+    await q("delete from build_files where build_id = $1", [b.id]);
+    await pruneImages(s.id);
+  }
+}
+async function pruneImages(serviceId: string): Promise<void> {
+  const keep = new Set((await q("(select image from builds where service_id = $1 and image is not null and status in ('live','starting') order by number desc limit 3) union select image from services where id = $1", [serviceId])).map((r) => r.image));
+  const have = (await docker(["images", `vh/s${serviceId}`, "--format", "{{.Repository}}:{{.Tag}}"])).out.trim().split("\n").filter(Boolean);
+  for (const i of have) if (!keep.has(i)) { await docker(["rmi", "-f", i]); await q("update builds set image = null where service_id = $1 and image = $2", [serviceId, i]); }
+}
+
+/* ---------- Кодты іске қосу ---------- */
+const removeBoxes = async (list: Box[]) => { for (const b of list) { await docker(["stop", "-t", "10", b.name]); await docker(["rm", "-f", b.name]); } };
+
+async function reconcileCode(s: Row, boxes: Box[]): Promise<void> {
+  if (!s.should_run || !s.image) {
+    if (boxes.length) await removeBoxes(boxes);
+    if (s.container) await q("update services set container = null where id = $1", [s.id]);
+    if (s.image && !s.should_run) await setStatus(s.id, "stopped");
+    return;
+  }
+  if (s.type === "cron") return void (await setStatus(s.id, "live", s.detail));
+  const key = keyOf(s);
+  const cur = boxes.find((b) => b.key === key && b.name === s.container);
+  if (cur) {
+    if (cur.state === "running") await setStatus(s.id, "live", s.detail);
+    else if (cur.state === "restarting") await setStatus(s.id, "crashing");
+    else await docker(["start", cur.name]);
+    await removeBoxes(boxes.filter((b) => b !== cur));
+    return;
+  }
+  if (s.failed_key === key) return;
+  await roll(s, key, boxes);
+}
+
+async function roll(s: Row, key: string, old: Box[]): Promise<void> {
+  const name = `vh-s${s.id}-${randomBytes(4).toString("hex")}`;
+  if (!old.length) await setStatus(s.id, "starting");
+  // Бір Telegram ботын екі көшірме қатар тыңдай алмайды, сондықтан worker алдымен тоқтайды.
+  if (s.type === "worker") { await removeBoxes(old); old = []; }
+  const env = await envFor(s);
+  const r = await docker(["run", "-d", "--name", name, "--hostname", s.name, ...labels(s, key), "--network", await ensureNet(s.project_id), "--network-alias", s.name, "--restart", "unless-stopped", ...sandbox(TYPES[s.type].mb), ...envArgs(env), s.image!, "sh", "-c", s.start_cmd], { env, timeoutMs: 120_000 });
+  let ok = false, why = r.out;
+  if (r.code === 0) {
+    const until = Date.now() + (s.type === "worker" ? 6000 : 60_000);
+    why = `Сервис не ответил за 60 секунд. Код должен слушать адрес 0.0.0.0 и порт из переменной PORT (${PORT}).`;
+    while (Date.now() < until) {
+      await sleep(1000);
+      const [state, restarts] = (await docker(["inspect", "-f", "{{.State.Status}} {{.RestartCount}}", name])).out.trim().split(" ");
+      if (state !== "running" || restarts !== "0") { ok = false; why = "Программа завершилась сразу после запуска."; break; }
+      if (s.type === "worker") { ok = true; continue; }
+      if (gateway && (await docker(["exec", gateway, "node", "dist/probe.js", name, String(PORT)])).code === 0) { ok = true; break; }
+    }
+  }
+  if (ok) {
+    await q("update services set container = $2, failed_key = null where id = $1", [s.id, name]);
+    await setStatus(s.id, "live");
+    await q("update builds set status = 'live' where service_id = $1 and image = $2 and status = 'starting'", [s.id, s.image]);
+    if (old.length) { await sleep(3000); await removeBoxes(old); }
+    return log("іске қосылды", name);
+  }
+  const logs = (await docker(["logs", "--tail", "60", name])).out;
+  await docker(["rm", "-f", name]);
+  const detail = tail(`${why}\n\n${logs}`);
+  const b = await one("update builds set status = 'failed', log = log || $3 where service_id = $1 and image = $2 and status = 'starting' returning prev_image", [s.id, s.image, `\n\n${detail}`]);
+  // Жаңа нұсқа ашылмаса, ескісі жұмысын жалғастырады.
+  if (b) await q("update services set image = $2, failed_key = null where id = $1", [s.id, b.prev_image]);
+  else await q("update services set failed_key = $2 where id = $1", [s.id, key]);
+  await setStatus(s.id, old.length ? "live" : "failed", detail);
+  log("іске қосылмады", name);
+}
+
+/* ---------- Postgres және Key Value ---------- */
+async function reconcileData(s: Row, boxes: Box[]): Promise<void> {
+  const name = `vh-s${s.id}`;
+  const cur = boxes.find((b) => b.name === name);
+  if (!s.should_run) {
+    if (cur?.state === "running") await docker(["stop", "-t", "30", name], { timeoutMs: 60_000 });
+    return void (await setStatus(s.id, "stopped", s.detail));
+  }
+  if (cur?.state === "running" && s.container === name) return void (await setStatus(s.id, "live", s.detail));
+  const mb = TYPES[s.type].mb;
+  if (!cur) {
+    const base = ["run", "-d", "--name", name, ...labels(s, "data"), "--network", await ensureNet(s.project_id), "--network-alias", s.name, "--restart", "unless-stopped", ...jail(mb), "--read-only", "--tmpfs", "/tmp:size=32m"];
+    if (s.type === "postgres") {
+      await must([...base, "--user", "70:70", "--shm-size", "64m", "--tmpfs", "/var/run/postgresql:uid=70,gid=70", "-v", `vh-data-${s.id}:/var/lib/postgresql/data`, "-e", "POSTGRES_PASSWORD", IMAGES.postgres,
+        "-c", "shared_buffers=48MB", "-c", "max_connections=40", "-c", "max_wal_size=256MB", "-c", "work_mem=2MB"], { env: { POSTGRES_PASSWORD: derive("pgadmin:" + s.id) }, timeoutMs: 180_000 });
+    } else {
+      await must([...base, "--user", "999:1000", "--tmpfs", "/data:size=8m,uid=999,gid=1000", IMAGES.keyvalue,
+        "valkey-server", "--requirepass", derive("kv:" + s.id), "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"], { timeoutMs: 180_000 });
+    }
+  } else await must(["start", name]);
+  if (s.type === "postgres") {
+    let ready = false;
+    // Бірінші іске қосылғанда Postgres уақытша серверін ашып-жабады, сондықтан TCP арқылы тексереміз.
+    for (let i = 0; i < 60 && !ready; i++) { await sleep(1000); ready = (await docker(["exec", name, "pg_isready", "-q", "-h", "127.0.0.1"])).code === 0; }
+    if (!ready) return void (await setStatus(s.id, "failed", "База данных не запустилась. Напишите в поддержку."));
+    const pw = derive("pg:" + s.id);
+    if ((await psql(name, "select 1 from pg_roles where rolname='app'")) !== "1") await psql(name, `create role app login connection limit 30 password '${pw}'`);
+    if ((await psql(name, "select 1 from pg_database where datname='app'")) !== "1") await psql(name, "create database app owner app");
+  }
+  await q("update services set container = $2 where id = $1", [s.id, name]);
+  await setStatus(s.id, "live");
+  log("дайын", name, s.type);
+}
+const psql = (box: string, sql: string) => must(["exec", box, "psql", "-U", "postgres", "-tAc", sql]);
+
+async function checkDatabases(rows: Row[]): Promise<void> {
+  const today = new Date(Date.now() + 5 * 3600_000);
+  const day = today.toISOString().slice(0, 10);
+  for (const s of rows.filter((r) => r.type === "postgres" && r.should_run && r.container)) {
+    try {
+      const size = Number(await psql(s.container!, "select pg_database_size('app')"));
+      const limit = config.dbMaxMb * 1024 * 1024;
+      const over = size > limit;
+      await q("update services set db_bytes = $2 where id = $1", [s.id, size]);
+      if (over !== Number(s.db_bytes) > limit) {
+        await psql(s.container!, `alter role app ${over ? "set default_transaction_read_only = on" : "reset default_transaction_read_only"}`);
+        if (over) await psql(s.container!, "select count(pg_terminate_backend(pid)) from pg_stat_activity where usename = 'app'");
+        await setStatus(s.id, "live", over ? `База больше ${config.dbMaxMb} МБ и работает только на чтение. Напишите в поддержку, чтобы увеличить лимит.` : "");
+      }
+      if (size > limit * 2) await q("update services set suspended = true where id = $1", [s.id]);
+
+      const dir = join(config.clientBackupsDir, s.id);
+      const file = join(dir, `${day}.dump`);
+      await mkdir(dir, { recursive: true });
+      const have = (await readdir(dir)).filter((f) => f.endsWith(".dump")).sort();
+      if (!have.includes(`${day}.dump`) && (today.getUTCHours() >= 3 || !have.length)) {
+        const out = createWriteStream(file + ".tmp");
+        const done = new Promise<void>((r, j) => out.on("finish", () => r()).on("error", j));
+        const d = await docker(["exec", s.container!, "pg_dump", "-U", "postgres", "-Fc", "app"], { output: out, timeoutMs: 600_000 });
+        await done;
+        if (d.code === 0) { await rename(file + ".tmp", file); for (const f of have.slice(0, -6)) await rm(join(dir, f)); }
+        else { await rm(file + ".tmp", { force: true }); log("ҚАТЕ: көшірме жасалмады", s.id, d.out.slice(-300)); }
+      }
+    } catch (e) { log("база тексеру", s.id, (e as Error).message); }
+  }
+}
+
+/* ---------- Cron ---------- */
+async function schedule(rows: Row[]): Promise<void> {
+  const minute = new Date(Math.floor(Date.now() / 60_000) * 60_000);
+  for (const s of rows) {
+    if (s.type !== "cron" || !s.should_run || !s.image) continue;
+    let due = false;
+    try { due = parseCron(s.schedule)(minute); } catch { /* жарамсыз кесте сақталмайды */ }
+    if (due) {
+      const active = await one("select 1 from cron_runs where service_id = $1 and status in ('queued','running')", [s.id]);
+      await q("insert into cron_runs (service_id, scheduled_at, status, log) values ($1,$2,$3,$4) on conflict do nothing", [s.id, minute, active ? "skipped" : "queued", active ? "Предыдущий запуск ещё не закончился" : ""]);
+    }
+    const run = await one("update cron_runs set status = 'running' where id = (select id from cron_runs where service_id = $1 and status = 'queued' order by id limit 1) and not exists (select 1 from cron_runs where service_id = $1 and status = 'running') returning id", [s.id]);
+    if (run) void runCron(s, run.id).catch((e) => log("cron қатесі", s.id, e.message));
+  }
+}
+async function runCron(s: Row, runId: string): Promise<void> {
+  const name = `vh-c${runId}`;
+  let r = { code: 1, out: "Внутренняя ошибка запуска" };
+  try {
+    const env = await envFor(s);
+    r = await docker(["run", "--name", name, "--label", "vh.cron=1", "--network", await ensureNet(s.project_id), ...sandbox(TYPES.cron.mb), ...envArgs(env), s.image!, "sh", "-c", s.start_cmd], { env, timeoutMs: CRON_TIMEOUT });
+  } finally {
+    await docker(["rm", "-f", name]);
+    await q("update cron_runs set status = $2, log = $3, finished_at = now() where id = $1", [runId, r.code === 0 ? "ok" : "failed", tail(r.out, 10_000)]);
+    await q("delete from cron_runs where service_id = $1 and id not in (select id from cron_runs where service_id = $1 order by id desc limit 50)", [s.id]);
+  }
+}
+
+/* ---------- Негізгі цикл ---------- */
+const busy = new Set<string>();
+/** Бір мезетте 4 қызмет өңделеді, қалғандары кезекте тұрады: ешқайсысы шет қалмайды. */
+let slots = 4;
+const waiting: (() => void)[] = [];
+async function limited(fn: () => Promise<void>): Promise<void> {
+  if (slots > 0) slots--; else await new Promise<void>((r) => waiting.push(r));
+  try { await fn(); } finally { const next = waiting.shift(); if (next) next(); else slots++; }
+}
+let building = false;
+let lastDbCheck = 0, dbChecking = false;
+
+async function removeDeleted(boxes: Box[], rows: Row[]): Promise<void> {
+  for (const t of await q("select *, created_at < now() - interval '7 days' as expired from tombstones")) {
+    if (busy.has(t.service_id)) continue;
+    await removeBoxes(boxes.filter((b) => b.service === t.service_id));
+    for (const i of (await docker(["images", "-q", `vh/s${t.service_id}`])).out.trim().split("\n").filter(Boolean)) await docker(["rmi", "-f", i]);
+    // Деректің өзі 7 күн сақталады: қателесіп өшірілсе, қолмен қайтаруға болады.
+    if (t.type === "postgres" && !t.expired) continue;
+    if (t.type === "postgres") { await docker(["volume", "rm", "-f", `vh-data-${t.service_id}`]); await rm(join(config.clientBackupsDir, String(t.service_id)), { recursive: true, force: true }); }
+    await q("delete from tombstones where service_id = $1", [t.service_id]);
+  }
+  const used = new Set(rows.map((r) => net(r.project_id)));
+  for (const n of nets) if (!used.has(n) && !busy.size && !building) {
+    if (gatewayNets.has(n)) await docker(["network", "disconnect", "-f", n, gateway]);
+    if ((await docker(["network", "rm", n])).code === 0) nets.delete(n);
+  }
+}
+
+async function tick(): Promise<void> {
+  await refreshNetworks();
+  const rows = await q<Row>(`select s.*, p.slug, (not s.suspended and not p.blocked and not u.blocked and greatest(u.trial_ends_at, u.paid_until) > now()) as should_run
+    from services s join projects p on p.id = s.project_id join users u on u.id = p.user_id`);
+  const boxes: Box[] = (await must(["ps", "-a", "--filter", "label=vh.service", "--format", '{{.Names}}\t{{.State}}\t{{.Label "vh.service"}}\t{{.Label "vh.key"}}'])).split("\n").filter(Boolean)
+    .map((l) => { const [name, state, service, key] = l.split("\t"); return { name: name!, state: state!, service: service!, key: key! }; });
+
+  // Жаңартудан кейін gateway жаңа контейнер болады: оны бар желілердің бәріне қайта қосамыз.
+  if (gateway) for (const id of new Set(rows.map((r) => r.project_id))) if (nets.has(net(id)) && !gatewayNets.has(net(id))) await ensureNet(id);
+
+  for (const s of rows) {
+    if (busy.has(s.id)) continue;
+    busy.add(s.id);
+    const mine = boxes.filter((b) => b.service === s.id);
+    void limited(() => (isCode(s.type) ? reconcileCode(s, mine) : reconcileData(s, mine))).catch((e) => log("қызмет қатесі", s.id, e.message)).finally(() => busy.delete(s.id));
+  }
+  if (!building) {
+    const b = await one("select b.* from builds b where status = 'queued' order by id limit 1");
+    const s = b && rows.find((r) => r.id === b.service_id);
+    if (b && s) {
+      if (!s.should_run) await q("update builds set status = 'failed', log = 'Сервис остановлен', finished_at = now() where id = $1", [b.id]);
+      else { building = true; await q("update builds set status = 'building' where id = $1", [b.id]); void build(b, s).catch((e) => log("жинау қатесі", e.message)).finally(() => { building = false; }); }
+    }
+  }
+  await schedule(rows);
+  await removeDeleted(boxes, rows);
+  if (!dbChecking && Date.now() - lastDbCheck > 5 * 60_000 && rows.some((r) => r.type === "postgres" && r.container)) {
+    dbChecking = true; lastDbCheck = Date.now();
+    void checkDatabases(rows).finally(() => { dbChecking = false; });
+  }
+}
+
+/** Панельге журнал береді. Тек ішкі желіден, ортақ кілтпен. */
+const token = Buffer.from(derive("runner"));
+http.createServer((req, res) => {
+  const got = Buffer.from(req.headers.authorization ?? "");
+  const url = new URL(req.url ?? "/", "http://runner");
+  const id = url.searchParams.get("id") ?? "";
+  if (got.length !== token.length || !timingSafeEqual(got, token) || url.pathname !== "/logs" || !/^\d+$/.test(id)) return void res.writeHead(404).end();
+  void (async () => {
+    const s = await one("select container from services where id = $1", [id]);
+    res.end(s?.container ? tail((await docker(["logs", "--tail", "200", s.container], { timeoutMs: 4000 })).out, 60_000) : "");
+  })().catch(() => res.writeHead(500).end());
+}).listen(3001);
+
+let stopping = false;
+for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => { stopping = true; });
+
+// Алдыңғы іске қосудан қалған шала жұмыстар
+for (const label of ["vh.build", "vh.cron"]) for (const id of (await must(["ps", "-aq", "--filter", `label=${label}`])).split("\n").filter(Boolean)) await docker(["rm", "-f", id]);
+await q("update builds set status = 'queued' where status = 'building'");
+await q("update cron_runs set status = 'failed', log = 'Запуск прерван перезагрузкой сервера', finished_at = now() where status = 'running'");
+log("runner іске қосылды");
+for (const i of Object.values(IMAGES)) void docker(["pull", "-q", i], { timeoutMs: 600_000 });
+while (!stopping) {
+  await tick().catch((e) => log("цикл қатесі", e.message));
+  await sleep(2000);
+}
+await pool.end();
+process.exit(0);

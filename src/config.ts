@@ -19,7 +19,22 @@ if (sitesDomain === baseUrl.hostname || sitesDomain.endsWith("." + baseUrl.hostn
   throw new Error("SITES_DOMAIN платформа доменінен бөлек домен болуы керек");
 }
 
+const appsEnabled = (process.env.COMPOSE_PROFILES || "").split(",").includes("apps");
+const secretsKey = process.env.SECRETS_KEY || "";
+if (appsEnabled && secretsKey.length < 32) throw new Error("COMPOSE_PROFILES=apps үшін .env ішінде SECRETS_KEY керек (openssl rand -hex 32)");
+
 export const config = {
+  /** Серверлік код, база, кэш. Бір ғана қосқыш: COMPOSE_PROFILES=apps */
+  appsEnabled,
+  secretsKey,
+  runnerUrl: process.env.RUNNER_URL || "http://runner:3001",
+  /** Жаңа клиентке берілетін жад. 0 болса, админ қолмен қосады: майнерлерден қорғайды. */
+  defaultComputeMb: Number(process.env.DEFAULT_COMPUTE_MB || 0),
+  /** Барлық клиентке таратуға болатын жад. */
+  serverComputeMb: int("SERVER_COMPUTE_MB", 2048),
+  buildMemoryMb: int("BUILD_MEMORY_MB", 1024),
+  dbMaxMb: int("DB_MAX_MB", 512),
+  clientBackupsDir: process.env.CLIENT_BACKUPS_DIR || "/client-backups",
   brand: process.env.BRAND_NAME || "VibeHost",
   port: int("PORT", 3000),
   databaseUrl: req("DATABASE_URL"),

@@ -4,7 +4,11 @@ import { strToU8, zipSync } from "fflate";
 import { randomBytes } from "node:crypto";
 import { config } from "./config.js";
 import { audit, one, q, tx } from "./db.js";
+import { createReadStream } from "node:fs";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import * as P from "./projects.js";
+import * as S from "./services.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
@@ -45,7 +49,7 @@ const page = (req: Request, res: Response, title: string, body: ReturnType<typeo
 const OK: Record<string, string> = {
   password: "Пароль изменён. Войдите с новым.", project: "Проект создан.", deploy: "Сайт опубликован.", rollback: "Сайт возвращён к выбранной версии.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
-  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
+  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", bye: "Аккаунт и все данные удалены.",
 };
 const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/login?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
 const admin = (req: Request, res: Response, next: NextFunction) => (req.user?.is_admin ? next() : void page(req, res, "Страница не найдена", V.errorPage("Страница не найдена", "Проверьте адрес."), { status: 404 }));
@@ -117,8 +121,48 @@ web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 web.get("/projects/:slug", authed, async (req, res) => {
   const p = await P.getProject(uid(req), slugOf(req));
-  const [files, versions, domains] = await Promise.all([P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id)]);
-  page(req, res, p.title, V.projectPage(p, files, versions, domains));
+  const [files, versions, domains, services, used] = await Promise.all([P.listFiles(p.id), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.usedMb(uid(req))]);
+  page(req, res, p.title, V.projectPage(p, files, versions, domains, services, { used, total: req.user!.compute_mb }));
+});
+
+/* ---------- Сервистер ---------- */
+const svc = (req: Request) => s(req.params.name);
+const svcPath = (req: Request) => `/projects/${encodeURIComponent(slugOf(req))}/services/${encodeURIComponent(svc(req))}`;
+const backupsOf = async (id: string) => (await readdir(join(config.clientBackupsDir, id)).catch(() => [] as string[])).filter((f) => /^\d{4}-\d\d-\d\d\.dump$/.test(f)).sort().reverse();
+web.post("/projects/:slug/services", authed, paidOnly, form, async (req, res) => {
+  const b = req.body ?? {};
+  const x = await S.createService(uid(req), slugOf(req), { name: s(b.name), type: s(b.type), runtime: s(b.runtime), start: s(b.start), schedule: s(b.schedule) });
+  res.redirect(303, `/projects/${slugOf(req)}/services/${x.name}?ok=service`);
+});
+web.get("/projects/:slug/services/:name", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req));
+  const x = await S.getService(p, svc(req));
+  const code = S.isCode(x.type);
+  const [builds, env, runs, logs, backups] = await Promise.all([code ? S.listBuilds(x.id) : [], code ? S.envKeys(x.id) : [], x.type === "cron" ? S.listRuns(x.id) : [], code ? S.runtimeLogs(x) : "", x.type === "postgres" ? backupsOf(x.id) : []]);
+  page(req, res, x.name, V.servicePage(p, x, { builds, env, runs, logs, backups }));
+});
+const act = (path: string, ok: string, fn: (req: Request) => Promise<unknown>, needPaid = true) =>
+  web.post(`/projects/:slug/services/:name/${path}`, authed, ...(needPaid ? [paidOnly] : []), form, async (req, res) => { await fn(req); res.redirect(303, `${svcPath(req)}?ok=${ok}`); });
+act("deploy", "building", (r) => S.deployService(uid(r), slugOf(r), svc(r)));
+act("settings", "saved", (r) => S.updateService(uid(r), slugOf(r), svc(r), { start: s(r.body?.start), ...(r.body?.schedule !== undefined && { schedule: s(r.body.schedule) }) }));
+act("env", "saved", (r) => S.setEnv(uid(r), slugOf(r), svc(r), s(r.body?.key), s(r.body?.value)));
+act("env/delete", "saved", (r) => S.deleteEnv(uid(r), slugOf(r), svc(r), s(r.body?.key)));
+act("restart", "saved", (r) => S.restart(uid(r), slugOf(r), svc(r)));
+act("run", "started", (r) => S.runCronNow(uid(r), slugOf(r), svc(r)));
+act("rollback", "saved", (r) => S.rollbackService(uid(r), slugOf(r), svc(r), Number(r.body?.number) || 0));
+act("suspend", "done", (r) => S.setSuspended(uid(r), slugOf(r), svc(r), true), false);
+act("resume", "done", (r) => S.setSuspended(uid(r), slugOf(r), svc(r), false));
+web.post("/projects/:slug/services/:name/delete", authed, form, async (req, res) => {
+  if (s(req.body?.confirm).trim().toLowerCase() !== svc(req)) throw new UserError("Имя не совпало, сервис не удалён");
+  await S.deleteService(uid(req), slugOf(req), svc(req));
+  res.redirect(303, `/projects/${slugOf(req)}?ok=done`);
+});
+web.get("/projects/:slug/services/:name/backups/:file", authed, limit(10, 20), async (req, res) => {
+  const x = await S.getService(await P.getProject(uid(req), slugOf(req)), svc(req));
+  const f = s(req.params.file);
+  if (x.type !== "postgres" || !(await backupsOf(x.id)).includes(f)) throw new UserError("Копия не найдена");
+  res.set("Content-Disposition", `attachment; filename="${x.name}-${f}"`).type("application/octet-stream");
+  createReadStream(join(config.clientBackupsDir, x.id, f)).on("error", () => res.destroy()).pipe(res);
 });
 web.post("/projects/:slug/deploy", authed, paidOnly, async (req, res) => { await P.deploy(uid(req), slugOf(req)); res.redirect(303, `/projects/${slugOf(req)}?ok=deploy`); });
 web.post("/projects/:slug/rollback", authed, paidOnly, form, async (req, res) => {
@@ -185,7 +229,8 @@ web.get("/admin", admin, async (req, res) => {
   const [stats, users, reports, recent, log] = await Promise.all([
     one(`select (select count(*)::int from users where not is_admin) users, (select count(*)::int from users where paid_until > now()) paying,
       (select coalesce(sum(amount_kzt),0)::int from payments where created_at >= date_trunc('month', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty') revenue,
-      (select count(*)::int from projects where active_version_id is not null) sites`),
+      (select count(*)::int from projects where active_version_id is not null) sites,
+      (select coalesce(sum(compute_mb),0)::int from users) compute`),
     q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects from users u
        where $1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0) order by created_at desc limit 100`, [search, search.replace(/\D/g, "")]),
     q("select * from reports where not resolved order by id desc limit 50"),
@@ -208,6 +253,22 @@ web.post("/admin/users/:id/reset", admin, async (req, res) => {
 web.post("/admin/users/:id/block", admin, async (req, res) => {
   const u = await one("update users set blocked = not blocked where id = $1 and not is_admin returning email, blocked", [idParam(req.params.id)]);
   if (u) await audit(uid(req), u.blocked ? "клиент заблокирован" : "клиент разблокирован", u.email);
+  res.redirect(303, "/admin?ok=done");
+});
+web.post("/admin/users/:id/compute", admin, form, async (req, res) => {
+  const id = idParam(req.params.id), mb = Number(req.body?.mb);
+  if (!V.COMPUTE.includes(mb)) throw new UserError("Выберите объём памяти из списка");
+  await tx(async (c) => {
+    await q("select pg_advisory_xact_lock(727275)", [], c);
+    const u = await one("select compute_mb, email from users where id = $1 for update", [id], c);
+    if (!u) throw new UserError("Клиент не найден");
+    const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1", [id], c)).n;
+    if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ`);
+    const used = await S.usedMb(id, c);
+    if (mb < used) throw new UserError(`Клиент уже использует ${used} МБ. Сначала он должен удалить лишние сервисы`);
+    await q("update users set compute_mb = $1 where id = $2", [mb, id], c);
+    await audit(uid(req), "память изменена", `${u.email}: ${mb} МБ`, c);
+  });
   res.redirect(303, "/admin?ok=done");
 });
 web.post("/admin/projects/:id/block", admin, async (req, res) => {

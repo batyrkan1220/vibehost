@@ -18,5 +18,5 @@ https:// {
 		on_demand
 	}
 	encode zstd gzip
-	reverse_proxy app:3000
+	reverse_proxy gateway:3000
 }

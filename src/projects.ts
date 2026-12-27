@@ -27,6 +27,9 @@ export const MIME: Record<string, string> = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", avif: "image/avif", gif: "image/gif", ico: "image/x-icon",
   woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf", pdf: "application/pdf", mp4: "video/mp4", webm: "video/webm", mp3: "audio/mpeg",
 };
+/** Бұл бумадағы код серверде іске қосылады және сайтта ешқашан көрсетілмейді. */
+export const SERVICE_DIR = "services/";
+export const SOURCE_EXT = new Set("ts mts cts tsx jsx cjs py sql toml yml yaml lock ini cfg prisma graphql ejs hbs pug njk jinja j2".split(" "));
 export const ext = (p: string) => p.slice(p.lastIndexOf(".") + 1).toLowerCase();
 
 export function cleanPath(p: string): string {
@@ -37,7 +40,7 @@ export function cleanPath(p: string): string {
       throw new UserError(`Недопустимый путь: "${p}". Пример: index.html, css/style.css. Нельзя использовать "..", "/" в начале и имена, начинающиеся с точки`);
     }
   }
-  if (!s.slice(s.lastIndexOf("/") + 1).includes(".") || !Object.hasOwn(MIME, ext(s))) {
+  if (!s.slice(s.lastIndexOf("/") + 1).includes(".") || !(Object.hasOwn(MIME, ext(s)) || (s.startsWith(SERVICE_DIR) && SOURCE_EXT.has(ext(s))))) {
     throw new UserError(`Тип файла "${p}" не поддерживается. Можно: ${Object.keys(MIME).join(", ")}`);
   }
   return s;
@@ -62,7 +65,7 @@ export async function getProject(userId: string, slug: string, db: Db = pool): P
   return p;
 }
 
-async function lockProject(userId: string, slug: string, c: PoolClient): Promise<Project> {
+export async function lockProject(userId: string, slug: string, c: PoolClient): Promise<Project> {
   const p = await one<Project>("select * from projects where slug = $1 and user_id = $2 for update", [slug.trim().toLowerCase(), userId], c);
   if (!p) throw new UserError(`Проект "${slug}" не найден. Проверьте список проектов`);
   if (p.blocked) throw new UserError("Проект заблокирован. Напишите в поддержку");
@@ -160,7 +163,7 @@ export async function deploy(userId: string, slug: string, note = ""): Promise<{
       "insert into versions (project_id, number, note) select $1, coalesce(max(number),0)+1, $2 from versions where project_id = $1 returning id, number",
       [p.id, note.trim().slice(0, 200)], c,
     );
-    await q("insert into version_files select $1, path, hash from draft_files where project_id = $2", [v.id, p.id], c);
+    await q("insert into version_files select $1, path, hash from draft_files where project_id = $2 and not starts_with(path, 'services/')", [v.id, p.id], c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await q("delete from versions where project_id = $1 and id <> $2 and number <= $3", [p.id, v.id, v.number - config.keepVersions], c);
     await audit(userId, "сайт опубликован", `${p.slug} v${v.number}`, c);
@@ -179,7 +182,7 @@ export async function rollback(userId: string, slug: string, number?: number): P
       ? await one("select id, number from versions where project_id = $1 and number = $2", [p.id, number], c)
       : await one("select id, number from versions where project_id = $1 and number < (select number from versions where id = $2) order by number desc limit 1", [p.id, p.active_version_id], c);
     if (!v) throw new UserError("Нет версии, к которой можно вернуться");
-    await q("delete from draft_files where project_id = $1", [p.id], c);
+    await q("delete from draft_files where project_id = $1 and not starts_with(path, 'services/')", [p.id], c);
     await q("insert into draft_files select $1, path, hash from version_files where version_id = $2", [p.id, v.id], c);
     await q("update projects set active_version_id = $1 where id = $2", [v.id, p.id], c);
     await audit(userId, "возврат к версии", `${p.slug} v${v.number}`, c);

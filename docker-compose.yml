@@ -1,11 +1,13 @@
 services:
   app:
-    build: .
+    build: { context: ., target: app }
     restart: unless-stopped
     env_file: .env
     environment:
       DATABASE_URL: postgres://vibehost:${POSTGRES_PASSWORD:?.env ішінде POSTGRES_PASSWORD жазыңыз}@db:5432/vibehost
       PORT: "3000"
+    volumes:
+      - ./backups/clients:/client-backups:ro
     depends_on:
       db: { condition: service_healthy }
     healthcheck:
@@ -14,6 +16,41 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  # Клиент сайттарының кіреберісі. runner оны әр жобаның желісіне қосады.
+  gateway:
+    build: { context: ., target: app }
+    command: ["node", "dist/gateway.js"]
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://vibehost:${POSTGRES_PASSWORD}@db:5432/vibehost
+    labels: { vh.role: gateway }
+    sysctls: { net.ipv4.ip_forward: "0" }
+    depends_on:
+      app: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--header=Host: gateway", "http://127.0.0.1:3000/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Серверлік код пен базалар. Тек .env ішінде COMPOSE_PROFILES=apps болса іске қосылады.
+  # Docker сокеті – сервердің толық билігі, сондықтан оны басқа ешбір бөлікке бермеңіз.
+  runner:
+    profiles: ["apps"]
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://vibehost:${POSTGRES_PASSWORD}@db:5432/vibehost
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./backups/clients:/client-backups
+    stop_grace_period: 30s
+    depends_on:
+      gateway: { condition: service_healthy }
 
   db:
     image: postgres:16-alpine
@@ -43,6 +80,7 @@ services:
       - caddy_config:/config
     depends_on:
       app: { condition: service_healthy }
+      gateway: { condition: service_healthy }
 
   # Күнделікті көшірме ./backups ішінде 14 күн сақталады. Оны басқа серверге де көшіріп отырыңыз.
   backup:

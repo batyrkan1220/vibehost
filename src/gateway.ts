@@ -1,0 +1,19 @@
+/** Клиент сайттарының кіреберісі: статикалық файлды береді немесе сұрауды қызметке өткізеді. */
+import express from "express";
+import { q } from "./db.js";
+import { proxyUpgrade, serveSite } from "./sites.js";
+
+const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req, res, next) => {
+  if (req.hostname === "gateway" && req.path === "/healthz") return void q("select 1").then(() => res.send("ok"), next);
+  serveSite(req, res).catch(next);
+});
+app.use((e: any, _req: express.Request, res: express.Response, _n: express.NextFunction) => {
+  console.error(e);
+  if (!res.headersSent) res.status(500).type("text").send("Произошла ошибка"); else res.end();
+});
+const server = app.listen(3000, () => console.log("gateway іске қосылды"));
+server.on("upgrade", (req, socket, head) => void proxyUpgrade(req, socket, head).catch(() => socket.destroy()));
+for (const s of ["SIGTERM", "SIGINT"] as const) process.once(s, () => { server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 8000).unref(); });

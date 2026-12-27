@@ -159,6 +159,75 @@ const migrations: string[] = [
   );
   create index on audit (created_at);
   `,
+  `
+  alter table users add compute_mb int not null default 0;
+  create table services (
+    id bigint generated always as identity primary key,
+    project_id bigint not null references projects on delete cascade,
+    name text not null,
+    type text not null check (type in ('web','private','worker','cron','postgres','keyvalue')),
+    runtime text check (runtime in ('node','python')),
+    start_cmd text not null default '',
+    schedule text not null default '',
+    suspended boolean not null default false,
+    config_rev int not null default 1,
+    image text,
+    container text,
+    failed_key text,
+    status text not null default 'new',
+    detail text not null default '',
+    db_bytes bigint not null default 0,
+    created_at timestamptz not null default now(),
+    unique (project_id, name)
+  );
+  create table service_env (
+    service_id bigint not null references services on delete cascade,
+    key text not null,
+    value text not null,
+    primary key (service_id, key)
+  );
+  create table builds (
+    id bigint generated always as identity primary key,
+    service_id bigint not null references services on delete cascade,
+    number int not null,
+    status text not null default 'queued' check (status in ('queued','building','starting','live','failed')),
+    log text not null default '',
+    image text,
+    prev_image text,
+    created_at timestamptz not null default now(),
+    finished_at timestamptz,
+    unique (service_id, number)
+  );
+  create table build_files (
+    build_id bigint not null references builds on delete cascade,
+    path text not null,
+    hash text not null references blobs,
+    primary key (build_id, path)
+  );
+  create index on build_files (hash);
+  create table cron_runs (
+    id bigint generated always as identity primary key,
+    service_id bigint not null references services on delete cascade,
+    scheduled_at timestamptz not null,
+    status text not null default 'queued' check (status in ('queued','running','ok','failed','skipped')),
+    log text not null default '',
+    finished_at timestamptz,
+    unique (service_id, scheduled_at)
+  );
+  -- Дерек томын runner тек осы жазба бойынша өшіреді: база уақытша бос көрінсе де, ештеңе жоғалмайды.
+  create table tombstones (
+    service_id bigint primary key,
+    type text not null,
+    project_id bigint not null,
+    created_at timestamptz not null default now()
+  );
+  create function service_tombstone() returns trigger language plpgsql as $$
+  begin
+    insert into tombstones (service_id, type, project_id) values (old.id, old.type, old.project_id);
+    return old;
+  end $$;
+  create trigger services_deleted after delete on services for each row execute function service_tombstone();
+  `,
 ];
 
 export async function migrate(): Promise<void> {
