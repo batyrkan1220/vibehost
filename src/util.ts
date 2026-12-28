@@ -33,7 +33,7 @@ export function fmtAgo(d: Date, now = new Date()): string {
   return m < 1 ? "только что" : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.floor(m / 60)} ч назад` : m < 43_200 ? `${Math.floor(m / 1440)} дн назад` : fmtDate(d);
 }
 export const fmtSize = (n: number) =>
-  n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1).replace(/\.0$/, "").replace(".", ",")} ГБ` : `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "").replace(".", ",")} МБ`;
+  n < 1024 ? `${n} Б` : n < 1024 * 1024 ? `${Math.round(n / 1024)} КБ` : n >= 1024 ** 4 ? `${(n / 1024 ** 4).toFixed(1).replace(/\.0$/, "").replace(".", ",")} ТБ` : n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1).replace(/\.0$/, "").replace(".", ",")} ГБ` : `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, "").replace(".", ",")} МБ`;
 export const fmtKzt = (n: number) => `${String(n).replace(/\B(?=(\d{3})+$)/g, "\u00a0")}\u00a0₸`;
 
 /** 1 день, 2 дня, 5 дней */

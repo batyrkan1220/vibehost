@@ -372,7 +372,7 @@ export async function addDomain(userId: string, slug: string, input: string): Pr
   await tx(async (c) => {
     const p = await lockProject(userId, slug, c);
     const lim = limits((await one<{ plan: PlanId; is_admin: boolean }>("select plan, is_admin from users where id = $1", [userId], c))!);
-    if (!lim.domain) throw new UserError(`На тарифе «${lim.name}» нет своего домена. Он есть на тарифе «Бизнес»`);
+    if (!lim.domain) throw new UserError(`На тарифе «${lim.name}» нет своего домена. Выберите тариф, где он есть`);
     const n = await one("select count(*)::int n from domains where project_id = $1", [p.id], c);
     if (n.n >= 4) throw new UserError("К проекту можно подключить до 4 доменов");
     await q("insert into domains (project_id, domain, token) values ($1,$2,$3) on conflict do nothing", [p.id, domain, "tapcloud-" + token(16)], c);

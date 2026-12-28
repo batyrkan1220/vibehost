@@ -4,6 +4,7 @@ import { statfs } from "node:fs/promises";
 import { readFile } from "node:fs/promises";
 import { config } from "./config.js";
 import { one, q } from "./db.js";
+import { PLANS } from "./plans.js";
 import type { Paid, Bar, ServiceRow } from "./admin-views.js";
 
 export interface Host { memTotal: number; memUsed: number; swapUsed: number; load: number; cpus: number; diskTotal: number; diskUsed: number; uptime: number }
@@ -30,10 +31,11 @@ export const kpi = (month: string) => one(`select (select count(*)::int from use
   (select count(*)::int from users where not is_admin and not system and created_at > now() - interval '7 days') fresh,
   (select count(*)::int from users where paid_until > now()) paying,
   (select count(*)::int from users where wants_at is not null or wants_extra is not null) asks,
+  (select count(*)::int from users where not is_admin and not system and paid_until > now() and compute_mb < (case plan when 'start' then $2::int when 'pro' then $3::int else 0 end) + case when plan = 'trial' then 0 else extra_mem * 1024 end) waiting,
   (select count(*)::int from reports where not resolved) reports,
   (select coalesce(sum(amount_kzt),0)::int from payments where created_at >= date_trunc('month', now() at time zone 'Asia/Almaty') at time zone 'Asia/Almaty') revenue,
   (select coalesce(sum(amount_kzt),0)::int from payments) total,
   (select count(*)::int from projects p join users u on u.id = p.user_id where not u.system and p.active_version_id is not null) sites,
   (select count(*)::int from services s join projects p on p.id = s.project_id join users u on u.id = p.user_id where not u.system) services,
   (select count(distinct t.user_id)::int from oauth_tokens t where t.kind = 'refresh' and t.expires_at > now()) claude,
-  (select coalesce(sum(compute_mb),0)::int from users where not system) compute, (select coalesce(sum(size),0)::float8 from blobs) disk, (select coalesce(sum(bytes),0)::float8 from traffic where month = $1) traffic`, [month]);
+  (select coalesce(sum(compute_mb),0)::int from users where not system) compute, (select coalesce(sum(size),0)::float8 from blobs) disk, (select coalesce(sum(bytes),0)::float8 from traffic where month = $1) traffic`, [month, PLANS.start.computeMb, PLANS.pro.computeMb]);

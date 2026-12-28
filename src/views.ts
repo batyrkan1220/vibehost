@@ -2,7 +2,7 @@ import { config } from "./config.js";
 import type { Change, Deploy, FileState, Project } from "./projects.js";
 import type { Account, App, Link, Status } from "./github.js";
 import type { listProjects } from "./projects.js";
-import { limits, monthly, PAID, PLANS, priceFor, type PlanId } from "./plans.js";
+import { limits, monthly, PAID, PLANS, priceFor, type PlanId, trafficText } from "./plans.js";
 import { asset } from "./assets.js";
 import { type Health, type SiteError, LOG_FILTERS, LOG_RANGES, type LogRange, type LogFilter, type LogLine } from "./logs.js";
 import type { Visits } from "./stats.js";
@@ -12,7 +12,7 @@ import { type Guide, GUIDES } from "./guides.js";
 import { isUp, type ProductId, PRODUCTS } from "./products.js";
 import { SPHERES } from "./prompts.js";
 import { type Idea, IDEAS, low, showcase, soon, task } from "./showcase.js";
-import { extraPrice, plan, type User } from "./users.js";
+import { extraPrice, plan, type User, waitsMemory } from "./users.js";
 import { dateFmt, fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
 
 /** Экрандалған HTML. html`` ішіне қойылған кез келген мәтін автоматты түрде экрандалады. */
@@ -151,7 +151,7 @@ ${u && html`<details><summary>Я работаю в Claude Code</summary><p>Вы�
 <details><summary>Как добавить свои фото?</summary><p>Отправьте их Claude в чат и напишите, куда поставить. Если снимков много или они большие, соберите их в ZIP и загрузите в проекте, раздел «Файлы», затем напишите Claude: «Поставь на сайт фото из архива».</p></details>
 <details><summary>Можно ли поставить свой домен?</summary><p>Да. Купите домен у регистратора, затем добавьте его в проекте, в разделе «Свой домен». Там же написано, какие записи внести.</p></details>
 <details><summary>Как временно закрыть сайт?</summary><p>Откройте проект, раздел «Настройки», и нажмите «Закрыть сайт». Файлы и версии сохранятся, открыть можно в любой момент.</p></details>
-<details><summary>Можно ли сделать регистрацию, базу данных или Telegram-бота?</summary><p>Да, для этого нужен серверный код. Он входит в тариф «Про». Что именно можно подключить, описано на странице <a href="/products">«Сервисы»</a>.</p></details></section>
+<details><summary>Можно ли сделать регистрацию, базу данных или Telegram-бота?</summary><p>Да, для этого нужен серверный код. Он входит в платные тарифы. Что именно можно подключить, описано на странице <a href="/products">«Сервисы»</a>.</p></details></section>
 <section id="data"><h2>Файлы и данные</h2>
 <details><summary>У меня уже есть готовый сайт. Как его перенести?</summary><p>Создайте пустой проект, откройте раздел «Файлы» и загрузите архив ZIP. Подойдёт сайт на HTML, CSS и JavaScript, до ${fmtSize(config.maxProjectBytes)}.</p></details>
 <details><summary>Можно ли связать проект с GitHub?</summary><p>Да. Откройте проект, раздел «Файлы», и нажмите «Подключить GitHub». Можно забрать файлы из репозитория, отправить изменения коммитом и включить публикацию при каждом push. Нужна уже собранная версия сайта: HTML, CSS и JavaScript.</p></details>
@@ -211,25 +211,27 @@ const HELP: Record<Meter["key"], string> = {
 const meters = (ms: Meter[]) => html`<div class="meters">${ms.map((m) => html`<div class="${pct(m) >= 100 ? "full" : pct(m) >= 80 ? "near" : ""}"><p><b>${m.name}</b><span>${fmtSize(m.used)} из ${fmtSize(m.limit)}</span></p><progress max="100" value="${Math.min(100, pct(m))}" aria-label="${m.name}: ${pct(m)}%"></progress><small>${HELP[m.key]}</small></div>`)}</div>`;
 
 /** Баға тек кабинетте көрінеді, ашық беттерде жазылмайды. */
-export const planPage = (u: User, use: Meter[], disks: { slug: string; title: string; size: number; versions: number }[], projects: number) => {
+export const planPage = (u: User, use: Meter[], disks: { slug: string; title: string; size: number; versions: number }[], projects: number, free: number) => {
   const p = plan(u);
   const has = (id: PlanId): [string, "yes" | "no"][] => [
-    [plural(PLANS[id].projects, "сайт", "сайта", "сайтов"), "yes"], [`${fmtSize(PLANS[id].diskMb * MB)} для файлов`, "yes"], [`${PLANS[id].trafficGb} ГБ трафика в месяц`, "yes"], ["Публикация через Claude", "yes"], [`Возврат к любой из ${config.keepVersions} версий`, "yes"], ["Статистика посетителей", "yes"],
+    [plural(PLANS[id].projects, "сайт", "сайта", "сайтов"), "yes"], [`${fmtSize(PLANS[id].diskMb * MB)} для файлов`, "yes"], [`${trafficText(PLANS[id].trafficGb)} трафика в месяц`, "yes"], ["Публикация через Claude", "yes"], [`Возврат к любой из ${config.keepVersions} версий`, "yes"], ["Статистика посетителей", "yes"],
     ["Свой домен, например myshop.kz", PLANS[id].domain ? "yes" : "no"],
-    ["Сервер, база данных, боты", id === "pro" ? "yes" : "no"],
+    [`Сервер, база данных, боты: ${fmtSize(PLANS[id].computeMb * MB)} памяти`, "yes"],
   ];
   return html`<h1>Тариф</h1>
 ${u.is_admin ? html`<p>Вы администратор, ограничений нет.</p>` : facts([["Сейчас", p.paid ? PLANS[u.plan].name : "Пробный период"], [p.active ? "Действует до" : "Закончился", fmtDate(p.until)], ["Осталось", p.active ? plural(p.daysLeft, "день", "дня", "дней") : "0 дней"], ["Сайтов", `${projects} из ${limits(u).projects}`]])}
-${u.wants_plan && html`<p class="note">Вы выбрали тариф <b>«${PLANS[u.wants_plan].name}»</b> на ${u.wants_months === 12 ? "год" : "месяц"}. Напишем в WhatsApp на <b>+${u.phone}</b>, пришлём счёт на <b>${fmtKzt(priceFor(u.wants_plan, u.wants_months ?? 1, u.plan === "pro" ? u : undefined))}</b> и подскажем, как оплатить.${config.whatsapp && html` Не хотите ждать? <a href="${wa(`Здравствуйте! Хочу тариф «${PLANS[u.wants_plan].name}» на ${u.wants_months === 12 ? "год" : "месяц"}. Мой email: ${u.email}`)}">Напишите сами</a>.`}</p>`}
+${u.wants_plan && html`<p class="note">Вы выбрали тариф <b>«${PLANS[u.wants_plan].name}»</b> на ${u.wants_months === 12 ? "год" : "месяц"}. Напишем в WhatsApp на <b>+${u.phone}</b>, пришлём счёт на <b>${fmtKzt(priceFor(u.wants_plan, u.wants_months ?? 1, u.plan === u.wants_plan ? u : undefined))}</b> и подскажем, как оплатить.${config.whatsapp && html` Не хотите ждать? <a href="${wa(`Здравствуйте! Хочу тариф «${PLANS[u.wants_plan].name}» на ${u.wants_months === 12 ? "год" : "месяц"}. Мой email: ${u.email}`)}">Напишите сами</a>.`}</p>`}
+${waitsMemory(u) && html`<p class="note"><b>Серверы, базы и боты подключаются.</b> Сайты уже работают без ограничений. Память для сервисов появится сама, как только мы расширим сервер.</p>`}
 <section class="usage" id="usage"><h2>Использование ресурсов</h2>${meters(use)}
 ${disks.some((d) => d.versions > 3) && html`<details><summary>Освободить место</summary><p>Больше всего места занимают старые версии. Удалим их, но оставим две последние и ту, что сейчас на сайте.</p><ul class="files">${disks.map((d) => html`<li><span>${d.title}: ${fmtSize(d.size)}, ${plural(d.versions, "версия", "версии", "версий")}</span>${d.versions > 3 && html`<form method="post" action="/projects/${d.slug}/trim" data-confirm="Удалить старые версии «${d.title}»? Вернуться к ним будет нельзя."><button class="btn line">Удалить старые версии</button></form>`}</li>`)}</ul></details>`}
-${u.plan === "pro" && p.active && config.appsEnabled && html`<div class="packs"><p>${u.wants_extra ? html`Заявка на пакет «${u.wants_extra === "memory" ? "Память" : "База данных"}» отправлена. Напишем в WhatsApp.` : "Не хватает? Добавьте к тарифу:"}</p>${!u.wants_extra && html`<form method="post" action="/plan/extra" class="row"><button class="btn line" name="kind" value="memory">+1 ГБ памяти, ${fmtKzt(config.prices.memory)} в месяц</button><button class="btn line" name="kind" value="database">+${DB_PACK_GB} ГБ для базы, ${fmtKzt(config.prices.database)} в месяц</button></form>`}</div>`}</section>
+${u.plan !== "trial" && p.active && config.appsEnabled && !waitsMemory(u) && html`<div class="packs"><p>${u.wants_extra ? html`Заявка на пакет «${u.wants_extra === "memory" ? "Память" : "База данных"}» отправлена. Напишем в WhatsApp.` : "Не хватает? Добавьте к тарифу:"}</p>${!u.wants_extra && html`<form method="post" action="/plan/extra" class="row"><button class="btn line" name="kind" value="memory">+1 ГБ памяти, ${fmtKzt(config.prices.memory)} в месяц</button><button class="btn line" name="kind" value="database">+${DB_PACK_GB} ГБ для базы, ${fmtKzt(config.prices.database)} в месяц</button></form>`}</div>`}</section>
 <h2>Выберите тариф</h2>
+${!u.is_admin && !waitsMemory(u) && free < PLANS.start.computeMb && html`<p class="note">Сайты работают сразу после оплаты. Серверы, базы данных и боты сейчас подключаем по очереди: место на сервере закончилось, мы его расширяем.</p>`}
 <ul class="plans">${PAID.map((id) => { const cur = p.paid && u.plan === id; return html`<li class="${cur ? "cur" : ""}"><h2>${PLANS[id].name}${cur && html` <span class="live">Ваш тариф</span>`}</h2><p>${PLANS[id].for}</p><p class="price"><b>${fmtKzt(PLANS[id].price)}</b> в месяц<small>${fmtKzt(priceFor(id, 12))} за год</small></p>
 <ul>${has(id).map(([t, st]) => html`<li class="${st}">${t}${st === "no" && html`<span class="sr"> нет</span>`}</li>`)}</ul>
 ${html`<form method="post" action="/plan"><input type="hidden" name="plan" value="${id}"><button class="btn" name="months" value="1">${cur ? "Продлить на месяц" : "На месяц"}</button><button class="btn line" name="months" value="12">На год, 2 месяца в подарок</button></form>`}</li>`; })}</ul>
 <p>Проект больше тарифа «Про»? Поставим отдельный сервер только для вас. ${config.whatsapp ? html`<a href="${wa(`Здравствуйте! Нужен отдельный сервер на ${B}. Мой email: ${u.email}`)}">Обсудить в WhatsApp</a>` : "Напишите в поддержку."}</p>
-<p><small>Оплата вперёд, автоматических списаний нет. ${!p.paid && `Пробный период: ${plural(PLANS.trial.projects, "сайт", "сайта", "сайтов")}, ${fmtSize(PLANS.trial.diskMb * MB)} для файлов, ${PLANS.trial.trafficGb} ГБ трафика. `}Когда срок закончится, сайты остановятся, но код сохранится. При смене тарифа оставшиеся дни пересчитаем.</small></p>`;
+<p><small>Оплата вперёд, автоматических списаний нет. ${!p.paid && `Пробный период: ${plural(PLANS.trial.projects, "сайт", "сайта", "сайтов")}, ${fmtSize(PLANS.trial.diskMb * MB)} для файлов, ${trafficText(PLANS.trial.trafficGb)} трафика. `}Когда срок закончится, сайты остановятся, но код сохранится. При смене тарифа оставшиеся дни пересчитаем.</small></p>`;
 };
 const copyBox = (text: string) => html`<div class="copy"><code>${text}</code><button type="button" class="btn line" data-copy="${text}">Копировать</button></div>`;
 
@@ -291,7 +293,7 @@ const guide = (u: User | undefined) => html`<section class="guide"><div class="g
 <p class="fine">Claude предупредит, что коннектор не проверен Anthropic: так бывает со всеми коннекторами не из каталога. Окно Claude в видео показано упрощённо. Кнопка не сработала? В Claude откройте <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор» и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></p></div></section>`;
 
 /** Басты бетте таңдалған идея: қосылғаннан кейін тапсырма дайын тұрады. */
-const chosen = (i: Idea, on: boolean) => soon(i) ? html`<section class="picked"><div><h2>${i.name}: скоро</h2><p>Для таких проектов нужны сервер и база данных, мы их ещё готовим. Уже сейчас можно сделать ${[...IDEAS].filter(([, x]) => !x.server).map(([id, x], n) => html`${n ? ", " : ""}<a href="/connect?idea=${id}">${low(x)}</a>`)}.</p></div></section>` : html`<section class="picked"><div><h2>${on ? "Задача готова" : `Вы выбрали: ${low(i)}`}</h2><p>${on ? "Нажмите кнопку, и этот текст откроется в чате. Останется отправить." : "Скопируйте задачу. Подключите Claude по шагам ниже и отправьте её в чат."}${i.server && " Для этой идеи нужен тариф «Про»."}</p><blockquote>${task(i)}</blockquote></div>${on ? html`<a class="btn big" href="${askClaude(task(i))}" target="_blank" rel="noopener">Открыть в Claude</a>` : html`<button type="button" class="btn big" data-copy="${task(i)}">Скопировать задачу</button>`}</section>`;
+const chosen = (i: Idea, on: boolean) => soon(i) ? html`<section class="picked"><div><h2>${i.name}: скоро</h2><p>Для таких проектов нужны сервер и база данных, мы их ещё готовим. Уже сейчас можно сделать ${[...IDEAS].filter(([, x]) => !x.server).map(([id, x], n) => html`${n ? ", " : ""}<a href="/connect?idea=${id}">${low(x)}</a>`)}.</p></div></section>` : html`<section class="picked"><div><h2>${on ? "Задача готова" : `Вы выбрали: ${low(i)}`}</h2><p>${on ? "Нажмите кнопку, и этот текст откроется в чате. Останется отправить." : "Скопируйте задачу. Подключите Claude по шагам ниже и отправьте её в чат."}${i.server && " Для этой идеи нужен платный тариф."}</p><blockquote>${task(i)}</blockquote></div>${on ? html`<a class="btn big" href="${askClaude(task(i))}" target="_blank" rel="noopener">Открыть в Claude</a>` : html`<button type="button" class="btn big" data-copy="${task(i)}">Скопировать задачу</button>`}</section>`;
 
 export const connectPage = (u: User | undefined, stamp: string, idea?: Idea) => {
   const c = u?.claude, on = c?.state === "on";
@@ -433,8 +435,8 @@ const servicesTab = (p: Project, services: Service[], m: { used: number; total: 
 ${row(`/projects/${p.slug}`, icon("static"), p.slug, "Сайт", d ? (p.paused ? html`<span class="tag">Закрыт вами</span>` : live) : html`<span class="tag">Не опубликован</span>`, "HTML, CSS, JavaScript", d?.created_at ?? null)}
 ${services.map((x) => row(`/projects/${p.slug}/services/${x.name}`, icon(x.type), x.name, PLAIN[x.type][0], statusTag(x.status), runtimeOf(x), x.created_at))}</tbody></table></div>
 <section class="block"><h2>Что ещё можно добавить в проект</h2>${open ? html`<p>Память: занято ${m.used} из ${m.total} МБ. Проще всего попросить Claude: «Добавь в проект базу данных и приём заказов».</p>`
-    : html`<div class="callout"><p><b>Входит в тариф «Про».</b> Сервер, база данных, боты и задачи по расписанию в одном проекте.</p><a class="btn" href="/plan">Выбрать тариф</a></div>`}
-<ul class="kinds">${(Object.keys(PLAIN) as ServiceType[]).map((t) => html`<li>${icon(t)}<div><b>${PLAIN[t][0]}</b> <small>${TYPES[t].title}</small><p>${PLAIN[t][1]}</p></div><span class="tag ${open ? "go" : ""}">${open ? "Доступно" : "Тариф «Про»"}</span></li>`)}</ul>
+    : html`<div class="callout"><p><b>Входит в платные тарифы.</b> Сервер, база данных, боты и задачи по расписанию в одном проекте.</p><a class="btn" href="/plan">Выбрать тариф</a></div>`}
+<ul class="kinds">${(Object.keys(PLAIN) as ServiceType[]).map((t) => html`<li>${icon(t)}<div><b>${PLAIN[t][0]}</b> <small>${TYPES[t].title}</small><p>${PLAIN[t][1]}</p></div><span class="tag ${open ? "go" : ""}">${open ? "Доступно" : "Платный тариф"}</span></li>`)}</ul>
 ${open && html`<details data-key="add"><summary>Добавить сервис вручную</summary><form method="post" action="/projects/${p.slug}/services" class="stack" data-service><label>Тип<select name="type">${(Object.keys(TYPES) as ServiceType[]).map((t) => html`<option value="${t}">${TYPES[t].title}: ${TYPES[t].hint} (${holdMb(t)} МБ)</option>`)}</select></label>
 ${field("Имя", "name", html`required pattern="[a-z][a-z0-9\\-]{0,18}[a-z0-9]" placeholder="api" autocapitalize="none"`)}
 <div data-for="web private worker cron workflow sandbox"><label>Среда<select name="runtime"><option value="node">Node.js 22</option><option value="python">Python 3.13</option></select></label></div><div data-for="web private worker cron">${field("Команда запуска", "start", html`placeholder="node server.js" autocapitalize="none"`)}</div>
@@ -503,7 +505,7 @@ ${form ? html`<form method="post" action="${base}/env" id="env-form">${env.lengt
 <details><summary>Вставить сразу весь файл .env</summary><label>Каждая переменная с новой строки<textarea name="file" rows="6" placeholder="BOT_TOKEN=123:abc" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea></label><p><small>Имена, которые ${B} задаёт сам, пропустим.</small></p></details>
 <div class="row env-save"><button class="btn">Сохранить</button>${env.length > 0 && html`<a class="btn line" href="${base}?tab=env">Отмена</a>`}</div><p><small>${code ? "После сохранения сервисы проекта перезапустятся, это займёт несколько секунд." : "Серверного кода в проекте пока нет. Значения сохранятся и подключатся, когда он появится."}</small></p></form>`
     : html`<div class="env" data-env="${base}/env/value">${head("")}${env.map((e) => html`<div class="env-row"><code>${e.key}</code><code class="val" data-hidden>••••••••••••</code><span class="env-act"><button type="button" class="ico" data-env-copy="${e.key}" aria-label="Скопировать ${e.key}" title="Скопировать">${line(COPY)}</button><button type="button" class="ico" data-env-show="${e.key}" aria-label="Показать ${e.key}" aria-pressed="false" title="Показать">${line(EYE)}</button></span></div>`)}</div><p class="sr" role="status" id="env-status"></p>`}
-${!code && html`<p class="note">Обычный сайт (HTML, CSS, JavaScript) эти значения не читает: всё, что лежит в его файлах, видит любой посетитель. Переменные использует серверный код и боты, они входят в тариф «Про». <a href="/plan">Тарифы</a></p>`}
+${!code && html`<p class="note">Обычный сайт (HTML, CSS, JavaScript) эти значения не читает: всё, что лежит в его файлах, видит любой посетитель. Переменные использует серверный код и боты, они входят в платные тарифы. <a href="/plan">Тарифы</a></p>`}
 ${services.length > 0 && html`<section class="block"><h2>${B} добавляет сам</h2><p>Эти имена уже доступны коду, вводить их не нужно.</p><ul class="files">${auto.map(([k, t]) => html`<li><code>${k}</code><span>${t}</span></li>`)}</ul></section>`}`;
 };
 

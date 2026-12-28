@@ -458,36 +458,32 @@ test("тарифтер: шектеу, өтінім, төлем, қалған к�
   await assert.rejects(P.createProject(u.id, "tar-four", "4"), /«Пробный» доступно сайтов: 3/);
   // Баға тек кабинеттегі тариф бетінде, ашық беттерде жоқ.
   const pl = (await get("/plan")).replaceAll("\u00a0", " ");
-  for (const x of ["4 990 ₸", "49 900 ₸", "9 990 ₸", "99 900 ₸", "19 990 ₸"]) assert.ok(pl.includes(x), x);
+  for (const x of ["9 900 ₸", "99 000 ₸", "29 900 ₸", "299 000 ₸"]) assert.ok(pl.includes(x), x);
   assert.equal((await raw("/plan")).status, 303);
-  for (const p of ["/", "/connect", "/terms"]) assert.doesNotMatch(await get(p), /₸|4990|9990/, p);
-  assert.equal((await post("/plan", { plan: "business", months: "12" }, u.cookie)).headers.location, "/plan?ok=asked");
-  assert.match(await get("/plan"), /Вы выбрали тариф <b>«Бизнес»<\/b> на год/);
-  assert.match(await get("/admin?tab=clients", a.cookie), /Хочет «Бизнес» на год/);
+  for (const p of ["/", "/connect", "/terms", "/tariffs"]) assert.doesNotMatch(await get(p), /₸|9900|9 900|29 900/, p);
+  assert.equal((await post("/plan", { plan: "pro", months: "12" }, u.cookie)).headers.location, "/plan?ok=asked");
+  assert.match(await get("/plan"), /Вы выбрали тариф <b>«Про»<\/b> на год/);
+  assert.match(await get("/admin?tab=clients", a.cookie), /Хочет «Про» на год/);
   assert.equal((await post("/plan", { plan: "trial", months: "1" }, u.cookie)).status, 400);
-  assert.equal((await post("/plan", { plan: "pro", months: "1" }, u.cookie)).status, 303, "Про-ға өтінім қабылданады, ал төлемін сервер қосылғанша белгілеуге болмайды");
-  // Үш сайты бар адамды «Стартқа» үнсіз ауыстырмаймыз.
-  assert.equal((await pay({ plan: "start", months: "1" })).status, 400);
-  assert.equal((await pay({ plan: "pro", months: "1" })).status, 400);
+  assert.equal((await post("/plan", { plan: "business", months: "1" }, u.cookie)).status, 400, "алынған тариф");
   assert.equal((await pay({ months: "1" })).status, 400);
   await P.deleteProject(u.id, "tar-two"); await P.deleteProject(u.id, "tar-three");
   await q("update users set trial_ends_at = now() where id = $1", [u.id]);
   assert.equal((await pay({ plan: "start", months: "12" })).status, 303);
   let r = await row();
   assert.ok(r.plan === "start" && r.wants_plan === null && r.left_days > 364 && r.left_days < 367);
-  assert.equal((await one("select amount_kzt from payments where user_id = $1", [u.id])).amount_kzt, 49900);
-  await assert.rejects(P.createProject(u.id, "tar-four", "4"), /«Старт» доступно сайтов: 1/);
-  await assert.rejects(P.addDomain(u.id, "tar-one", "myshop.kz"), /нет своего домена/);
-  // Бір жылдық «Старт» + 1 ай «Бизнес»: қалған күн бағасына қарай екі есеге жуық азаяды.
-  assert.equal((await pay({ plan: "business", months: "1", amount: "5 000" })).status, 303);
+  assert.equal((await one("select amount_kzt from payments where user_id = $1", [u.id])).amount_kzt, 99000);
+  await P.createProject(u.id, "tar-five", "5");
+  // Бір жылдық «Старт» + 1 ай «Про»: қалған күн бағасына қарай үш еседей азаяды.
+  assert.equal((await pay({ plan: "pro", months: "1", amount: "5 000" })).status, 303);
   r = await row();
-  assert.ok(r.plan === "business" && r.left_days > 205 && r.left_days < 218, String(r.left_days));
+  assert.ok(r.plan === "pro" && r.left_days > 146 && r.left_days < 157, String(r.left_days));
   assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, 5000);
   await P.createProject(u.id, "tar-four", "4"); await P.addDomain(u.id, "tar-one", "myshop.kz");
   assert.equal((await post(`/admin/users/${u.id}/trial`, {}, a.cookie)).status, 400);
   const n = await signup();
   assert.equal((await post(`/admin/users/${n.id}/trial`, {}, a.cookie)).status, 303);
-  assert.ok((await one("select trial_ends_at > now() + interval '20 days' as ok from users where id = $1", [n.id])).ok);
+  assert.ok((await one("select trial_ends_at > now() + interval '13 days' as ok from users where id = $1", [n.id])).ok);
   for (const p of [`/admin/users/${n.id}/trial`, `/admin/users/${n.id}/pay`]) assert.equal((await post(p, { plan: "pro", months: "12" }, n.cookie)).status, 404);
 });
 

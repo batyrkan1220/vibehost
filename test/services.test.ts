@@ -237,41 +237,48 @@ test("sandbox: шектер және runner жауабы", async () => {
   assert.ok(b.includes("12 мс") && !b.includes("<i></") && !/undefined|\[object/.test(b));
 });
 
-test("Про тарифі жадты өзі береді, төмендегенде жұмыс істеп тұрған сервисті өшірмейді", async () => {
-  const U2 = await import("../src/users.js");
-  await q("update users set compute_mb = 0");
-  const u = await user(0), v = await user(0), a = await user(0);
-  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
-  assert.equal((await one("select compute_mb from users where id = $1", [u.id])).compute_mb, 1024);
-  await P.createProject(u.id, "probig", "Pro"); await S.createService(u.id, "probig", { name: "db", type: "postgres" });
-  await assert.rejects(U2.recordPayment(u.id, { plan: "business", months: 1 }, a.id), /серверные сервисы/);
-  await q("update users set compute_mb = 1024 where id = $1", [a.id]);
-  await assert.rejects(U2.recordPayment(v.id, { plan: "pro", months: 1 }, a.id), /не хватает памяти/);
+test("тариф жадты өзі береді, орын жетпесе кезекке қояды, сервер үлкейгенде өзі береді", async () => {
+  const U2 = await import("../src/users.js"), { config } = await import("../src/config.js");
+  await q("update users set compute_mb = 0, plan = 'trial', paid_until = null");
+  const u = await user(0), v = await user(0), a = await user(0), row = async (x: any) => (await one("select * from users where id = $1", [x.id])) as any;
+  for (const x of [u, v, a]) await q("update users set trial_ends_at = now() where id = $1", [x.id]);
+  await U2.recordPayment(u.id, { plan: "start", months: 1 }, a.id);
+  assert.equal((await row(u)).compute_mb, 1024); assert.equal(await U2.freeMemory(), config.serverComputeMb - 1024);
+  // Екінші клиентке «Про» жады сыймайды: төлем өтеді, сайттар жұмыс істейді, жад кезекте.
+  await U2.recordPayment(v.id, { plan: "pro", months: 1 }, a.id);
+  assert.equal((await row(v)).compute_mb, 0); assert.equal(U2.waitsMemory(await row(v)), true); assert.equal(U2.waitsMemory(await row(u)), false);
+  assert.equal(await U2.grantWaiting(), 0);
+  const was = config.serverComputeMb; (config as any).serverComputeMb = 1024 + 4096;
+  try { assert.deepEqual(await Promise.all([U2.grantWaiting(), U2.grantWaiting()]).then((x) => x.sort()), [0, 1]); assert.equal((await row(v)).compute_mb, 4096); assert.equal(await U2.freeMemory(), 0); } finally { (config as any).serverComputeMb = was; }
+  // Көп жад алып тұрғанда төмен тарифке түспейді; босатса, жад дәл «Старттікі» болады.
+  await P.createProject(v.id, "probig", "Pro"); for (const n of ["a1", "b1", "c1", "d1", "e1"]) await S.createService(v.id, "probig", { name: n, type: "web", runtime: "node", start: "node a.js" });
+  await assert.rejects(U2.recordPayment(v.id, { plan: "start", months: 1 }, a.id), /больше памяти/);
+  await S.deleteService(v.id, "probig", "a1"); await U2.recordPayment(v.id, { plan: "start", months: 1 }, a.id); assert.equal((await row(v)).compute_mb, 1024);
 });
 
-test("«Про» пакеттері: бағасы, жады шегі, база орны", async () => {
+test("тариф пакеттері: бағасы, жады шегі, база орны", async () => {
   const U2 = await import("../src/users.js"), { dbState, GB, MB, usage } = await import("../src/usage.js"), { monthly, priceFor } = await import("../src/plans.js");
   await q("update users set compute_mb = 0, plan = 'trial', paid_until = null, extra_mem = 0, extra_db = 0"); await q("delete from services");
   const u = await user(0), a = await user(0), row = async () => (await one("select * from users where id = $1", [u.id])) as any;
-  await assert.rejects(U2.setExtras(u.id, { memory: 1, database: 0 }, a.id), /«Про»/);
+  await assert.rejects(U2.setExtras(u.id, { memory: 1, database: 0 }, a.id), /платному тарифу/);
   await q("update users set trial_ends_at = now() where id = $1", [u.id]);
-  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
+  await U2.recordPayment(u.id, { plan: "start", months: 1 }, a.id);
   await U2.requestExtra(u.id, "memory");
   const days = U2.plan(await row()).daysLeft;
   await U2.setExtras(u.id, { memory: 1, database: 1 }, a.id);
   let r = await row();
   assert.deepEqual([r.compute_mb, r.extra_mem, r.extra_db, r.wants_extra], [2048, 1, 1, null]);
-  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, Math.round((14980 * days) / 30));
-  assert.equal(monthly("pro", r), 34970); assert.equal(priceFor("pro", 12, r), 349700);
+  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, Math.round((9980 * days) / 30));
+  assert.equal(monthly("start", r), 19880); assert.equal(priceFor("start", 12, r), 198800);
   await assert.rejects(U2.setExtras(u.id, { memory: 2, database: 1 }, a.id), /увеличьте сервер/);
-  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
-  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, 34970, "ұзартқанда пакет те төленеді");
+  await U2.recordPayment(u.id, { plan: "start", months: 1 }, a.id);
+  assert.equal((await one("select amount_kzt from payments where user_id = $1 order by id desc limit 1", [u.id])).amount_kzt, 19880, "ұзартқанда пакет те төленеді");
   await P.createProject(u.id, "pack", "P"); await S.createService(u.id, "pack", { name: "db", type: "postgres" });
   assert.equal((await usage(await row())).find((m) => m.key === "db")!.limit, 512 * MB + 5 * GB);
   assert.equal((await usage(await row())).find((m) => m.key === "memory")!.used, 256 * MB);
   assert.deepEqual([dbState(500 * MB, 0, 0), dbState(600 * MB, 88 * MB, 0), dbState(600 * MB, 88 * MB, 1), dbState(6 * GB, 5.5 * GB, 1), dbState(7 * GB, 6.5 * GB, 1)], ["ok", "readonly", "ok", "readonly", "stop"]);
   await q("delete from services");
-  await U2.recordPayment(u.id, { plan: "business", months: 1 }, a.id);
+  await U2.recordPayment(u.id, { plan: "pro", months: 1 }, a.id);
   r = await row();
-  assert.deepEqual([r.compute_mb, r.extra_mem, r.extra_db], [0, 0, 0]);
+  assert.deepEqual([r.compute_mb, r.extra_mem, r.extra_db], [2048, 0, 0], "жад кезекте, бұрынғысы тартып алынбайды");
 });

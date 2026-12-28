@@ -2,10 +2,10 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import type { Request, Response } from "express";
 import { config } from "./config.js";
-import { isPaidPlan, monthly, PLANS, priceFor, type PlanId } from "./plans.js";
+import { isPaidPlan, monthly, PLANS, priceFor, type PlanId, memoryOf } from "./plans.js";
 import * as S from "./services.js";
 import { diskOf, MB } from "./usage.js";
-import { audit, one, q, tx, type Db } from "./db.js";
+import { audit, one, pool, q, tx, type Db } from "./db.js";
 import { fmtDate, plural, sha256, token, UserError, fmtSize } from "./util.js";
 
 const scrypt = promisify(scryptCb) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
@@ -170,15 +170,15 @@ async function mustFit(u: User, plan: PlanId, c: Db): Promise<void> {
 
 const checkAmount = (n: number) => { if (!Number.isInteger(n) || n < 0 || n > 100_000_000) throw new UserError("Проверьте сумму"); return n; };
 
-/** «Про» пакеттері. Мерзім ортасында қосылса, қалған күнге ғана төлейді. */
+/** Ақылы тарифтің пакеттері. Мерзім ортасында қосылса, қалған күнге ғана төлейді. */
 export async function setExtras(userId: string, i: { memory: number; database: number; amount?: number | undefined }, adminId: string): Promise<void> {
   for (const n of [i.memory, i.database]) if (!Number.isInteger(n) || n < 0 || n > 64) throw new UserError("Укажите число пакетов от 0 до 64");
   await tx(async (c) => {
     await q("select pg_advisory_xact_lock(727275)", [], c);
     const u = await one<User>("select * from users where id = $1 for update", [userId], c);
     if (!u) throw new UserError("Клиент не найден");
-    if (u.plan !== "pro" || !plan(u).active) throw new UserError("Пакеты можно добавить только к действующему тарифу «Про»");
-    const mb = PLANS.pro.computeMb + i.memory * 1024;
+    if (!PLANS[u.plan].computeMb || !plan(u).active) throw new UserError("Пакеты можно добавить только к действующему платному тарифу");
+    const mb = memoryOf(u.plan, i.memory);
     if (mb < (await S.usedMb(userId, c))) throw new UserError("Клиент уже использует больше памяти. Пусть сначала удалит лишние сервисы");
     const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1 and not system", [userId], c)).n;
     if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ. Сначала увеличьте сервер`);
@@ -191,11 +191,35 @@ export async function setExtras(userId: string, i: { memory: number; database: n
 }
 /** Мерзім соңына дейін қосымша төленетін сома. */
 export const extraPrice = (u: User, next: { extra_mem: number; extra_db: number }) =>
-  Math.max(0, Math.round(((monthly("pro", next) - monthly("pro", u)) * plan(u).daysLeft) / 30));
+  Math.max(0, Math.round(((monthly(u.plan, next) - monthly(u.plan, u)) * plan(u).daysLeft) / 30));
 
 export async function requestExtra(userId: string, kind: string): Promise<void> {
   if (kind !== "memory" && kind !== "database") throw new UserError("Выберите пакет");
-  if (!(await one("update users set wants_extra = $1 where id = $2 and plan = 'pro' returning id", [kind, userId]))) throw new UserError("Пакеты доступны на тарифе «Про»");
+  if (!(await one("update users set wants_extra = $1 where id = $2 and plan <> 'trial' returning id", [kind, userId]))) throw new UserError("Пакеты доступны на платных тарифах");
+}
+
+/** Клиенттерге бөлуге қалған серверлік жад, МБ. */
+export async function freeMemory(db: Db = pool): Promise<number> {
+  if (!config.appsEnabled) return 0;
+  return Math.max(0, config.serverComputeMb - (await one("select coalesce(sum(compute_mb),0)::int n from users where not system", [], db))!.n);
+}
+/** Төлеген, бірақ серверлік жады әлі берілмеген бе. */
+export const waitsMemory = (u: Pick<User, "plan" | "compute_mb" | "extra_mem" | "is_admin" | "trial_ends_at" | "paid_until">) => !u.is_admin && plan(u).active && plan(u).paid && u.compute_mb < memoryOf(u.plan, u.extra_mem);
+/** Орын шыққанда (сервер үлкейгенде) кезекте тұрғандарға жадты өзі береді, бірінші төлегеннен бастап. */
+export async function grantWaiting(): Promise<number> {
+  if (!config.appsEnabled) return 0;
+  return tx(async (c) => {
+    await q("select pg_advisory_xact_lock(727275)", [], c);
+    let free = await freeMemory(c), done = 0;
+    for (const u of await q<User>("select u.* from users u where plan <> 'trial' and not system and not blocked and paid_until > now() order by (select min(id) from payments where user_id = u.id), u.id for update", [], c)) {
+      const want = memoryOf(u.plan, u.extra_mem), more = want - u.compute_mb;
+      if (!waitsMemory(u) || more > free) continue;
+      await q("update users set compute_mb = $1 where id = $2", [want, u.id], c);
+      await audit(u.id, "серверная память выдана", `${want} МБ`, c);
+      free -= more; done++;
+    }
+    return done;
+  });
 }
 
 export async function recordPayment(userId: string, i: { plan: string; months: number; amount?: number | undefined }, adminId: string): Promise<Date> {
@@ -206,18 +230,17 @@ export async function recordPayment(userId: string, i: { plan: string; months: n
     await q("select pg_advisory_xact_lock(727275)", [], c);
     const u = await one<User>("select * from users where id = $1 for update", [userId], c);
     if (!u) throw new UserError("Клиент не найден");
-    // Пакеттер тек «Про» ішінде: басқа тарифке ауысса, бірге тоқтайды.
-    const extra = id === "pro" && u.plan === "pro" ? { extra_mem: u.extra_mem, extra_db: u.extra_db } : { extra_mem: 0, extra_db: 0 };
+    // Тариф ауысса, пакеттер тоқтайды: жаңа тарифтің жады басқа.
+    const extra = id === u.plan ? { extra_mem: u.extra_mem, extra_db: u.extra_db } : { extra_mem: 0, extra_db: 0 };
     const amount = checkAmount(i.amount ?? priceFor(id, months, extra));
     await mustFit(u, id, c);
     let mb = u.compute_mb;
     if (id !== u.plan) {
-      const want = PLANS[id].computeMb;
-      if (want && !config.appsEnabled) throw new UserError("Тариф «Про» пока нельзя включить: серверный код и базы работают только на своём сервере");
-      mb = want ? Math.max(mb, want) : 0;
-      if (mb < (await S.usedMb(userId, c))) throw new UserError("У клиента работают серверные сервисы. Пусть сначала удалит их");
-      const others = (await one("select coalesce(sum(compute_mb),0)::int n from users where id <> $1 and not system", [userId], c)).n;
-      if (mb > u.compute_mb && others + mb > config.serverComputeMb) throw new UserError(`На сервере не хватает памяти: другим клиентам выдано ${others} из ${config.serverComputeMb} МБ`);
+      // Сынақта админ қолмен берген жадты алып тастамаймыз. Ақылыдан ақылыға ауысса, дәл жаңа тарифтікі беріледі.
+      const want = Math.max(memoryOf(id), u.plan === "trial" ? mb : 0);
+      if (want < (await S.usedMb(userId, c))) throw new UserError("Сервисы клиента занимают больше памяти, чем есть на этом тарифе. Пусть сначала удалит лишние");
+      // Серверде орын болмаса, төлем бәрібір қабылданады: сайттар бірден жұмыс істейді, ал жад орын шыққанда өзі беріледі.
+      mb = want <= mb || want - mb <= (await freeMemory(c)) ? want : mb;
     }
     // Тариф ауысса, қалған күндер бағасына қарай қайта есептеледі: арзан жылдық қымбат тарифке тегін айналмайды.
     const now = Date.now(), left = u.paid_until ? Math.max(0, u.paid_until.getTime() - now) : 0;

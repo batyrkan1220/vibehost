@@ -1,6 +1,7 @@
 import { q } from "./db.js";
 import { catchUp } from "./github.js";
 import { flushVisits } from "./stats.js";
+import { grantWaiting } from "./users.js";
 
 export async function cleanup(): Promise<void> {
   await q("delete from sessions where expires_at < now()");
@@ -21,6 +22,9 @@ export function startJobs(): NodeJS.Timeout {
   const run = () => void cleanup().catch((e) => console.error("Тазалау қатесі", e.message));
   run();
   setInterval(() => void flushVisits().catch((e) => console.error("Санақ қатесі", e.message)), 5_000).unref();
+  const grant = () => void grantWaiting().catch((e) => console.error("Жад беру қатесі", e.message));
+  setTimeout(grant, 10_000).unref();
+  setInterval(grant, 600_000).unref();
   const git = () => void catchUp().catch((e) => console.error("GitHub тексеру қатесі", e.message));
   setTimeout(git, 5_000).unref();
   setInterval(git, 600_000).unref();

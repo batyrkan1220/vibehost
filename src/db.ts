@@ -338,6 +338,8 @@ const migrations: string[] = [
   create index on sandbox_runs (service_id, id);
   create trigger live_workflows after insert or update of status on workflow_runs for each row execute function live_build();
   create trigger live_crons after insert or update of status on cron_runs for each row execute function live_build();`,
+  // «Бизнес» тарифі алынды.
+  `update users set plan = 'start' where plan = 'business'; update users set wants_plan = null, wants_months = null, wants_at = null where wants_plan = 'business';`,
 ];
 
 export async function migrate(): Promise<void> {
