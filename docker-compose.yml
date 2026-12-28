@@ -8,6 +8,8 @@ services:
       PORT: "3000"
     volumes:
       - ./backups/clients:/client-backups:ro
+      # Админ бет соңғы көшірменің күнін көрсетеді: тек тізімі керек, ішін оқи алмайды.
+      - ./backups:/platform-backups:ro
     depends_on:
       db: { condition: service_healthy }
     healthcheck:

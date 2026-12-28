@@ -342,6 +342,11 @@ const migrations: string[] = [
   `update users set plan = 'start' where plan = 'business'; update users set wants_plan = null, wants_months = null, wants_at = null where wants_plan = 'business';`,
   // Бұрын бот іздеген жоқ адрестер де қате деп жазылған. Енді олар – жай сұрау.
   `update logs set kind = 'req' where kind = 'error' and (text ~ '^[A-Z]+ \\S+ 4\\d\\d ' or (text ~ '^[A-Z]+ /' and length(text) >= 490));`,
+  // Админ: клиент қайдан келді, қашан соңғы рет кірді, админнің өз белгісі; сервердің тарихы.
+  `alter table users add last_seen_at timestamptz, add source text not null default '', add device text not null default '', add note text not null default '';
+  update users u set last_seen_at = (select max(created_at) from audit where user_id = u.id);
+  create table server_metrics (at timestamptz primary key default now(), cpu real not null, mem_used bigint not null, mem_total bigint not null, disk_used bigint not null, disk_total bigint not null);
+  create index on audit (user_id, id);`,
 ];
 
 export async function migrate(): Promise<void> {

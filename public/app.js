@@ -23,7 +23,7 @@ const warm = (() => {
     },
   };
 })();
-const markMenu = () => { for (const a of document.querySelectorAll(".side nav:not(.sub) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); };
+const markMenu = () => { for (const a of document.querySelectorAll(".side nav:not(.sub) a")) if (!a.hash && (location.pathname === a.pathname || (a.pathname === "/dashboard" && location.pathname.startsWith("/projects")) || (a.pathname === "/admin" && location.pathname.startsWith("/admin/")))) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); };
 markMenu();
 // Қысқа хабарлама: көшірілді, сақталды, қайтарылды.
 const toast = (text) => {
@@ -38,7 +38,7 @@ const toast = (text) => {
   if (ok && !ok.querySelector("a")) { toast(ok.textContent); ok.remove(); }
   if (/[?&]ok=/.test(location.search)) { const q = new URLSearchParams(location.search); q.delete("ok"); history.replaceState(history.state, "", location.pathname + (q.size ? `?${q}` : "") + location.hash); }
 }
-for (const cur of document.querySelectorAll(".sub [aria-current],.chips [aria-current]")) { const n = cur.closest(".sub,.chips"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; }
+for (const cur of document.querySelectorAll(".sub [aria-current],.chips [aria-current],.flt [aria-current]")) { const n = cur.closest(".sub,.chips,.flt"); n.scrollLeft = cur.offsetLeft - n.offsetLeft - 60; }
 document.addEventListener("click", async (e) => {
   const b = e.target.closest("[data-copy]");
   if (!b) return;
@@ -190,7 +190,7 @@ const live = (() => {
   addEventListener("pageshow", (e) => { if (e.persisted) { closing = false; connect(); } });
   api.now = () => plan(0);
   if (!document.hidden) connect();
-  setInterval(() => { if (document.hidden) return; if (!es) connect(); if (!api.on || document.querySelector('[data-part="out"]')) plan(); }, 7000);
+  setInterval(() => { if (document.hidden) return; if (!es) connect(); if (document.querySelector("[data-poll]") && Date.now() - last > 20_000) { warm.forget(); plan(); } if (!api.on || document.querySelector('[data-part="out"]')) plan(); }, 7000);
   return api;
 })();
 

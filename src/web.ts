@@ -12,6 +12,7 @@ import * as P from "./projects.js";
 import { deployLogs, failedDeploys, fixPrompt, health, siteErrors, LOG_FILTERS, LOG_RANGES, readLogs, type LogFilter, type LogRange } from "./logs.js";
 import * as S from "./services.js";
 import { flushVisits, visits } from "./stats.js";
+import { PLANS } from "./plans.js";
 import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
@@ -55,7 +56,7 @@ web.use((req, res, next) => {
   }
   next();
 });
-web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) { req.user = u; u.claude = await U.claudeState(u.id); } next(); });
+web.use(async (req, _res, next) => { const u = await U.sessionUser(req); if (u) { req.user = u; u.claude = await U.claudeState(u.id); } else U.rememberSource(req, _res); next(); });
 
 /** Мәзір беттері алдын ала жүктеледі (public/app.js), басқанда браузер жадынан бірден ашылады: баяу интернетте де күттірмейді.
  *  Тек сол сұраудың жауабы сақталады. Vary: Cookie – шықса, басқа аккаунтпен кірсе не бірдеңе өзгертсе, ескі көшірме қолданылмайды. */
@@ -75,7 +76,7 @@ const OK: Record<string, string> = {
   file: "Файл сохранён. На сайте он появится после публикации.", file_del: "Файл удалён. На сайте он останется до следующей публикации.",
   gh_on: "GitHub подключён. Выберите репозиторий.", gh_off: "GitHub отключён.", gh_link: "Репозиторий связан с проектом.", gh_unlink: "Репозиторий отвязан. Файлы остались на месте.", gh_auto: "Сохранено.",
   gh_pull: "Файлы забраны из GitHub. Проверьте и опубликуйте.", gh_live: "Файлы забраны из GitHub, сайт обновлён.", gh_push: "Изменения отправлены в GitHub.", gh_same: "Отправлять нечего: в GitHub те же файлы.", gh_app: "Приложение GitHub создано. Теперь клиенты могут подключать репозитории.",
-  asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
+  note: "Заметка сохранена.", asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
   removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Серверный код подхватит их за несколько секунд.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", testing: "Проверка началась. Обновите страницу через пару минут.", cancelled: "Запуск отменён.", ran: "Код выполнен, результат ниже.", bye: "Аккаунт и все данные удалены.",
@@ -136,7 +137,7 @@ web.post("/signup", limit(60, 80), form, async (req, res) => {
   const b = req.body ?? {};
   try {
     if (!b.terms) throw new UserError("Чтобы продолжить, примите условия");
-    const u = await U.createUser({ email: s(b.email), name: s(b.name), phone: s(b.phone), password: s(b.password) });
+    const u = await U.createUser({ email: s(b.email), name: s(b.name), phone: s(b.phone), password: s(b.password), source: U.sourceOf(req), device: U.deviceOf(req) });
     await U.startSession(res, u.id);
     res.redirect(303, b.next ? safeNext(b.next) : "/connect");
   } catch (e) {
@@ -406,33 +407,69 @@ web.post("/account/delete", authed, limit(15, 10), form, async (req, res) => {
 
 /* ---------- Админ ---------- */
 web.get("/admin", admin, async (req, res) => {
-  const tab = A.ADMIN_TABS.has(s(req.query.tab)) ? s(req.query.tab) : "", search = s(req.query.q).trim();
+  const v = (k: string) => s(req.query[k]).trim(), tab = A.ADMIN_TABS.has(v("tab")) ? v("tab") : "", search = v("q").slice(0, 100), no = Math.min(1000, Math.max(0, Number(v("p")) || 0) | 0);
+  const own = <T extends object>(o: T, k: string, d: keyof T & string) => (Object.hasOwn(o, k) ? k : d) as keyof T & string;
+  const k = await D.kpi(thisMonth());
   const sections: Record<string, () => Promise<ReturnType<typeof V.landing>>> = {
     "": async () => {
-      const [k, h, runner, test, done, log, signups, deploys, failed] = await Promise.all([D.kpi(thisMonth()), D.host(), D.runnerState(), lastTest(), lastDone(), testLog(), D.signups(), D.deploys(),
-        one<{ n: number }>("select count(*)::int n from services s join projects p on p.id = s.project_id join users u on u.id = p.user_id where not u.system and s.status in ('failed','crashing')")]);
-      return A.overview({ k, host: h, runner, test, done, log, testing: testing(), signups, deploys, failed: failed!.n });
+      const [mrr, h, runner, done, p, signups, deploys, funnel, sources, fresh, events] = await Promise.all([D.mrr(), D.host(), D.runnerState(), lastDone(), D.parts(), D.signups(), D.deploys(), D.funnel(), D.sources(), D.clients("", "", "new", thisMonth(), 0, 8), D.journal("", "", 0)]);
+      return A.overview({ k, mrr, host: h, todo: A.todos(k, h, runner, done, !!p.backup && Date.now() - p.backup.at.getTime() > 2 * 86400_000), signups, deploys, funnel: funnel!, sources, fresh: fresh.filter((u) => !u.is_admin), events: events.slice(0, 10) });
     },
     clients: async () => {
-      const users = await q(`select u.*, (select count(*)::int from projects where user_id = u.id) projects, coalesce((select bytes from traffic where user_id = u.id and month = $3), 0)::float8 traffic from users u
-        where not system and ($1 = '' or strpos(email, lower($1)) > 0 or strpos(lower(name), lower($1)) > 0 or ($2 <> '' and strpos(phone, $2) > 0)) order by wants_at desc nulls last, created_at desc limit 100`, [search, search.replace(/\D/g, ""), thisMonth()]);
-      for (const u of users) u.disk = await diskOf(u.id);
-      return A.clients(users, search);
+      const seg = own(D.SEGMENTS, v("seg"), ""), sort = own(D.SORTS, v("sort"), "new");
+      const [rows, counts] = await Promise.all([D.clients(search, seg, sort, thisMonth(), no, D.PAGE + 1, D.PAGE), D.segmentCounts()]);
+      return A.clients(rows, { search, seg, sort, page: no, counts });
     },
-    services: async () => A.allServices(await D.services(), await D.runnerState()),
-    sites: async () => A.sites(await q("select p.id, p.slug, p.title, p.blocked, u.email, v.created_at from projects p join versions v on v.id = p.active_version_id join users u on u.id = p.user_id where not u.system order by v.created_at desc limit 50"), await q("select * from reports where not resolved order by id desc limit 50")),
-    money: async () => A.money(await D.payments(), await D.kpi(thisMonth())),
-    log: async () => A.journal(await q("select a.*, u.email from audit a left join users u on u.id = a.user_id where u.system is not true order by a.id desc limit 200")),
+    money: async () => {
+      const [rows, mrr, months, r, asks] = await Promise.all([D.payments(), D.mrr(), D.byMonth(), D.renewals(), D.clients("", "asks", "new", thisMonth())]);
+      return A.money({ rows, k, mrr, months, ...r, asks });
+    },
+    server: async () => {
+      const range = own(D.RANGES, v("r"), "24h");
+      const [h, runner, p, history, hours, test, done, log, rows] = await Promise.all([D.host(), D.runnerState(), D.parts(), D.history(range), D.traffic24(), lastTest(), lastDone(), testLog(), D.services()]);
+      return A.server({ host: h, runner, parts: p, range, history, hours, k, test, done, log, testing: testing(), names: new Map(rows.filter((x) => x.container).map((x) => [x.container!, x])) });
+    },
+    services: async () => A.allServices(await D.services(), await D.runnerState(), v("only") === "failed" || Object.hasOwn(S.TYPES, v("only")) ? v("only") : ""),
+    sites: async () => { const only = ["top", "blocked"].includes(v("only")) ? v("only") : ""; return A.sites(await D.sites(search, only), await q("select * from reports where not resolved order by id desc limit 50"), { search, only }); },
+    log: async () => { const kind = own(D.JOURNAL, v("kind"), ""); return A.journal(await D.journal(kind, search, no), { kind, search, page: no }); },
     setup: async () => V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()),
   };
   const body = await sections[tab]!();
   csp(res, `'self' ${config.githubWeb}`);
-  page(req, res, "Администратор", A.adminFrame(tab, body));
+  page(req, res, "Администратор", A.adminFrame(tab, body, { clients: k.asks, services: k.failed, sites: k.reports }));
 });
+web.get("/admin/users/:id", admin, async (req, res) => {
+  const u = await D.client(idParam(req.params.id), thisMonth());
+  if (!u) throw new UserError("Клиент не найден");
+  const [meters, sites, services, payments, timeline, sessions, runner] = await Promise.all([usage(u), D.sitesOf(u.id), D.services(u.id), D.payments(u.id), D.timeline(u), one<{ n: number }>("select count(*)::int n from sessions where user_id = $1 and expires_at > now()", [u.id]), D.runnerState()]);
+  page(req, res, u.name, A.adminFrame("clients", A.clientPage({ u, meters, sites, services, payments, timeline, sessions: sessions!.n, runner })));
+});
+web.get("/admin/export/:file", admin, async (req, res) => {
+  const f = s(req.params.file);
+  let rows: (string | number)[][];
+  if (f === "clients.csv") rows = [["Имя", "Email", "Телефон", "Тариф", "Срок до", "Регистрация", "Был в кабинете", "Источник", "Устройство", "Claude", "Сайтов", "Оплатил, тенге", "Заблокирован"],
+    ...(await D.clients("", "", "new", thisMonth(), 0, 20_000)).filter((u) => !u.is_admin).map((u) => [u.name, u.email, u.phone, PLANS[u.plan].name, fmtDate(U.plan(u).until), fmtDate(u.created_at), u.last_seen_at ? fmtDate(u.last_seen_at) : "", u.source, u.device, u.linked ? "да" : "нет", u.live, u.paid, u.blocked ? "да" : "нет"])];
+  else if (f === "payments.csv") rows = [["Дата", "Клиент", "Email", "Тариф", "Месяцев", "Сумма, тенге", "Оплачено до"], ...(await D.payments(undefined, 20_000)).map((p) => [fmtDate(p.created_at), p.name, p.email, p.plan === "extra" ? "Пакет" : PLANS[p.plan as keyof typeof PLANS]?.name ?? p.plan, p.months, p.amount_kzt, fmtDate(p.paid_until)])];
+  else throw new UserError("Такого файла нет");
+  await audit(uid(req), "выгружены данные", f);
+  res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${f}"`, "Cache-Control": "no-store" }).send(D.csv(rows));
+});
+web.post("/admin/users/:id/note", admin, form, async (req, res) => {
+  if (!(await one("update users set note = $1 where id = $2 returning id", [s(req.body?.note).trim().slice(0, 2000), idParam(req.params.id)]))) throw new UserError("Клиент не найден");
+  res.redirect(303, card(req, "note"));
+});
+web.post("/admin/users/:id/logout", admin, async (req, res) => {
+  const id = idParam(req.params.id), u = await one("select email from users where id = $1 and not is_admin", [id]);
+  if (!u) throw new UserError("Клиент не найден");
+  await tx(async (c) => { await U.revokeAll(id, c); await audit(uid(req), "входы завершены", u.email, c); });
+  res.redirect(303, card(req));
+});
+/** Клиенттің беті: әрекеттен кейін сонда қайтамыз. */
+const card = (req: Request, ok = "done") => `/admin/users/${idParam(req.params.id)}?ok=${ok}`;
 web.post("/admin/selftest", admin, limit(10, 5), async (req, res) => {
   void selfTest().catch((e) => console.error("өзін-өзі тексеру", e.message));
   await audit(uid(req), "запущена проверка сервисов");
-  res.redirect(303, "/admin?ok=testing#checks");
+  res.redirect(303, "/admin?tab=server&ok=testing#checks");
 });
 web.get("/admin/github/created", admin, async (req, res) => {
   if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
@@ -443,14 +480,14 @@ web.post("/admin/users/:id/pay", admin, form, async (req, res) => {
   const sum = s(req.body?.amount).replace(/\s/g, "");
   const until = await U.recordPayment(idParam(req.params.id), { plan: s(req.body?.plan), months: Number(req.body?.months), amount: sum ? Number(sum) : undefined }, uid(req));
   console.log(`төлем: клиент #${req.params.id}, ${fmtDate(until)} дейін`);
-  res.redirect(303, "/admin?tab=clients&ok=paid");
+  res.redirect(303, card(req, "paid"));
 });
 web.post("/admin/users/:id/extras", admin, form, async (req, res) => {
   const sum = s(req.body?.amount).replace(/\s/g, "");
   await U.setExtras(idParam(req.params.id), { memory: Number(req.body?.memory), database: Number(req.body?.database), amount: sum ? Number(sum) : undefined }, uid(req));
-  res.redirect(303, "/admin?tab=clients&ok=done");
+  res.redirect(303, card(req));
 });
-web.post("/admin/users/:id/trial", admin, async (req, res) => { await U.extendTrial(idParam(req.params.id), uid(req)); res.redirect(303, "/admin?tab=clients&ok=done"); });
+web.post("/admin/users/:id/trial", admin, async (req, res) => { await U.extendTrial(idParam(req.params.id), uid(req)); res.redirect(303, card(req)); });
 web.post("/admin/users/:id/reset", admin, async (req, res) => {
   const u = await one<U.User>("select * from users where id = $1", [idParam(req.params.id)]);
   if (!u) throw new UserError("Клиент не найден");
@@ -460,7 +497,7 @@ web.post("/admin/users/:id/reset", admin, async (req, res) => {
 web.post("/admin/users/:id/block", admin, async (req, res) => {
   const u = await one("update users set blocked = not blocked where id = $1 and not is_admin returning email, blocked", [idParam(req.params.id)]);
   if (u) await audit(uid(req), u.blocked ? "клиент заблокирован" : "клиент разблокирован", u.email);
-  res.redirect(303, "/admin?tab=clients&ok=done");
+  res.redirect(303, card(req));
 });
 web.post("/admin/users/:id/compute", admin, form, async (req, res) => {
   const id = idParam(req.params.id), mb = Number(req.body?.mb);
@@ -476,12 +513,12 @@ web.post("/admin/users/:id/compute", admin, form, async (req, res) => {
     await q("update users set compute_mb = $1 where id = $2", [mb, id], c);
     await audit(uid(req), "память изменена", `${u.email}: ${mb} МБ`, c);
   });
-  res.redirect(303, "/admin?tab=clients&ok=done");
+  res.redirect(303, card(req));
 });
-web.post("/admin/projects/:id/block", admin, async (req, res) => {
+web.post("/admin/projects/:id/block", admin, form, async (req, res) => {
   const p = await one("update projects set blocked = not blocked where id = $1 returning slug, blocked", [idParam(req.params.id)]);
   if (p) await audit(uid(req), p.blocked ? "сайт закрыт" : "сайт снова открыт", p.slug);
-  res.redirect(303, "/admin?tab=sites&ok=done");
+  res.redirect(303, /^\d{1,18}$/.test(s(req.body?.user)) ? `/admin/users/${req.body.user}?ok=done` : "/admin?tab=sites&ok=done");
 });
 web.post("/admin/reports/:id/resolve", admin, async (req, res) => { await q("update reports set resolved = true where id = $1", [idParam(req.params.id)]); res.redirect(303, "/admin?tab=sites&ok=done"); });
 

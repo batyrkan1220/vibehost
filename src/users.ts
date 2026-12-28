@@ -30,6 +30,12 @@ export interface User {
   wants_extra: "memory" | "database" | null;
   extra_mem: number;
   extra_db: number;
+  last_seen_at: Date | null;
+  /** Қай сайттан не жарнамадан келді, қандай құрылғымен тіркелді. */
+  source: string;
+  device: string;
+  /** Тек админге көрінетін белгі. */
+  note: string;
   claude?: ClaudeState;
 }
 /** on: қосулы, lost: бұрын қосылған, мерзімі біткен, off: қосылмаған не өзі ажыратқан. */
@@ -51,7 +57,7 @@ export function validatePassword(p: string): void {
   if (p.length > 200) throw new UserError("Пароль слишком длинный");
 }
 
-export async function createUser(input: { email: string; name: string; phone: string; password: string }): Promise<User> {
+export async function createUser(input: { email: string; name: string; phone: string; password: string; source?: string; device?: string }): Promise<User> {
   const email = input.email.trim().toLowerCase();
   const name = input.name.trim();
   let phone = input.phone.replace(/\D/g, "");
@@ -61,9 +67,9 @@ export async function createUser(input: { email: string; name: string; phone: st
   if (!/^\d{10,15}$/.test(phone)) throw new UserError("Укажите номер полностью, например +7 701 123 45 67");
   validatePassword(input.password);
   const user = await one<User>(
-    `insert into users (email, name, phone, password_hash, trial_ends_at, compute_mb)
-     values ($1,$2,$3,$4, now() + make_interval(days => $5), $6) on conflict (email) do nothing returning *`,
-    [email, name, phone, await hashPassword(input.password), config.trialDays, config.defaultComputeMb],
+    `insert into users (email, name, phone, password_hash, trial_ends_at, compute_mb, source, device, last_seen_at)
+     values ($1,$2,$3,$4, now() + make_interval(days => $5), $6, $7, $8, now()) on conflict (email) do nothing returning *`,
+    [email, name, phone, await hashPassword(input.password), config.trialDays, config.defaultComputeMb, input.source ?? "", input.device ?? ""],
   );
   if (!user) throw new UserError("Этот email уже зарегистрирован. Войдите в аккаунт");
   await audit(user.id, "регистрация");
@@ -114,10 +120,31 @@ export async function claudeState(userId: string): Promise<ClaudeState> {
 export async function sessionUser(req: Request): Promise<User | undefined> {
   const t = sessionToken(req);
   if (!t) return undefined;
-  return one<User>(
+  const u = await one<User>(
     "select u.* from sessions s join users u on u.id = s.user_id where s.token_hash = $1 and s.expires_at > now() and not u.blocked",
     [sha256(t)],
   );
+  // Соңғы кірген уақыты: әр бет ашқанда емес, 5 минутта бір рет жазылады.
+  if (u && (!u.last_seen_at || Date.now() - u.last_seen_at.getTime() > 300_000)) await q("update users set last_seen_at = now() where id = $1", [u.id]);
+  return u;
+}
+
+/** Адам бірінші рет қайдан келді: сілтемедегі utm_source, болмаса алдыңғы сайттың атауы. Тек атау сақталады, толық адрес емес. */
+export function rememberSource(req: Request, res: Response): void {
+  if (req.method !== "GET" || req.user || /(?:^|;\s*)src=/.test(req.headers.cookie ?? "")) return;
+  let from = typeof req.query.utm_source === "string" ? req.query.utm_source : "";
+  if (!from) try { const h = new URL(String(req.headers.referer)).hostname.replace(/^(www|m|l|lm)\./, ""); if (h !== new URL(config.baseUrl).hostname) from = h; } catch { return; }
+  from = cleanSource(from);
+  if (from) res.cookie("src", from, { ...cookieOpts, maxAge: 30 * 86400_000 });
+}
+const cleanSource = (v: string) => v.toLowerCase().replace(/[^\p{L}\p{N}._-]/gu, "").slice(0, 60);
+export function sourceOf(req: Request): string {
+  const v = /(?:^|;\s*)src=([^;]+)/.exec(req.headers.cookie ?? "")?.[1] ?? "";
+  try { return cleanSource(decodeURIComponent(v)); } catch { return ""; }
+}
+export function deviceOf(req: Request): string {
+  const a = req.headers["user-agent"] ?? "";
+  return /iPhone|iPad/.test(a) ? "iPhone" : /Android/.test(a) ? "Android" : /Macintosh/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows" : /Linux/.test(a) ? "Linux" : "";
 }
 
 /** Барлық құрылғыдан және Claude-тан шығарады. */

@@ -286,7 +286,7 @@ test("мерзім бітсе сайт тоқтайды, төлемнен кей
   assert.equal((await call("read_file", { project: "tolem", path: "index.html" })).err, false);
   const zip = await raw("/projects/tolem/zip", { headers: { cookie: u.cookie } });
   assert.equal(zip.raw.subarray(0, 2).toString(), "PK");
-  assert.equal((await post(`/admin/users/${u.id}/pay`, { plan: "start", months: "1" }, a.cookie)).headers.location, "/admin?tab=clients&ok=paid");
+  assert.equal((await post(`/admin/users/${u.id}/pay`, { plan: "start", months: "1" }, a.cookie)).headers.location, `/admin/users/${u.id}?ok=paid`);
   assert.equal((await site("tolem")).body, "ok");
   const admin = await raw("/admin?tab=sites", { headers: { cookie: a.cookie } });
   assert.ok(admin.status === 200 && admin.body.includes("tolem"));
@@ -649,4 +649,34 @@ test("Жылдамдық: қысылған файлдар, кэш ережеле
   for (const p of ["/reset?token=x", "/connect/approve?id=x", "/projects/joq/env"]) assert.equal((await get(p)).headers["cache-control"], "no-store", p);
   assert.ok(!(await raw("/")).body.includes("data-t="));
   const out = await post("/logout", {}, cookie); assert.equal(out.headers["clear-site-data"], undefined, "Chrome-ды қатырады");
+});
+
+test("админ: клиенттің беті, сүзгі, экспорт, сервер тарихы, қайдан келгені", async () => {
+  const a = await signup(), u = await signup(), D = await import("../src/admin.js");
+  await q("update users set is_admin = true where id = $1", [a.id]);
+  const see = async (p: string, cookie = a.cookie) => { const r = await raw(p, { headers: { cookie } }); return { ...r, bad: /undefined|\[object|NaN|>null</.test(r.body) }; };
+  await q("update users set name = '=1+1 <b>', wants_plan = 'pro', wants_months = 12, wants_at = now() where id = $1", [u.id]);
+  // Клиенттің өзіне де, кірмеген адамға да ашылмайды.
+  for (const p of ["/admin/users/" + u.id, "/admin/export/clients.csv", "/admin/export/payments.csv", "/admin?tab=server"]) { assert.equal((await see(p, u.cookie)).status, 404, p); assert.equal((await raw(p)).status, 404, p); }
+  for (const x of ["note", "logout"]) assert.equal((await post(`/admin/users/${u.id}/${x}`, { note: "x" }, u.cookie)).status, 404);
+  await D.sample();
+  for (const p of ["", "?tab=money", "?tab=server", "?tab=server&r=7d", "?tab=server&r=joq", "?tab=log&kind=money&q=x", "?tab=log&p=3", "?tab=sites&only=top&q=a", "?tab=services&only=failed", ...Object.keys(D.SEGMENTS).flatMap((k) => Object.keys(D.SORTS).map((o) => `?tab=clients&seg=${k}&sort=${o}`)), "?tab=clients&seg=constructor&sort=__proto__&p=-5"]) { const r = await see("/admin" + p); assert.ok(r.status === 200 && !r.bad, p); }
+  const card = `/admin/users/${u.id}`;
+  assert.equal((await post(`${card}/note`, { note: "<script>жеңілдік" }, a.cookie)).headers.location, `${card}?ok=note`);
+  const c = await see(card); assert.ok(c.status === 200 && !c.bad && c.body.includes("&#60;script&#62;жеңілдік") && !c.body.includes("<script>ж"));
+  assert.match(c.body, /wa\.me\/7\d+\?text=/); assert.match(c.body, /Хочет «Про» на год/);
+  assert.equal((await see("/admin/users/999999")).status, 400);
+  assert.ok((await see("/admin?tab=clients&seg=asks")).body.includes(card) && !(await see("/admin?tab=clients&seg=blocked")).body.includes(card));
+  await post(`${card}/pay`, { plan: "start", months: "1" }, a.cookie);
+  assert.equal(await D.mrr() >= 9900, true); assert.match((await see(card)).body, /Оплата отмечена/); assert.match((await see("/admin?tab=money")).body, /Скачать для Excel/);
+  // Excel-де формула болып орындалмайды.
+  const f = await see("/admin/export/clients.csv"); assert.ok(f.body.includes("'=1+1 <b>;") && /attachment/.test(f.headers["content-disposition"]!)); assert.equal((await see("/admin/export/users.csv")).status, 400);
+  assert.ok((await see("/admin/export/payments.csv")).body.includes(";9900;"));
+  // Барлық құрылғыдан шығару: сессия да, Claude те тоқтайды. Админнің өзін шығаруға болмайды.
+  await post(`${card}/logout`, {}, a.cookie); assert.equal((await raw("/dashboard", { headers: { cookie: u.cookie } })).status, 303);
+  assert.equal((await post(`/admin/users/${a.id}/logout`, {}, a.cookie)).status, 400);
+  // Жарнама белгісі cookie-ге түседі, өз сайтымыз бен бөтен таңбалар өтпейді.
+  const src = async (p: string, h: Record<string, string> = {}) => /src=([^;]*)/.exec(String((await raw(p, { headers: h })).headers["set-cookie"] ?? ""))?.[1];
+  assert.equal(await src("/?utm_source=Instagram%3B%20x"), "instagramx"); assert.equal(await src("/", { referer: "https://l.instagram.com/?u=1" }), "instagram.com");
+  assert.equal(await src("/"), undefined); assert.equal(await src("/tariffs", { cookie: "src=tiktok", referer: "https://google.com/" }), undefined);
 });
