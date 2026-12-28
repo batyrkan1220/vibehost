@@ -4,7 +4,10 @@ import { isUp, product, PRODUCTS, type Product } from "./products.js";
 import { CHECKS, type SelfTest, type TestLog } from "./selftest.js";
 import { API_URL, holdMb, MAX_SECONDS, TYPES, type ServiceType } from "./services.js";
 import { fmtDate, fmtDateTime, plural } from "./util.js";
-import { html, icon } from "./views.js";
+import { type PlanId, PAID, PLANS } from "./plans.js";
+import { needsServer, type Prompt, promptText, PROMPTS, SPHERES } from "./prompts.js";
+import { fmtSize } from "./util.js";
+import { askClaude, html, icon } from "./views.js";
 
 const B = config.brand, MBS = 1048576;
 type H = ReturnType<typeof html>;
@@ -104,3 +107,27 @@ export const statusPage = (t: SelfTest | null, log: TestLog[]) => {
 ${log.length > 0 && html`<section><h2>История проверок</h2><ul class="st-log">${[...log].reverse().map((x) => html`<li><time datetime="${x.at}">${fmtDateTime(new Date(x.at))}</time><span class="${x.ok === x.total ? "live" : "tag bad"}">${x.ok} из ${x.total}</span></li>`)}</ul></section>`}</div>`;
 };
 export const lastCheck = (t: SelfTest | null) => (t?.finished ? fmtDate(new Date(t.finished)) : "");
+
+/* ---------- Ресурстар: дайын промпттар ---------- */
+const kind = (p: Prompt) => (needsServer(p) ? html`<span class="pr-kind">Тариф «Про»</span>` : html`<span class="pr-kind">Любой тариф</span>`);
+const STEPS = () => html`<ol class="p-how"><li><b>Подключите Claude</b><p>Один раз, в <a href="/signup?next=%2Fconnect">личном кабинете ${B}</a>.</p></li><li><b>Скопируйте промпт</b><p>И вставьте его в новый чат Claude.</p></li><li><b>Ответьте на вопросы</b><p>Claude спросит о вашем деле, сделает проект и пришлёт ссылку.</p></li></ol>`;
+export const promptsPage = () => html`<div class="info"><header class="p-top"><h1>Готовые промпты для проектов</h1><p class="lead">${plural(PROMPTS.length, "задача", "задачи", "задач")} для Claude из ${SPHERES.length} сфер. Скопируйте подходящую, вставьте в чат и ответьте на вопросы: Claude сделает проект под ваше дело и опубликует на ${B}.</p></header>
+<div class="pr-bar" id="prompts" hidden><div class="find">${html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.500 4a6.500 6.500 0 100 13 6.500 6.500 0 000-13zM15.500 15.500L20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`}<label class="sr" for="pr-find">Найти промпт</label><input id="pr-find" type="search" placeholder="Например, запись, магазин, бот" autocomplete="off"></div><div class="pr-chips" role="group" aria-label="Сфера"><button type="button" data-sphere="" aria-pressed="true">Все</button>${SPHERES.map((x) => html`<button type="button" data-sphere="${x.id}" aria-pressed="false">${x.name}</button>`)}</div></div>
+${SPHERES.map((x) => html`<section class="pr-group" id="${x.id}"><h2>${x.name}</h2><ul class="pr-list">${PROMPTS.filter((p) => p.sphere === x.id).map((p) => html`<li data-text="${`${p.name} ${p.result} ${p.make} ${x.name}`.toLowerCase()}"><h3><a href="/prompts/${p.slug}">${p.name}</a></h3><p>${p.result}</p><div>${kind(p)}<button type="button" class="btn line" data-copy="${promptText(p)}" aria-label="Скопировать промпт: ${p.name}">Скопировать</button></div></li>`)}</ul></section>`)}
+<p id="pr-none" hidden>Такого промпта пока нет. Опишите задачу своими словами: о том, как это сделать, рассказано в статье <a href="/guide/vibecoding">«Что такое вайбкодинг»</a>.</p>
+<section><h2>Как пользоваться</h2>${STEPS()}</section></div>`;
+export const promptPage = (p: Prompt) => { const x = SPHERES.find((s) => s.id === p.sphere)!, text = promptText(p), near = [...PROMPTS.filter((o) => o.sphere === p.sphere && o !== p), ...PROMPTS.filter((o) => o.sphere !== p.sphere && needsServer(o) === needsServer(p))].slice(0, 3); return html`<div class="info"><nav class="crumbs" aria-label="Путь"><a href="/prompts">Промпты</a><a href="/prompts#${x.id}">${x.name}</a><span>${p.name}</span></nav>
+<header class="p-top"><h1>${p.name}</h1><p class="lead">${p.result}</p></header>
+<div class="pr-page"><figure class="src pr-text"><figcaption><span>Промпт для Claude</span><button type="button" data-copy="${text}">Копировать</button></figcaption><pre tabindex="0">${text}</pre></figure>
+<aside><button type="button" class="btn big" data-copy="${text}">Скопировать промпт</button><a class="btn big line" href="${askClaude(text)}" target="_blank" rel="noopener">Открыть в Claude</a><h2>Подготовьте</h2><p>${p.ask[0]!.toUpperCase() + p.ask.slice(1)}. Чего не знаете, Claude предложит сам.</p><h2>Что понадобится</h2>${needsServer(p) ? html`<ul class="pr-needs">${p.needs.map((id) => { const o = product(id); return html`<li><a href="/products/${o.slug}">${icon(id)}${o.name}</a></li>`; })}</ul><p>Эти сервисы входят в <a href="/tariffs">тариф «Про»</a>.</p>` : html`<p>Обычный сайт, подойдёт <a href="/tariffs">любой тариф</a> и пробный период.</p>`}</aside></div>
+<section><h2>Как пользоваться</h2>${STEPS()}</section>
+<section><h2>Похожие промпты</h2><ul class="pr-list">${near.map((o) => html`<li><h3><a href="/prompts/${o.slug}">${o.name}</a></h3><p>${o.result}</p></li>`)}</ul></section></div>`; };
+
+/* ---------- Тарифтер: ашық бет, бағасыз ---------- */
+export const tariffsPage = (signedIn: boolean) => { const ids: PlanId[] = ["trial", ...PAID], yes = html`<span class="t-yes">Есть</span>`, no = html`<span class="t-no">Нет</span>`;
+  const rows: [string, (id: PlanId) => unknown][] = [["Сайтов", (i) => PLANS[i].projects], ["Место для файлов", (i) => fmtSize(PLANS[i].diskMb * MBS)], ["Трафик в месяц", (i) => `${PLANS[i].trafficGb} ГБ`], ["Публикация через Claude", () => yes], ["HTTPS и готовый адрес", () => yes], [`Откат, ${config.keepVersions} версий`, () => yes], ["Статистика и логи", () => yes], ["Свой домен", (i) => (PLANS[i].domain ? yes : no)], ["Память для сервисов", (i) => (PLANS[i].computeMb ? fmtSize(PLANS[i].computeMb * MBS) : no)], ["Серверы, базы данных, боты", (i) => (PLANS[i].computeMb ? yes : no)]];
+  const go = signedIn ? "/plan" : "/signup?next=%2Fplan";
+  return html`<div class="info"><header class="p-top"><h1>Тарифы</h1><p class="lead">Первые ${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна. Стоимость видна в личном кабинете сразу после регистрации.</p></header>
+<ul class="t-plans">${ids.map((id) => html`<li class="${id === "pro" ? "pro" : ""}"><h2>${PLANS[id].name}</h2><p>${PLANS[id].for}</p><ul><li>${plural(PLANS[id].projects, "сайт", "сайта", "сайтов")}</li><li>${fmtSize(PLANS[id].diskMb * MBS)} для файлов</li><li>${PLANS[id].trafficGb} ГБ трафика в месяц</li>${PLANS[id].domain && html`<li>Свой домен</li>`}${PLANS[id].computeMb > 0 && html`<li>${config.appsEnabled ? "Серверы, базы данных и боты" : "Серверы и базы данных, скоро"}</li>`}</ul><a class="btn${id === "pro" ? " inv" : id === "trial" ? "" : " line"}" href="${id === "trial" ? (signedIn ? "/dashboard" : "/signup") : go}">${id === "trial" ? "Начать бесплатно" : "Узнать стоимость"}</a></li>`)}</ul>
+<section><h2>Сравнение</h2><div class="scroll"><table class="grid t-table"><thead><tr><th>Возможность</th>${ids.map((id) => html`<th>${PLANS[id].name}</th>`)}</tr></thead><tbody>${rows.map(([t, f]) => html`<tr><td>${t}</td>${ids.map((id) => html`<td>${f(id) as string}</td>`)}</tr>`)}</tbody></table></div></section>
+<section class="p-two"><div><h2>Как проходит оплата</h2><p>Оплата вперёд, на месяц или на год. Автоматических списаний нет. При оплате за год два месяца в подарок.</p></div><div><h2>Если срок закончился</h2><p>Сайты остановятся, но файлы сохранятся. Их можно скачать архивом, а после оплаты всё сразу заработает.</p></div></section></div>`; };

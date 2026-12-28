@@ -189,7 +189,7 @@ test("іздеу: robots, sitemap, канондық адрес, жабық бе�
   const robots = await raw("/robots.txt"), map = await raw("/sitemap.xml");
   assert.match(robots.body, /Disallow: \/dashboard/); assert.ok(robots.body.includes(`Sitemap: ${base}/sitemap.xml`));
   const urls = [...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!), titles = new Set<string>(), texts = new Set<string>();
-  assert.equal(urls.length, 18);
+  assert.equal(urls.length, 62);
   for (const url of urls) {
     const r = await raw(url.slice(base.length)), b = r.body;
     assert.equal(r.status, 200, url); assert.equal(r.headers["x-robots-tag"], undefined, url); assert.ok(!b.includes('content="noindex"'), url);
@@ -198,7 +198,7 @@ test("іздеу: robots, sitemap, канондық адрес, жабық бе�
     for (const m of b.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) assert.ok(JSON.parse(m[1]!)["@type"], url);
     assert.ok(!/₸|тенге|теңге/.test(b), "баға жазылмайды: " + url);
   }
-  assert.equal(titles.size, 18); assert.equal(texts.size, 18);
+  assert.equal(titles.size, 62); assert.equal(texts.size, 62);
   // Шапка, footer және беттердегі ішкі сілтеменің бәрі ашылуы керек.
   const links = new Set<string>();
   for (const url of urls) for (const m of (await raw(url.slice(base.length))).body.matchAll(/href="(\/[^"#?]*)(?:#([^"]+))?"/g)) if (!m[1]!.startsWith("/assets")) links.add(m[1]! + (m[2] ? `#${m[2]}` : ""));

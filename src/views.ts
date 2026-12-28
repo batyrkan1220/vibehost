@@ -10,6 +10,7 @@ import { DB_PACK_GB, GB, MB, type Meter } from "./usage.js";
 import { holdMb, isCode, isJob, PORT, serviceUrl, STATUS, TYPES, type Build, type listSandboxRuns, type Service, type ServiceType, type WorkflowRun } from "./services.js";
 import { type Guide, GUIDES } from "./guides.js";
 import { isUp, type ProductId, PRODUCTS } from "./products.js";
+import { SPHERES } from "./prompts.js";
 import { type Idea, IDEAS, low, showcase, soon, task } from "./showcase.js";
 import { extraPrice, plan, type User } from "./users.js";
 import { dateFmt, fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "./util.js";
@@ -54,15 +55,14 @@ const seoHead = (x: Seo, title: string, description: string) => {
 <meta property="og:type" content="${x.article ? "article" : "website"}"><meta property="og:site_name" content="${B}"><meta property="og:locale" content="${kk ? "kk_KZ" : "ru_RU"}"><meta property="og:url" content="${url}"><meta property="og:title" content="${title}"><meta property="og:description" content="${description}"><meta property="og:image" content="${img}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${B}"><meta name="twitter:card" content="summary_large_image">${(x.ld ?? []).map(jsonLd)}`;
 };
 
-const MENU: [string, string][] = [["/docs", "Документация"], ["/security", "Безопасность"], ["/status", "Статус"], ["/faq", "FAQ"]];
 const NEW = (id: ProductId) => !isUp(id) && html`<em>Скоро</em>`;
 /** Ашық беттердің шапкасы: өнімдер мәзірі мен ақпарат беттері. */
-const topBar = (u: User | undefined) => html`<header class="head"><div class="top wrap">${logo("/")}<nav aria-label="Основное меню"><details class="drop"><summary>Сервисы ${line("M6 9l6 6 6-6")}</summary><div class="drop-in"><ul>${PRODUCTS.map((p) => html`<li><a href="/products/${p.slug}"><i>${icon(p.id)}</i><span><b>${p.name}${NEW(p.id)}</b><small>${p.short}</small></span></a></li>`)}</ul><p><a href="/products">Все сервисы</a></p></div></details><a class="opt" href="/#panel">Возможности</a>${MENU.map(([h, t]) => html`<a class="opt" href="${h}">${t}</a>`)}</nav>
-<div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a class="btn line" href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}<details class="burger"><summary aria-label="Меню"><i></i></summary><nav aria-label="Меню"><p>Сервисы</p><div class="b-two">${PRODUCTS.map((p) => html`<a href="/products/${p.slug}">${p.name}</a>`)}</div><p>${B}</p><a href="/#panel">Возможности</a>${MENU.map(([h, t]) => html`<a href="${h}">${t}</a>`)}${!u && html`<a href="/login">Войти</a>`}</nav></details></div></div></header>`;
+const topBar = (u: User | undefined) => html`<header class="head"><div class="top wrap">${logo("/")}<nav aria-label="Основное меню"><details class="drop"><summary>Сервисы ${line("M6 9l6 6 6-6")}</summary><div class="drop-in"><ul>${PRODUCTS.map((p) => html`<li><a href="/products/${p.slug}"><i>${icon(p.id)}</i><span><b>${p.name}${NEW(p.id)}</b><small>${p.short}</small></span></a></li>`)}</ul><p><a href="/products">Все сервисы</a></p></div></details><details class="drop"><summary>Ресурсы ${line("M6 9l6 6 6-6")}</summary><div class="drop-in drop-res"><p class="d-head"><b>Готовые промпты</b><small>Скопируйте и вставьте в чат Claude</small></p><ul>${SPHERES.map((x) => html`<li><a href="/prompts#${x.id}"><span><b>${x.name}</b><small>${x.note}</small></span></a></li>`)}</ul><p class="d-end"><a href="/prompts">Все промпты</a><a href="/docs">Документация</a><a href="/guide/claude-site">Как опубликовать сайт</a><a href="/faq">Вопросы и ответы</a></p></div></details><a class="opt" href="/tariffs">Тарифы</a></nav>
+<div class="top-end">${u ? html`<a class="btn" href="/dashboard">Панель</a>` : html`<a class="btn line" href="/login">Войти</a><a class="btn" href="/signup">Начать</a>`}<details class="burger"><summary aria-label="Меню"><i></i></summary><nav aria-label="Меню"><p>Сервисы</p><div class="b-two">${PRODUCTS.map((p) => html`<a href="/products/${p.slug}">${p.name}</a>`)}</div><p>Ресурсы</p><a href="/prompts">Готовые промпты</a><a href="/docs">Документация</a><a href="/faq">Вопросы и ответы</a><a href="/tariffs">Тарифы</a>${!u && html`<a href="/login">Войти</a>`}</nav></details></div></div></header>`;
 const bottom = (links: Html) => html`<footer class="foot"><div class="wrap"><div class="f-cols"><div class="f-me">${logo("/")}<p>Облачная платформа для проектов, созданных в Claude.${config.serverInKz && ` Сервер: ${config.region}.`}</p><a class="btn line" href="/status">Статус сервисов</a></div>
 <nav aria-label="Сервисы"><b>Сервисы</b>${PRODUCTS.map((p) => html`<a href="/products/${p.slug}">${p.name}</a>`)}</nav>
-<nav aria-label="Платформа"><b>Платформа</b><a href="/#panel">Возможности</a><a href="/products">Все сервисы</a><a href="/security">Безопасность</a><a href="/#access">Доступ Claude</a><a href="/status">Статус</a></nav>
-<nav aria-label="Обучение"><b>Обучение</b><a href="/docs">Документация</a><a href="/faq">Вопросы и ответы</a>${GUIDES.map((g) => html`<a href="${g.path}"${g.lang === "kk" ? html` lang="kk"` : ""}>${g.short}</a>`)}</nav>
+<nav aria-label="Платформа"><b>Платформа</b><a href="/#panel">Возможности</a><a href="/products">Все сервисы</a><a href="/tariffs">Тарифы</a><a href="/security">Безопасность</a><a href="/#access">Доступ Claude</a><a href="/status">Статус</a></nav>
+<nav aria-label="Ресурсы"><b>Ресурсы</b><a href="/prompts">Готовые промпты</a><a href="/docs">Документация</a><a href="/faq">Вопросы и ответы</a>${GUIDES.map((g) => html`<a href="${g.path}"${g.lang === "kk" ? html` lang="kk"` : ""}>${g.short}</a>`)}</nav>
 <nav aria-label="Документы"><b>Документы и помощь</b>${links}</nav></div><p class="legal">${config.legalName && `${config.legalName}. `}${B} является независимой платформой. Claude и его логотип принадлежат компании Anthropic, она не участвует в работе ${B}.</p></div></footer>`;
 
 export function layout(o: { title: string; user?: User | undefined; body: Html; project?: ProjectNav; flash?: Flash | undefined; bare?: boolean; pub?: boolean; description?: string; at?: number; seo?: Seo | undefined }): string {
@@ -275,7 +275,7 @@ ${!full && html`<details class="new" id="new"><summary>Создать пусто
 
 /** Claude-тың ресми сілтемесі: коннектор терезесін толтырылған күйде ашады, растауды адам өзі басады. */
 const addToClaude = `https://claude.ai/customize/connectors?${new URLSearchParams({ modal: "add-custom-connector", connectorName: B, connectorUrl: config.mcpUrl.href })}`;
-const askClaude = (prompt: string) => `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`;
+export const askClaude = (prompt: string) => `https://claude.ai/new?${new URLSearchParams({ q: prompt })}`;
 const NEW_PROJECT = () => askClaude(`Сделай новый проект и опубликуй на ${B}. Сначала спроси, что именно я хочу создать.`);
 
 

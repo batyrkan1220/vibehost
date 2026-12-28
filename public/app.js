@@ -548,3 +548,31 @@ for (const box of document.querySelectorAll("[data-gh]")) {
   const input = document.getElementById("f-find");
   if (input) { input.parentElement.hidden = false; document.addEventListener("live:swap", () => input.dispatchEvent(new Event("input"))); input.addEventListener("input", () => { const t = input.value.trim().toLowerCase(); for (const tr of document.querySelectorAll(".fs-list tbody tr")) tr.hidden = !tr.dataset.name.includes(t); }); }
 }
+
+// «Промпты» беті: іздеу және сала бойынша сүзу. Шапкадан белгілі бір салаға келсе, сол сала ғана көрінеді.
+{
+  const bar = document.getElementById("prompts");
+  if (bar) {
+    const find = document.getElementById("pr-find"), chips = [...bar.querySelectorAll("[data-sphere]")], groups = [...document.querySelectorAll(".pr-group")], none = document.getElementById("pr-none");
+    let sphere = "";
+    const draw = () => {
+      const words = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean); let any = false;
+      for (const g of groups) {
+        let on = false;
+        for (const li of g.querySelectorAll("li")) { li.hidden = !((!sphere || g.id === sphere) && words.every((w) => li.dataset.text.includes(w))); on ||= !li.hidden; }
+        g.hidden = !on; any ||= on;
+      }
+      none.hidden = any;
+      for (const c of chips) c.setAttribute("aria-pressed", String(c.dataset.sphere === sphere));
+    };
+    const fromHash = () => { const id = location.hash.slice(1); sphere = groups.some((g) => g.id === id) ? id : ""; if (sphere) { find.value = ""; } draw(); };
+    for (const c of chips) c.addEventListener("click", () => { sphere = c.dataset.sphere; history.replaceState(null, "", sphere ? "#" + sphere : location.pathname); draw(); });
+    find.addEventListener("input", () => { if (find.value.trim()) sphere = ""; draw(); });
+    addEventListener("hashchange", () => { fromHash(); scrollTo(0, 0); });
+    // Осы бетте тұрып мәзірден сала таңдаса, бет қайта ашылмайды: тек сүзгі ауысады.
+    addEventListener("click", (e) => { const a = e.target.closest?.("a[href]"); if (!a || a.pathname !== location.pathname || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); e.stopPropagation(); for (const d of document.querySelectorAll(".drop,.burger")) d.open = false; history.replaceState(null, "", a.pathname + a.hash); fromHash(); scrollTo(0, 0); }, true);
+    bar.hidden = false; fromHash();
+    // Браузер алдымен белгіге секіріп кетеді, ал сүзілген бетте тақырып жоғарыдан көрінуі керек.
+    if (sphere) requestAnimationFrame(() => scrollTo(0, 0));
+  }
+}

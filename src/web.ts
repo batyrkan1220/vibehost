@@ -19,6 +19,7 @@ import * as A from "./admin-views.js";
 import * as D from "./admin.js";
 import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
+import { PROMPTS, SPHERES } from "./prompts.js";
 import { lastDone, lastTest, selfTest, testing, testLog } from "./selftest.js";
 import { IDEAS, soon } from "./showcase.js";
 import { GUIDES } from "./guides.js";
@@ -102,7 +103,7 @@ const INDEXNOW = "67ecc2320478419ba465c2769803922d";
 web.get(`/${INDEXNOW}.txt`, (_q, res) => void res.type("text/plain").send(INDEXNOW));
 web.get("/sitemap.xml", (_q, res) => void res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...["/", "/products", ...PRODUCTS.map((p) => `/products/${p.slug}`), "/docs", "/security", "/status", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
+${[...["/", "/products", ...PRODUCTS.map((p) => `/products/${p.slug}`), "/prompts", ...PROMPTS.map((p) => `/prompts/${p.slug}`), "/tariffs", "/docs", "/security", "/status", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
 </urlset>
 `));
 for (const g of GUIDES) web.get(g.path, (req, res) => page(req, res, g.title, V.guidePage(g), { description: g.description, seo: { path: g.path, lang: g.lang, article: g.date, ...(g.pair && { pair: g.pair }), ld: [
@@ -112,6 +113,9 @@ for (const g of GUIDES) web.get(g.path, (req, res) => page(req, res, g.title, V.
 web.get("/", (req, res) => page(req, res, `${config.brand}: облако для деплоя проектов из Claude`, V.landing(req.user), { bare: true, exact: true, seo: { path: "/", ld: [ORG(), SITE()] }, description: `Создавайте в Claude, запускайте на ${config.brand}. Облачная платформа для AI-проектов: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.${config.serverInKz ? " Сервер в Казахстане." : ""}` }));
 web.get("/products", (req, res) => page(req, res, "Сервисы для проектов из Claude", I.productsPage(), { pub: true, seo: { path: "/products" }, description: `Сервисы ${config.brand}: сайты, серверы, базы данных, боты, задачи по расписанию, процессы и песочницы для кода.` }));
 for (const p of PRODUCTS) web.get(`/products/${p.slug}`, (req, res) => page(req, res, `${p.name} (${p.en})`, I.productPage(p), { pub: true, seo: { path: `/products/${p.slug}` }, description: p.description }));
+web.get("/prompts", (req, res) => page(req, res, "Готовые промпты для Claude", I.promptsPage(), { pub: true, seo: { path: "/prompts" }, description: `Готовые промпты для Claude из ${SPHERES.length} сфер: сайты, магазины, CRM, Telegram-боты и ИИ-сервисы. Скопируйте и опубликуйте проект на ${config.brand}.` }));
+for (const p of PROMPTS) web.get(`/prompts/${p.slug}`, (req, res) => page(req, res, `${p.name}: промпт для Claude`, I.promptPage(p), { pub: true, seo: { path: `/prompts/${p.slug}` }, description: `Готовый промпт для Claude: ${p.make}. ${p.result}` }));
+web.get("/tariffs", (req, res) => page(req, res, "Тарифы", I.tariffsPage(!!req.user), { pub: true, seo: { path: "/tariffs" }, description: `Тарифы ${config.brand}: сколько сайтов, места и трафика входит, где есть свой домен, серверы и базы данных.` }));
 web.get("/docs", (req, res) => page(req, res, "Документация", I.docsPage(), { pub: true, seo: { path: "/docs" }, description: `Документация ${config.brand}: устройство проекта, сервисы, переменные, внутренний API и лимиты.` }));
 web.get("/security", (req, res) => page(req, res, "Безопасность", I.securityPage(), { pub: true, seo: { path: "/security" }, description: `Как ${config.brand} изолирует проекты, шифрует ключи и ограничивает доступ Claude.` }));
 web.get("/status", async (req, res) => page(req, res, "Статус сервисов", I.statusPage(await lastDone(), await testLog()), { pub: true, seo: { path: "/status" }, description: `Состояние сервисов ${config.brand} по результатам автоматической проверки.` }));
