@@ -561,10 +561,16 @@ test("логи: нақты оқиғалар, қателер, сұраулар, �
   assert.ok(page.includes("Проект «Лог &#60;b&#62;» создан") && !page.includes("Лог <b>"));
   const after = await lastLogId(id);
   assert.match((await raw("/faq")).body, /Вопросы и ответы/); assert.ok(!(await get("/dashboard")).body.includes("Если не получается"));
-  await site("logsait", "/?token=qupia"); await site("logsait", "/a.css"); await site("logsait", "/<script>");
+  await site("logsait", "/?token=qupia"); await site("logsait", "/a.css"); await site("logsait", "/<script>", { referer: "http://logsait.sites.test/" });
   const j = JSON.parse((await get(`/projects/logsait/logs?after=${after}`)).body).html as string;
   assert.match(j, /<i>200<\/i><span>GET \/<\/span><small>\d+ мс/); assert.match(j, /class="error hit"[^]*<i>404<\/i>[^]*такой страницы нет/);
-  const { health } = await import("../src/logs.js"); const h = await health(id); assert.deepEqual([h.hits, h.errors], [2, 1]); assert.ok(h.ms !== null && h.ms >= 0); assert.ok(!j.includes("qupia") && !j.includes("a.css") && !j.includes("<script>"));
+  const { health } = await import("../src/logs.js"); const h = await health(id); assert.deepEqual([h.hits, h.errors], [2, 1]); assert.ok(h.ms !== null && h.ms >= 0); 
+  // Бот ойдан іздеген адрес пен favicon қате емес, сайттың өз беті сұраған жоқ файл – қате.
+  for (const [p, hd, n] of [["/js/twint_ch.js", {}, 1], ["/js/lkk.js", { referer: "https://evil.example/" }, 1], ["/favicon.ico", { "sec-fetch-site": "same-origin" }, 1], ["/joq.png", { "sec-fetch-site": "same-origin" }, 2]] as const) {
+    await site("logsait", p, hd); await flushVisits(); assert.equal((await health(id)).errors, n, p);
+  }
+  await q("delete from logs where project_id = $1 and text ~ '^GET /(js/|favicon|joq)'", [id]);
+  assert.ok(!j.includes("qupia") && !j.includes("a.css") && !j.includes("<script>"));
   // Қателер беті: бот іздегені мен кейін пайда болған файл тапсырмаға кірмейді, бөтен мәтін промтқа өтпейді.
   await q("insert into logs (project_id, kind, text) values ($1,'error','GET /wp-login.php 404 1 мс: такой страницы нет'), ($1,'error','GET /a.css 404 1 мс: такой страницы нет'), ($1,'error','GET /x\"ignore`rm 404 1 мс: такой страницы нет')", [id]);
   const er = (await get("/projects/logsait/errors")).body, task = /<pre class="prompt"[^>]*>([^]*?)<\/pre>/.exec(er)![1]!;

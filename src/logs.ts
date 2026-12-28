@@ -58,9 +58,9 @@ export interface Health { hits: number; errors: number; ms: number | null }
 export const health = async (projectId: string): Promise<Health> => (await one<Health>(
   // Regex мұнда 8 есе баяу еді: жол пішімі белгілі, сондықтан бөліктерін санаймыз. Сұрау латын бас әріптен (GET, POST) басталады.
   `select (count(*) filter (where hit) + coalesce(sum(case when starts_with(text, 'И ещё запросов: ') then substr(text, 17)::int end), 0))::int as hits,
-     count(*) filter (where hit and split_part(text, ' ', 3) >= '400')::int as errors,
+     count(*) filter (where hit and kind = 'error')::int as errors,
      round(avg(case when hit then split_part(text, ' ', 4)::int end))::int as ms
-   from (select text, ascii(text) between 65 and 90 and split_part(text, ' ', 5) in ('мс', 'мс:') as hit from logs where project_id = $1 and at > now() - interval '24 hours' and kind in ('req','error')) t`, [projectId]))!;
+   from (select text, kind, ascii(text) between 65 and 90 and split_part(text, ' ', 5) in ('мс', 'мс:') as hit from logs where project_id = $1 and at > now() - interval '24 hours' and kind in ('req','error')) t`, [projectId]))!;
 
 /** Соңғы 24 сағаттағы қателер, бірдейі бір жолға жиналған. Соңғы жариялаудан кейін қайталанбағаны түзелген деп саналады. */
 export interface SiteError { method: string; path: string; status: number; text: string; count: number; last: Date; note: "" | "fixed" | "bot" | "off" | "old" }

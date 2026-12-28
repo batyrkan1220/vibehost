@@ -340,6 +340,8 @@ const migrations: string[] = [
   create trigger live_crons after insert or update of status on cron_runs for each row execute function live_build();`,
   // «Бизнес» тарифі алынды.
   `update users set plan = 'start' where plan = 'business'; update users set wants_plan = null, wants_months = null, wants_at = null where wants_plan = 'business';`,
+  // Бұрын бот іздеген жоқ адрестер де қате деп жазылған. Енді олар – жай сұрау.
+  `update logs set kind = 'req' where kind = 'error' and (text ~ '^[A-Z]+ \\S+ 4\\d\\d ' or (text ~ '^[A-Z]+ /' and length(text) >= 490));`,
 ];
 
 export async function migrate(): Promise<void> {

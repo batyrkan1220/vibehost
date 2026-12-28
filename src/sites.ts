@@ -36,6 +36,14 @@ async function find(host: string): Promise<Site | undefined> {
 /** Сұрау серверлік кодқа бара ма? Статикалық сайт бар болса, сервиске тек /api/ беріледі. */
 const goesToService = (s: Site, path: string) => s.named || (s.has_web && (!s.version || path === "/api" || path.startsWith("/api/")));
 
+/** Сұрауды сайттың өз беті жіберді ме? Сканер-боттар ойдан шығарған адресті тікелей ашады, ол сайттың қатесі емес. */
+function fromSite(req: Request, host: string): boolean {
+  if (/^same-(origin|site)$/.test(String(req.headers["sec-fetch-site"] ?? ""))) return true;
+  try { return new URL(String(req.headers.referer)).hostname.toLowerCase() === host; } catch { return false; }
+}
+/** Браузер мұны өзі сұрайды, болмаса да сайт дұрыс жұмыс істейді. */
+const EXTRA = /^\/(?:favicon(?:\.\w+)?|robots\.txt|apple-touch-icon[\w-]*\.png|\.well-known\/.*)$/i;
+
 /** Кодтың қасына қарапайым түсіндірме. */
 const WHY: Record<number, string> = { 400: "ошибка в адресе", 402: "срок хостинга закончился", 404: "такой страницы нет", 405: "сайт не принимает такие запросы", 451: "сайт заблокирован", 502: "ваш сервис не отвечает", 503: "сайт или файл временно закрыт" };
 const HOP = new Set(["connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade"]);
@@ -116,7 +124,7 @@ export async function serveSite(req: Request, res: Response): Promise<void> {
   const t0 = Date.now();
   res.on("finish", () => {
     const type = String(res.getHeader("content-type") ?? ""), code = res.statusCode;
-    if (code >= 400 || type.startsWith("text/html") || goesToService(site, sitePath)) logRequest(site.id, `${req.method} ${sitePath} ${code} ${Date.now() - t0} мс${code >= 400 ? `: ${WHY[code] ?? "ошибка в вашем коде"}` : ""}`, code >= 400);
+    if (code >= 400 || type.startsWith("text/html") || goesToService(site, sitePath)) logRequest(site.id, `${req.method} ${sitePath.slice(0, 300)} ${code} ${Date.now() - t0} мс${code >= 400 ? `: ${WHY[code] ?? "ошибка в вашем коде"}` : ""}`, code >= 500 || (code >= 400 && !EXTRA.test(sitePath) && fromSite(req, host)));
   });
   if (site.blocked) return page(451, "Сайт заблокирован", "Он нарушил правила сервиса и больше не показывается.");
   if (!site.active) return page(402, "Сайт временно остановлен", "Он откроется, когда владелец продлит хостинг.");
