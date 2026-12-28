@@ -375,3 +375,6 @@ h1{font-size:25px;line-height:31px}.wrap{padding-inline:max(16px,env(safe-area-i
 @media(max-width:860px){.pr-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-16px;padding-inline:16px}.pr-chips button{padding:10px 15px}.pr-bar .find{max-width:none}}
 @media(max-width:600px){.pr-list,.t-plans{grid-template-columns:minmax(0,1fr)}.t-plans>li>p{min-height:0}}
 .head .top nav>a.opt{color:var(--ink);font-size:15px}
+/* ---------- Кең экран: бет енді ортаға жиналмайды ---------- */
+@media(min-width:1360px){.wrap{max-width:min(2000px,88vw)}.work{max-width:2240px}.docs{grid-template-columns:240px minmax(0,1040px);justify-content:start;gap:32px clamp(64px,7vw,140px)}}
+@media(min-width:1600px){.hero-in{grid-template-columns:minmax(0,1fr) clamp(440px,29vw,640px)}.hero-in h1{font-size:clamp(60px,4vw,92px)}.hero-in .lead{font-size:21px}.shell{grid-template-columns:260px minmax(0,1fr)}.work{padding-inline:40px}.rail{padding-inline:40px}}
