@@ -669,6 +669,10 @@ test("админ: клиенттің беті, сүзгі, экспорт, се�
   assert.ok((await see("/admin?tab=clients&seg=asks")).body.includes(card) && !(await see("/admin?tab=clients&seg=blocked")).body.includes(card));
   await post(`${card}/pay`, { plan: "start", months: "1" }, a.cookie);
   assert.equal(await D.mrr() >= 9900, true); assert.match((await see(card)).body, /Оплата отмечена/); assert.match((await see("/admin?tab=money")).body, /Скачать для Excel/);
+  // Әр қадамның нақты уақыты: тіркелу, Claude, алғашқы сайт.
+  await q("update users set created_at = now() - interval '40 minutes' where id = $1", [u.id]);
+  await q("insert into audit (user_id, action, created_at) values ($1, 'Claude подключён', now() - interval '35 minutes'), ($1, 'проект создан', now() - interval '20 minutes')", [u.id]);
+  for (const p of [card, `/admin?tab=clients&q=${encodeURIComponent(u.email)}`]) { const t = (await see(p)).body; assert.match(t, /через 5 мин</, p); assert.match(t, /(сегодня|вчера) в \d\d:\d\d/, p); assert.match(t, p === card ? /ещё не опубликовал/ : /Не опубликовал/, p); }
   // Excel-де формула болып орындалмайды.
   const f = await see("/admin/export/clients.csv"); assert.ok(f.body.includes("'=1+1 <b>;") && /attachment/.test(f.headers["content-disposition"]!)); assert.equal((await see("/admin/export/users.csv")).status, 400);
   assert.ok((await see("/admin/export/payments.csv")).body.includes(";9900;"));

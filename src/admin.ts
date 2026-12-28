@@ -126,9 +126,14 @@ export const SORTS: Record<string, [string, string]> = {
   new: ["Сначала новые", "u.created_at desc"], seen: ["Недавно заходили", "u.last_seen_at desc nulls last"], ending: ["Скоро закончится срок", `(${UNTIL} <= now()), ${UNTIL}`], money: ["Больше заплатили", "paid desc, u.id desc"],
 };
 export const PAGE = 50;
-export interface Client extends User { projects: number; live: number; traffic: number; paid: number; linked: boolean }
+export interface Client extends User { projects: number; live: number; traffic: number; paid: number; linked: boolean; claude_at: Date | null; project_at: Date | null; live_at: Date | null; paid_at: Date | null; site: string | null }
 const LIST = `select u.*, (select count(*)::int from projects where user_id = u.id) projects, (select count(*)::int from projects where user_id = u.id and active_version_id is not null) live,
-  coalesce((select bytes from traffic where user_id = u.id and month = $3), 0)::float8 traffic, coalesce((select sum(amount_kzt) from payments where user_id = u.id), 0)::int paid, ${TOKEN} linked
+  coalesce((select bytes from traffic where user_id = u.id and month = $3), 0)::float8 traffic, coalesce((select sum(amount_kzt) from payments where user_id = u.id), 0)::int paid, ${TOKEN} linked,
+  (select min(created_at) from audit where user_id = u.id and action = 'Claude подключён') claude_at,
+  least((select min(created_at) from audit where user_id = u.id and action = 'проект создан'), (select min(created_at) from projects where user_id = u.id)) project_at,
+  least((select min(created_at) from audit where user_id = u.id and action = 'сайт опубликован'), (select min(v.created_at) from versions v join projects p on p.id = v.project_id where p.user_id = u.id)) live_at,
+  (select min(created_at) from payments where user_id = u.id) paid_at,
+  (select slug from projects where user_id = u.id and active_version_id is not null order by id limit 1) site
   from users u where not u.system and ($1 = '' or strpos(u.email, lower($1)) > 0 or strpos(lower(u.name), lower($1)) > 0 or ($2 <> '' and strpos(u.phone, $2) > 0) or exists (select 1 from projects p where p.user_id = u.id and strpos(p.slug, lower($1)) > 0))`;
 // Әкімші тек «Все» тізімінде тұрады: сегменттер клиенттерді ғана санайды.
 const within = (seg: string) => (seg ? `and not u.is_admin and ${SEGMENTS[seg]![1]}` : "");

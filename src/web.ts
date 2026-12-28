@@ -447,8 +447,8 @@ web.get("/admin/users/:id", admin, async (req, res) => {
 web.get("/admin/export/:file", admin, async (req, res) => {
   const f = s(req.params.file);
   let rows: (string | number)[][];
-  if (f === "clients.csv") rows = [["Имя", "Email", "Телефон", "Тариф", "Срок до", "Регистрация", "Был в кабинете", "Источник", "Устройство", "Claude", "Сайтов", "Оплатил, тенге", "Заблокирован"],
-    ...(await D.clients("", "", "new", thisMonth(), 0, 20_000)).filter((u) => !u.is_admin).map((u) => [u.name, u.email, u.phone, PLANS[u.plan].name, fmtDate(U.plan(u).until), fmtDate(u.created_at), u.last_seen_at ? fmtDate(u.last_seen_at) : "", u.source, u.device, u.linked ? "да" : "нет", u.live, u.paid, u.blocked ? "да" : "нет"])];
+  if (f === "clients.csv") rows = [["Имя", "Email", "Телефон", "Тариф", "Срок до", "Регистрация", "Подключил Claude", "Создал проект", "Опубликовал сайт", "Был в кабинете", "Источник", "Устройство", "Claude", "Сайтов", "Оплатил, тенге", "Заблокирован"],
+    ...(await D.clients("", "", "new", thisMonth(), 0, 20_000)).filter((u) => !u.is_admin).map((u) => [u.name, u.email, u.phone, PLANS[u.plan].name, fmtDate(U.plan(u).until), ...[u.created_at, u.claude_at, u.project_at, u.live_at, u.last_seen_at].map((d) => (d ? `${fmtDate(d)} ${fmtDateTime(d).split(", ")[1]}` : "")), u.source, u.device, u.linked ? "да" : "нет", u.live, u.paid, u.blocked ? "да" : "нет"])];
   else if (f === "payments.csv") rows = [["Дата", "Клиент", "Email", "Тариф", "Месяцев", "Сумма, тенге", "Оплачено до"], ...(await D.payments(undefined, 20_000)).map((p) => [fmtDate(p.created_at), p.name, p.email, p.plan === "extra" ? "Пакет" : PLANS[p.plan as keyof typeof PLANS]?.name ?? p.plan, p.months, p.amount_kzt, fmtDate(p.paid_until)])];
   else throw new UserError("Такого файла нет");
   await audit(uid(req), "выгружены данные", f);
