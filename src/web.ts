@@ -20,6 +20,7 @@ import * as A from "./admin-views.js";
 import * as N from "./start-views.js";
 import * as T from "./templates.js";
 import { setWhatsapp } from "./settings.js";
+import * as WA from "./waba.js";
 import * as D from "./admin.js";
 import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
@@ -142,11 +143,12 @@ web.post("/signup", limit(60, 80), form, async (req, res) => {
   try {
     if (!b.terms) throw new UserError("Чтобы продолжить, примите условия");
     const u = await U.createUser({ email: s(b.email), name: s(b.name), phone: s(b.phone), password: s(b.password), source: U.sourceOf(req), device: U.deviceOf(req) });
+    if (b.wa) await WA.welcome(u.id, u.phone);
     await U.startSession(res, u.id);
     res.redirect(303, b.next ? safeNext(b.next) : "/start");
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
-    page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone) }, s(b.next), e.message), { status: 400 });
+    page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone), wa: s(b.wa) }, s(b.next), e.message), { status: 400 });
   }
 });
 web.get("/login", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Вход", V.loginPage("", s(req.query.next)))));
@@ -471,7 +473,7 @@ web.get("/admin", admin, async (req, res) => {
     services: async () => A.allServices(await D.services(), await D.runnerState(), v("only") === "failed" || Object.hasOwn(S.TYPES, v("only")) ? v("only") : ""),
     sites: async () => { const only = ["top", "blocked"].includes(v("only")) ? v("only") : ""; return A.sites(await D.sites(search, only), await q("select * from reports where not resolved order by id desc limit 50"), { search, only }); },
     log: async () => { const kind = own(D.JOURNAL, v("kind"), ""); return A.journal(await D.journal(kind, search, no), { kind, search, page: no }); },
-    setup: async () => A.setup(V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest())),
+    setup: async () => A.setup(V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()), await WA.wabaView(), WA.VIDEO),
   };
   const body = await sections[tab]!();
   csp(res, `'self' ${config.githubWeb}`);
@@ -511,6 +513,9 @@ web.post("/admin/selftest", admin, limit(10, 5), async (req, res) => {
   res.redirect(303, "/admin?tab=server&ok=testing#checks");
 });
 web.post("/admin/whatsapp", admin, form, async (req, res) => { await setWhatsapp(s(req.body?.phone)); await audit(uid(req), "номер поддержки изменён", config.whatsapp); res.redirect(303, "/admin?tab=setup&ok=done"); });
+web.post("/admin/waba", admin, form, async (req, res) => { await WA.saveWaba(req.body ?? {}); await audit(uid(req), "настроена отправка в WhatsApp", WA.wabaOn() ? "включена" : "выключена"); res.redirect(303, "/admin?tab=setup&ok=done#waba"); });
+web.post("/admin/waba/test", admin, limit(10, 10), async (req, res) => { await WA.testWaba(req.user!); res.redirect(303, "/admin?tab=setup&ok=done#waba"); });
+web.post("/admin/waba/off", admin, async (req, res) => { await WA.dropWaba(); await audit(uid(req), "настроена отправка в WhatsApp", "ключи удалены"); res.redirect(303, "/admin?tab=setup&ok=done#waba"); });
 web.get("/admin/github/created", admin, async (req, res) => {
   if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
   await G.createApp(s(req.query.code), uid(req));

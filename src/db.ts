@@ -349,6 +349,12 @@ const migrations: string[] = [
   create index on audit (user_id, id);`,
   // Дайын үлгімен жасалған сайттың формасы.
   `alter table projects add tpl jsonb;`,
+  // WhatsApp Business: жіберілген нұсқаулықтар, келген хабарлар, бас тартқандар.
+  `create table wa_messages (id bigint generated always as identity primary key, user_id bigint not null references users on delete cascade, kind text not null, phone text not null, status text not null default 'queued',
+     error text not null default '', wamid text unique, tries int not null default 0, send_at timestamptz not null default now(), created_at timestamptz not null default now(), updated_at timestamptz not null default now(), unique (phone, kind));
+   create table wa_inbox (wamid text primary key, phone text not null, body text not null, answered boolean not null default false, at timestamptz not null default now());
+   create index on wa_inbox (phone, at);
+   create table wa_stops (phone text primary key, at timestamptz not null default now());`,
 ];
 
 export async function migrate(): Promise<void> {

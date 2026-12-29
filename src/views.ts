@@ -1,3 +1,4 @@
+import { wabaOn } from "./waba.js";
 import { guide } from "./start-views.js";
 import type { Lang } from "./templates.js";
 import { config } from "./config.js";
@@ -181,7 +182,7 @@ ${field("Имя", "name", html`required maxlength="80" autocomplete="name" value
 ${field("Email", "email", html`required type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="name@mail.kz" value="${v.email}"`, undefined, errorAt(error) === "email" && error)}
 ${field("Пароль", "password", html`required type="password" minlength="8" autocomplete="new-password"`, "Не короче 8 символов", errorAt(error) === "password" && error)}
 <label class="check"><input type="checkbox" name="terms" value="1" required><span>Принимаю <a href="/terms" target="_blank">условия использования</a> и согласен на <a href="/privacy" target="_blank">обработку персональных данных</a></span></label>
-<button class="btn big">${fromClaude(next) ? "Создать и продолжить" : "Создать аккаунт"}</button></form>`);
+${wabaOn() && html`<label class="check"><input type="checkbox" name="wa" value="1"${v.wa ? html` checked` : ""}><span>Пришлите видеоинструкцию в WhatsApp</span></label>`}<button class="btn big">${fromClaude(next) ? "Создать и продолжить" : "Создать аккаунт"}</button></form>`);
 
 export const loginPage = (email: string, next: string, error?: string) => auth(html`${fromClaude(next) && joinSteps(1)}${authTabs("login", next)}<h1>${fromClaude(next) ? "Войдите, чтобы подключить Claude" : "С возвращением"}</h1>${!errorAt(error) && authError(error)}<form method="post" action="/login"><input type="hidden" name="next" value="${next}">
 ${field("Email", "email", html`required type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" value="${email}"`, undefined, errorAt(error) === "email" && error)}${field("Пароль", "password", html`required type="password" autocomplete="current-password"`, undefined, errorAt(error) === "password" && error)}
@@ -297,7 +298,7 @@ export const approvePage = (u: User, id: string, client: string, host: string) =
 <form method="post" action="/connect/approve" class="row"><input type="hidden" name="id" value="${id}"><button class="btn big" name="answer" value="yes">Разрешить</button><button class="btn big line" name="answer" value="no">Отказать</button></form></div>`;
 
 const EVENTS: Record<string, (d: string) => string> = {
-  "проект создан": () => "Проект создан", "сайт из шаблона": () => "Сайт сделан из готового образца", "сайт опубликован": (d) => `Опубликована версия ${d.split(" v")[1]}`, "возврат к версии": (d) => `Сайт возвращён к версии ${d.split(" v")[1]}`,
+  "проект создан": () => "Проект создан", "сайт из шаблона": () => "Сайт сделан из готового образца", "инструкция отправлена в WhatsApp": () => "Инструкция отправлена в WhatsApp", "написал в WhatsApp": (d) => `Написал в WhatsApp: «${d}»`, "сайт опубликован": (d) => `Опубликована версия ${d.split(" v")[1]}`, "возврат к версии": (d) => `Сайт возвращён к версии ${d.split(" v")[1]}`,
   "домен подключён": (d) => `Подключён домен ${d.split(": ")[1]}`, "сайт временно закрыт": () => "Сайт временно закрыт", "сайт открыт": () => "Сайт снова открыт", "сервис создан": (d) => `Создан сервис ${d.split("/")[1]}`, "сервис удалён": (d) => `Удалён сервис ${d.split("/")[1]}`, "сервис публикуется": (d) => `Публикация сервиса ${d.split("/")[1]}`,
 };
 const files_ = (n: number) => plural(n, "файл", "файла", "файлов");
@@ -552,7 +553,7 @@ export const termsPage = () => html`<article class="text"><h1>Условия и�
 <h2>О Claude</h2><p>Claude разрабатывает компания Anthropic. Сервис с ней не связан, на Claude действуют отдельные условия.</p></article>`;
 
 export const privacyPage = () => html`<article class="text"><h1>Конфиденциальность</h1>
-<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз"}${config.envEnabled && ", зашифрованные переменные"};</li><li>отметки об оплате и журнал действий;</li><li>когда вы последний раз открывали кабинет, с какого типа устройства зарегистрировались и с какого сайта или рекламы пришли. Для этого в браузере на 30 дней сохраняется название источника;</li><li>если вы подключили GitHub: ваш логин и список репозиториев, к которым вы открыли доступ. Пароль и личный токен GitHub мы не получаем и не храним;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
+<h2>Что мы храним</h2><ul><li>данные регистрации: имя, email, телефон;</li><li>хеш пароля, из которого нельзя получить сам пароль;</li><li>файлы и версии ваших проектов${config.appsEnabled && ", данные ваших баз"}${config.envEnabled && ", зашифрованные переменные"};</li>${wabaOn() && html`<li>если вы попросили инструкцию в WhatsApp: ваш номер и имя передаются в Meta, владельцу WhatsApp. Чтобы отказаться, ответьте «Стоп»;</li>`}<li>отметки об оплате и журнал действий;</li><li>когда вы последний раз открывали кабинет, с какого типа устройства зарегистрировались и с какого сайта или рекламы пришли. Для этого в браузере на 30 дней сохраняется название источника;</li><li>если вы подключили GitHub: ваш логин и список репозиториев, к которым вы открыли доступ. Пароль и личный токен GitHub мы не получаем и не храним;</li><li>число посетителей ваших сайтов. IP-адреса посетителей мы не сохраняем;</li><li>логи сайтов: какие страницы открывали и какие были ошибки, 7 дней.</li></ul>
 <h2>Где</h2><p>Данные хранятся на сервере: ${config.region}.</p>
 <h2>Зачем</h2><p>Чтобы оказывать услугу, учитывать оплату, помогать вам и защищать сервис. Мы не продаём данные и не передаём их для рекламы.</p>
 <h2>Claude</h2><p>Если вы подключите Claude, файлы проектов будут передаваться в чат вашего аккаунта Claude. Содержание чатов мы не видим и пароль от Claude не спрашиваем.</p>

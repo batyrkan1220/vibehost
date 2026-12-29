@@ -5,10 +5,12 @@ import { startJobs } from "./jobs.js";
 import { startLive, stopLive } from "./live.js";
 import { scheduleTests } from "./selftest.js";
 import { loadSettings } from "./settings.js";
+import { loadWaba } from "./waba.js";
 import { flushVisits } from "./stats.js";
 
 await migrate();
 await loadSettings();
+await loadWaba();
 // Админ осылай да тағайындалады. Алдымен тіркеліп, содан кейін ғана ADMIN_EMAIL қойыңыз.
 if (config.adminEmail) await q("update users set is_admin = true where email = $1", [config.adminEmail]);
 const jobs = startJobs();

@@ -414,3 +414,4 @@ h1{font-size:25px;line-height:31px}.wrap{padding-inline:max(16px,env(safe-area-i
 .guide .quick{margin:0 0 10px}.guide .quick .btn{width:100%;padding-block:13px}.acc{color:var(--mid);font-size:14px;margin-bottom:20px}.guide .note .btn{margin-top:10px;display:block}details.fine{margin:12px 0 0}details.fine li{margin-bottom:8px}
 @media(max-width:860px){.tpls{grid-template-columns:1fr 1fr}.r-act .btn{width:100%}.helpme .btn{width:100%}.guide-text{border:0;padding:0}}
 .guide-text{overflow:visible}
+#waba form+form,#waba form+p,#waba details{margin-top:16px}#waba details .btn{margin-bottom:14px}
