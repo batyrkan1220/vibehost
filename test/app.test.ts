@@ -375,7 +375,7 @@ test("екі клиент қатар жұмыс істесе де, жобала�
 test("кабинет: қосылған соң шақыру жоғалады, жарияланым беті түсінікті", async () => {
   const u = await signup(), get = async (p: string) => { const r = await raw(p, { headers: { cookie: u.cookie } }); return { ...r, body: r.body }; };
   let d = (await get("/dashboard")).body;
-  assert.match(d, /Подключите Claude/); assert.match(d, /Подключить <\/span>Claude/);
+  assert.match(d, /Сделать сайт/); assert.match(d, /Подключить <\/span>Claude/);
   const before = JSON.parse((await get("/live")).body).stamp;
   const { call, tokens } = await mcp(u.cookie);
   assert.notEqual(JSON.parse((await get("/live")).body).stamp, before, "бет өзі жаңаруы үшін белгі өзгереді");
@@ -683,4 +683,43 @@ test("админ: клиенттің беті, сүзгі, экспорт, се�
   const src = async (p: string, h: Record<string, string> = {}) => /src=([^;]*)/.exec(String((await raw(p, { headers: h })).headers["set-cookie"] ?? ""))?.[1];
   assert.equal(await src("/?utm_source=Instagram%3B%20x"), "instagramx"); assert.equal(await src("/", { referer: "https://l.instagram.com/?u=1" }), "instagram.com");
   assert.equal(await src("/"), undefined); assert.equal(await src("/tariffs", { cookie: "src=tiktok", referer: "https://google.com/" }), undefined);
+});
+
+test("дайын үлгі: Claude-сыз сайт, өзгерту, қауіпсіздік", async () => {
+  const u = await signup(), other = await signup(), get = async (p: string, c = u.cookie) => raw(p, { headers: { cookie: c } });
+  assert.equal((await raw("/start")).headers.location, "/signup?next=%2Fstart");
+  const start = (await get("/start")).body; for (const id of ["shop", "menu", "invite", "service"]) assert.match(start, new RegExp(`href="/new/${id}"`));
+  assert.match((await raw("/start", { headers: { cookie: u.cookie + "; lang=kk" } })).body, /Claude-сыз, 2 минутта/);
+  assert.equal((await get("/lang?to=kk&next=https://evil.kz")).headers.location, "/dashboard");
+  assert.match((await raw("/connect", { headers: { cookie: u.cookie, "user-agent": "iPhone Instagram 300" } })).body, /Страница открыта внутри Instagram/);
+  assert.doesNotMatch((await get("/connect")).body, /открыта внутри/);
+  const jpg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 7)]).toString("base64");
+  const f = { site_lang: "kk", name: "Ақ <script>alert(1)</script>", phone: "8 701 123 45 67", n0: 'Жейде" onx="1', p0: "14 900", i0: jpg, map: "2gis.kz/almaty", color: "blue" };
+  assert.equal((await post("/new/shop", { ...f, n0: "", p0: "", i0: "" }, u.cookie)).status, 400, "тауарсыз дүкен жасалмайды");
+  assert.equal((await post("/new/shop", { ...f, i0: "data:image/jpeg;base64,PHN2Zz4=" }, u.cookie)).status, 400, "JPEG емес сурет өтпейді");
+  assert.equal((await post("/new/shop", { ...f, map: "javascript:alert(1)" }, u.cookie)).status, 400);
+  assert.equal((await post("/new/joq", f, u.cookie)).status, 400);
+  const ok = await post("/new/shop", f, u.cookie); assert.equal(ok.status, 303, ok.body.slice(0, 300));
+  const slug = /^\/projects\/([a-z0-9-]+)\/ready$/.exec(ok.headers.location!)![1]!;
+  const file = async (path: string) => (await one<{ data: Buffer }>("select data from version_files f join blobs using (hash) join projects p on p.active_version_id = f.version_id where p.slug = $1 and path = $2", [slug, path]))?.data;
+  const site = (await file("index.html"))!.toString();
+  assert.doesNotMatch(site, /<script>alert|" onx=|href="javascript:/); assert.match(site, /data-wa="77011234567"/); assert.match(site, /14 900 ₸/); assert.ok(await file("fonts/onest-cyrillic-ext.woff2"));
+  assert.match((await get(`/projects/${slug}/ready`)).body, /Сайт готов/);
+  const img = /images\/([0-9a-f]{16}\.jpg)/.exec(site)![1]!;
+  assert.equal((await get(`/projects/${slug}/photo/${img}`)).headers["content-type"], "image/jpeg");
+  for (const p of ["ready", "edit", `photo/${img}`]) assert.equal((await get(`/projects/${slug}/${p}`, other.cookie)).status, 400, "бөтен адамға: " + p);
+  assert.equal((await post(`/projects/${slug}/edit`, { ...f, p0: "9900", i0: "" }, other.cookie)).status, 400);
+  assert.equal((await post(`/projects/${slug}/edit`, { ...f, p0: "9900", i0: "" }, u.cookie)).status, 303);
+  assert.match((await file("index.html"))!.toString(), /9 900 ₸/); assert.equal(await file(`images/${img}`), undefined, "алынған сурет сайтта қалмайды");
+  const { client, call } = await mcp(u.cookie);
+  await call("write_files", { project: slug, files: [{ path: "index.html", content: "<h1>Claude</h1>" }] }); await client.close();
+  assert.equal((await post(`/projects/${slug}/edit`, f, u.cookie)).status, 400, "Claude жазғанын форма өшірмейді");
+  assert.equal((await post("/new/invite", { site_lang: "kk", name: "Арман", phone: "87011234567", date: "2027-02-30", time: "18:00", place: "Зал" }, u.cookie)).status, 400);
+  assert.equal((await post("/new/invite", { site_lang: "kk", name: "Kaspi", phone: "87011234567", date: "2027-02-20", time: "18:00", place: "Зал" }, u.cookie)).status, 303);
+  assert.equal((await post("/connect/went", {}, u.cookie)).status, 204);
+  assert.equal((await post("/admin/whatsapp", { phone: "87011234567" }, u.cookie)).status, 404);
+  await q("update users set is_admin = true where id = $1", [other.id]);
+  assert.equal((await post("/admin/whatsapp", { phone: "8 701 123 45 67" }, other.cookie)).status, 303);
+  assert.match((await get("/start")).body, /wa\.me\/77011234567/);
+  assert.equal((await post("/admin/whatsapp", { phone: "" }, other.cookie)).status, 303);
 });

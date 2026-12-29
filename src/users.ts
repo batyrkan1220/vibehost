@@ -144,7 +144,7 @@ export function sourceOf(req: Request): string {
 }
 export function deviceOf(req: Request): string {
   const a = req.headers["user-agent"] ?? "";
-  return /iPhone|iPad/.test(a) ? "iPhone" : /Android/.test(a) ? "Android" : /Macintosh/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows" : /Linux/.test(a) ? "Linux" : "";
+  return (/iPhone|iPad/.test(a) ? "iPhone" : /Android/.test(a) ? "Android" : /Macintosh/.test(a) ? "Mac" : /Windows/.test(a) ? "Windows" : /Linux/.test(a) ? "Linux" : "") + (/Instagram/i.test(a) ? ", внутри Instagram" : /TikTok|musical_ly|Bytedance/i.test(a) ? ", внутри TikTok" : "");
 }
 
 /** Барлық құрылғыдан және Claude-тан шығарады. */

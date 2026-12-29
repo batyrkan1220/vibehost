@@ -29,7 +29,7 @@ const control = () => html`<section id="panel" class="wrap band tint joined"><di
 <div class="pan-top"><div><b>Store</b><span class="live mono">Live · 200 OK</span></div><code>${config.siteLabel("store")}</code></div>
 <dl class="facts">${[["Версия", "v7"], ["Ответ, среднее", "12 мс"], ["Ошибки, 24 ч", "0"], ["HTTPS", "Включён"]].map(([k, x]) => html`<div><dt>${k}</dt><dd>${x}</dd></div>`)}</dl>
 <div class="pan-in"><div><h3>Версии</h3><ul>${VERSIONS.map(([t, n, at, on]) => html`<li><div><b>${t}</b><small><code>${n}</code>${at}</small></div>${on ? html`<span class="live">На сайте</span>` : html`<span class="pan-back">Откатить</span>`}</li>`)}</ul></div>
-<div><h3>Логи</h3><div class="term box"><ol>${LOG.map(([t, k, x, ms]) => html`<li class="${k === "OK" ? "ok" : ""}"><time>${t}</time><i>${k}</i><span>${x}</span>${ms && html`<small>${ms}</small>`}</li>`)}</ol></div></div></div></div></figure><p class="go-free"><a class="btn big" href="/signup?next=%2Fconnect">Начать бесплатно <span aria-hidden="true">→</span></a><small>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</small></p></section>`;
+<div><h3>Логи</h3><div class="term box"><ol>${LOG.map(([t, k, x, ms]) => html`<li class="${k === "OK" ? "ok" : ""}"><time>${t}</time><i>${k}</i><span>${x}</span>${ms && html`<small>${ms}</small>`}</li>`)}</ol></div></div></div></div></figure><p class="go-free"><a class="btn big" href="/signup">Начать бесплатно <span aria-hidden="true">→</span></a><small>${plural(config.trialDays, "день", "дня", "дней")} бесплатно, карта не нужна</small></p></section>`;
 
 /** Жоба картасы: тоғыз бөлік және олардың байланысы. Соңғы өріс – сызықтар: r оңға, d төмен. Реті бағанмен. */
 const PARTS: [string, ProductId, string][] = [

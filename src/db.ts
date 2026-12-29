@@ -347,6 +347,8 @@ const migrations: string[] = [
   update users u set last_seen_at = (select max(created_at) from audit where user_id = u.id);
   create table server_metrics (at timestamptz primary key default now(), cpu real not null, mem_used bigint not null, mem_total bigint not null, disk_used bigint not null, disk_total bigint not null);
   create index on audit (user_id, id);`,
+  // Дайын үлгімен жасалған сайттың формасы.
+  `alter table projects add tpl jsonb;`,
 ];
 
 export async function migrate(): Promise<void> {

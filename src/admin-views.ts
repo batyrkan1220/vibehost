@@ -56,6 +56,8 @@ const regStep = (u: D.Client) => html`<b class="at">${fmtWhen(u.created_at)}</b>
 /** Кім не істеді және қашан: тіркелу, Claude, алғашқы сайт. */
 const clientTable = (list: D.Client[], full: boolean) => html`<div class="scroll"><table class="grid cl"><thead><tr><th>Клиент</th><th>Зарегистрировался</th><th>Подключил Claude</th><th>Опубликовал сайт</th><th>Статус</th>${full && html`<th>Оплатил</th><th>Был в кабинете</th>`}</tr></thead><tbody>${list.map((u) => html`<tr><td>${who(u.id, u.name, html`${u.email}<br>+${u.phone}`)}</td><td data-l="Зарегистрировался">${regStep(u)}</td><td data-l="Подключил Claude">${claudeStep(u)}</td><td data-l="Опубликовал сайт">${siteStep(u)}</td><td data-l="Статус">${term(u)}<small>${left(u)}</small>${wish(u)}${!u.is_admin && u.traffic > limits(u).trafficGb * GB * 0.8 && html`<span class="tag bad">Трафик почти исчерпан</span>`}</td>${full && html`<td data-l="Оплатил">${u.paid ? fmtKzt(u.paid) : "0 ₸"}</td><td data-l="Был в кабинете">${u.last_seen_at ? fmtWhen(u.last_seen_at) : "нет данных"}</td>`}</tr>`)}</tbody></table></div>`;
 
+export const setup = (github: H) => html`<section class="block" id="whatsapp"><h2>WhatsApp для помощи клиентам</h2><p>По этому номеру клиенты пишут с сайта и из кабинета. ${config.whatsapp ? "" : "Пока номера нет, кнопки помощи скрыты."}</p><form method="post" action="/admin/whatsapp" class="inline narrow">${field("Номер", "phone", html`type="tel" inputmode="tel" placeholder="+7 701 123 45 67" value="${config.whatsapp && `+${config.whatsapp}`}"`)}<button class="btn">Сохранить</button></form></section>${github}`;
+
 /* ---------- Шолу ---------- */
 export interface Todo { title: string; text: string; href: string; bad: boolean }
 export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | null, lateBackup = false): Todo[] {
@@ -66,6 +68,7 @@ export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | nu
   if (h.diskTotal && h.diskUsed / h.diskTotal > 0.85) add(true, "Диск сервера почти заполнен", `Занято ${gb(h.diskUsed)} из ${gb(h.diskTotal)}.`, "/admin?tab=server");
   if (broken.length) add(true, `Проверка не прошла: ${broken.map((id) => product(id).en).join(", ")}`, "Причина указана в таблице проверки.", "/admin?tab=server#checks");
   if (lateBackup) add(true, "Нет свежей копии базы", "Последняя копия старше двух суток. На сервере: docker compose logs backup", "/admin?tab=server");
+  if (!config.whatsapp) add(true, "Не указан WhatsApp для помощи", "Клиенты не могут вам написать: кнопки помощи на сайте скрыты.", "/admin?tab=setup");
   if (k.asks) add(false, `Заявки клиентов: ${k.asks}`, "Свяжитесь и отметьте оплату.", "/admin?tab=clients&seg=asks");
   if (k.reports) add(true, `Новые жалобы: ${k.reports}`, "Проверьте сайты.", "/admin?tab=sites");
   if (k.waiting) add(true, `Ждут серверную память: ${k.waiting}`, "Клиенты оплатили тариф, но на сервере нет места. Увеличьте сервер, память выдастся сама.", "/admin?tab=clients&seg=paying");

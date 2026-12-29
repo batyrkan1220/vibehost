@@ -576,3 +576,29 @@ for (const box of document.querySelectorAll("[data-gh]")) {
     if (sphere) requestAnimationFrame(() => scrollTo(0, 0));
   }
 }
+
+/* Дайын үлгінің формасы: сурет браузерде кішірейіп, формамен бірге кетеді */
+document.addEventListener("click", (e) => { if (e.target.closest("[data-went]")) fetch("/connect/went", { method: "POST", keepalive: true }).catch(() => {}); });
+{
+  const f = document.querySelector("form[data-tpl]");
+  if (f) {
+    const btn = f.querySelector("button.big"), add = document.getElementById("add-item"), hiddenRow = () => f.querySelector(".items > li[hidden]");
+    let work = Promise.resolve();
+    if (add) { add.hidden = !hiddenRow(); add.addEventListener("click", () => { const li = hiddenRow(); li.hidden = false; li.querySelector("input[name^=n]").focus(); add.hidden = !hiddenRow(); }); }
+    const put = (box, v, src) => { const img = box.querySelector("img"); box.querySelector("input[type=hidden]").value = v; img.hidden = !v; if (v) img.src = src; box.querySelector("span").hidden = !!v; box.querySelector(".link").hidden = !v; };
+    const shrink = async (file, max) => {
+      const b = await createImageBitmap(file, { imageOrientation: "from-image" }), k = Math.min(1, max / Math.max(b.width, b.height)), c = document.createElement("canvas");
+      c.width = Math.round(b.width * k); c.height = Math.round(b.height * k);
+      const x = c.getContext("2d"); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(b, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.8);
+    };
+    f.addEventListener("change", (e) => {
+      const box = e.target.type === "file" && e.target.closest(".foto"), file = box && e.target.files[0]; if (!file) return;
+      e.target.value = "";
+      work = work.then(async () => { try { const d = await shrink(file, +box.dataset.pic); put(box, d, d); } catch { toast(f.dataset.bad); } });
+    });
+    f.addEventListener("click", (e) => { const b = e.target.closest(".foto .link"); if (b) put(b.closest(".foto"), "", ""); });
+    f.addEventListener("submit", async (e) => { if (f.dataset.sent) return e.preventDefault(); e.preventDefault(); f.dataset.sent = "1"; btn.textContent = f.dataset.busy; await work; f.submit(); });
+    addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
+  }
+}

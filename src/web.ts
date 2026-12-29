@@ -17,6 +17,9 @@ import { diskOf, thisMonth, usage } from "./usage.js";
 import * as U from "./users.js";
 import * as V from "./views.js";
 import * as A from "./admin-views.js";
+import * as N from "./start-views.js";
+import * as T from "./templates.js";
+import { setWhatsapp } from "./settings.js";
 import * as D from "./admin.js";
 import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
@@ -82,7 +85,7 @@ const OK: Record<string, string> = {
   removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Серверный код подхватит их за несколько секунд.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", testing: "Проверка началась. Обновите страницу через пару минут.", cancelled: "Запуск отменён.", ran: "Код выполнен, результат ниже.", bye: "Аккаунт и все данные удалены.",
 };
 /** Claude-тан алғаш келген адамға бірден тіркелу беті ашылады. */
-const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/${req.path === "/connect/approve" && !U.isKnown(req) ? "signup" : "login"}?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
+const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/${(req.path === "/connect/approve" || /^\/(start$|new\/)/.test(req.path)) && !U.isKnown(req) ? "signup" : "login"}?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
 const admin = (req: Request, res: Response, next: NextFunction) => (req.user?.is_admin ? next() : void page(req, res, "Страница не найдена", V.errorPage("Страница не найдена", "Проверьте адрес."), { status: 404 }));
 const limit = (minutes: number, max: number, key?: (r: Request) => string) =>
   rateLimit({ windowMs: minutes * 60_000, limit: max, standardHeaders: true, legacyHeaders: false, ...(key && { keyGenerator: key }),
@@ -139,7 +142,7 @@ web.post("/signup", limit(60, 80), form, async (req, res) => {
     if (!b.terms) throw new UserError("Чтобы продолжить, примите условия");
     const u = await U.createUser({ email: s(b.email), name: s(b.name), phone: s(b.phone), password: s(b.password), source: U.sourceOf(req), device: U.deviceOf(req) });
     await U.startSession(res, u.id);
-    res.redirect(303, b.next ? safeNext(b.next) : "/connect");
+    res.redirect(303, b.next ? safeNext(b.next) : "/start");
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
     page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone) }, s(b.next), e.message), { status: 400 });
@@ -163,12 +166,50 @@ web.post("/logout", form, async (req, res) => { await U.endSession(req, res); re
 web.get("/reset", (req, res) => page(req, res, "Новый пароль", V.resetPage(s(req.query.token))));
 web.post("/reset", limit(15, 10), form, async (req, res) => { await U.useReset(s(req.body?.token), s(req.body?.password)); res.redirect(303, "/login?ok=password"); });
 
+const paidOnly = (req: Request, _res: Response, next: NextFunction) => { const p = U.plan(req.user!); if (!p.active) throw new UserError(p.notice); next(); };
+const slugOf = (req: Request) => s(req.params.slug);
+const uid = (req: Request) => req.user!.id;
+/* ---------- Дайын үлгілер: Claude-сыз жол ---------- */
+const langOf = (req: Request): T.Lang => { const m = /(?:^|;\s*)lang=(kk|ru)/.exec(req.headers.cookie ?? "")?.[1]; return (m as T.Lang | undefined) ?? (/^kk/i.test(req.get("accept-language") ?? "") ? "kk" : "ru"); };
+web.get("/lang", (req, res) => { res.cookie("lang", req.query.to === "kk" ? "kk" : "ru", { path: "/", sameSite: "lax", secure: config.secure, httpOnly: true, maxAge: 365 * 86400_000 }); res.redirect(303, safeNext(req.query.next)); });
+const bigForm = express.urlencoded({ extended: false, limit: "12mb" });
+const tplOf = (req: Request) => { const id = s(req.params.id); if (!T.isTpl(id)) throw new UserError("Такого образца нет"); return id; };
+web.get("/start", authed, (req, res) => { const l = langOf(req); page(req, res, N.sayIn(l)("Сайт жасау", "Новый сайт"), N.startPage(req.user!, l)); });
+web.get("/new/:id", authed, (req, res) => { const id = tplOf(req), l = langOf(req); page(req, res, N.tplName(id, l), N.formPage(id, l, N.blank(id, l, req.user!), req.user!)); });
+web.post("/new/:id", authed, paidOnly, limit(60, 40, (r) => "new:" + uid(r)), bigForm, async (req, res) => {
+  const id = tplOf(req), l = langOf(req), v = T.read(req.body);
+  try { res.redirect(303, `/projects/${await T.create(uid(req), id, v, N.sayIn(l))}/ready`); }
+  catch (e) { if (!(e instanceof UserError)) throw e; page(req, res, N.tplName(id, l), N.formPage(id, l, v, req.user!, { error: e.message }), { status: 400 }); }
+});
+web.get("/projects/:slug/ready", authed, async (req, res) => { const p = await P.getProject(uid(req), slugOf(req)), l = langOf(req); page(req, res, p.title, N.readyPage(req.user!, l, p, !!(await T.stateOf(p.id))), { project: { slug: p.slug, title: p.title, tab: "", page: "Сайт готов" } }); });
+web.get("/projects/:slug/edit", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), l = langOf(req), t = await T.stateOf(p.id);
+  if (!t) throw new UserError(N.sayIn(l)("Бұл сайт Claude арқылы өзгертілген. Енді оны Claude чатында өзгертіңіз", "Этот сайт уже менялся через Claude. Дальше меняйте его в чате Claude"));
+  page(req, res, p.title, N.formPage(t.id, l, t.v, req.user!, { slug: p.slug }), { project: { slug: p.slug, title: p.title, tab: "", page: "Содержание" } });
+});
+web.post("/projects/:slug/edit", authed, paidOnly, limit(60, 80, (r) => "edit:" + uid(r)), bigForm, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), l = langOf(req), v = T.read(req.body), t = await T.stateOf(p.id);
+  try { await T.change(uid(req), p.slug, v, N.sayIn(l)); res.redirect(303, `/projects/${p.slug}/ready`); }
+  catch (e) { if (!(e instanceof UserError) || !t) throw e; page(req, res, p.title, N.formPage(t.id, l, v, req.user!, { slug: p.slug, error: e.message }), { status: 400, project: { slug: p.slug, title: p.title, tab: "", page: "Содержание" } }); }
+});
+/** Форманың ішінде бұрынғы суретті көрсету: тек өзіміз жазған JPEG. */
+web.get("/projects/:slug/photo/:file", authed, async (req, res) => {
+  const p = await P.getProject(uid(req), slugOf(req)), f = s(req.params.file);
+  if (!/^[0-9a-f]{16}\.jpg$/.test(f)) return void res.status(404).end();
+  res.type("image/jpeg").send(await P.readDraft(p.id, `images/${f}`));
+});
+/** Адам Claude-қа өтті ме, әлде осы бетте тоқтады ма: админнің журналынан көрінеді. */
+web.post("/connect/went", authed, limit(10, 20, (r) => "went:" + uid(r)), async (req, res) => {
+  if (!(await one("select 1 from audit where user_id = $1 and action = 'открыл Claude для подключения' and created_at > now() - interval '10 minutes'", [uid(req)]))) await audit(uid(req), "открыл Claude для подключения");
+  res.status(204).end();
+});
+
 /* ---------- Claude қосу ---------- */
 /** Claude тек жеке кабинеттен қосылады: кірмеген адам алдымен тіркеледі не кіреді, содан соң осы бетке қайтады. «Скоро» түсіндірмесі ғана ашық. */
 web.get("/connect", async (req, res) => {
   const idea = IDEAS.get(s(req.query.idea));
   if (!req.user && !(idea && soon(idea))) return res.redirect(303, `/${U.isKnown(req) ? "login" : "signup"}?next=${encodeURIComponent(idea ? `/connect?idea=${s(req.query.idea)}` : "/connect")}`);
-  page(req, res, !req.user ? idea!.name : req.user.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : "", idea));
+  page(req, res, !req.user ? idea!.name : req.user.claude?.state === "on" ? "Claude" : "Подключить Claude", V.connectPage(req.user, req.user ? await stamp(req.user) : "", idea, langOf(req), N.inApp(req.get("user-agent"))));
 });
 web.post("/connect/revoke", authed, async (req, res) => { await q("delete from oauth_tokens where user_id = $1", [req.user!.id]); await audit(req.user!.id, "Claude отключён"); res.redirect(303, "/connect?ok=revoked"); });
 web.get("/events", (req, res) => (req.user ? subscribe(uid(req), res, Number(req.query.t) || 0) : void res.status(401).end()));
@@ -184,9 +225,6 @@ web.get("/connect/approve", authed, async (req, res) => {
 web.post("/connect/approve", authed, form, async (req, res) => res.redirect(303, await answerAuthRequest(s(req.body?.id), req.user!.id, req.body?.answer === "yes")));
 
 /* ---------- Кабинет ---------- */
-const paidOnly = (req: Request, _res: Response, next: NextFunction) => { const p = U.plan(req.user!); if (!p.active) throw new UserError(p.notice); next(); };
-const slugOf = (req: Request) => s(req.params.slug);
-const uid = (req: Request) => req.user!.id;
 
 web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await stamp(req.user!), await usage(req.user!))));
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
@@ -201,7 +239,7 @@ web.get("/projects/:slug", authed, async (req, res) => {
   if (["visits", "logs", ""].includes(s(req.query.tab))) await flushVisits();
   const lf = logFilter(req), lr = logRange(req), tab = V.tabOf(s(req.query.tab));
   const [stats, files, versions, domains, services, env, used, pending, events, failed, load] = await Promise.all([visits(p.id), P.listFilesWithState(p), P.listVersions(p.id), P.listDomains(p.id), S.listServices(p.id), S.listEnv(p.id), S.usedMb(uid(req)), P.pendingFiles(p), P.projectEvents(p), failedDeploys(p.id), health(p.id)]);
-  page(req, res, p.title, V.projectPage({ p, stats, github: await githubView(req, p, tab), errors: (await siteErrors(p.id, p.active_version_id)).reduce((a, e) => a + (e.note ? 0 : e.count), 0), logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, load, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!) }), { project: { slug: p.slug, title: p.title, tab } });
+  page(req, res, p.title, V.projectPage({ p, stats, github: await githubView(req, p, tab), errors: (await siteErrors(p.id, p.active_version_id)).reduce((a, e) => a + (e.note ? 0 : e.count), 0), logs: tab === "logs" ? await readLogs(p.id, lf, lr) : [], logFilter: lf, logRange: lr, failed, load, files, versions, domains, services, env, edit: req.query.edit === "1", pending, events, active: U.plan(req.user!).active, memory: { used, total: req.user!.compute_mb }, tab, stamp: await stamp(req.user!), editable: !!(await T.stateOf(p.id)) }), { project: { slug: p.slug, title: p.title, tab } });
 });
 const logFilter = (req: Request): LogFilter => (Object.hasOwn(LOG_FILTERS, s(req.query.show)) ? (s(req.query.show) as LogFilter) : "all");
 const logRange = (req: Request): LogRange => (Object.hasOwn(LOG_RANGES, s(req.query.range)) ? (s(req.query.range) as LogRange) : "7d");
@@ -432,7 +470,7 @@ web.get("/admin", admin, async (req, res) => {
     services: async () => A.allServices(await D.services(), await D.runnerState(), v("only") === "failed" || Object.hasOwn(S.TYPES, v("only")) ? v("only") : ""),
     sites: async () => { const only = ["top", "blocked"].includes(v("only")) ? v("only") : ""; return A.sites(await D.sites(search, only), await q("select * from reports where not resolved order by id desc limit 50"), { search, only }); },
     log: async () => { const kind = own(D.JOURNAL, v("kind"), ""); return A.journal(await D.journal(kind, search, no), { kind, search, page: no }); },
-    setup: async () => V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()),
+    setup: async () => A.setup(V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest())),
   };
   const body = await sections[tab]!();
   csp(res, `'self' ${config.githubWeb}`);
@@ -471,6 +509,7 @@ web.post("/admin/selftest", admin, limit(10, 5), async (req, res) => {
   await audit(uid(req), "запущена проверка сервисов");
   res.redirect(303, "/admin?tab=server&ok=testing#checks");
 });
+web.post("/admin/whatsapp", admin, form, async (req, res) => { await setWhatsapp(s(req.body?.phone)); await audit(uid(req), "номер поддержки изменён", config.whatsapp); res.redirect(303, "/admin?tab=setup&ok=done"); });
 web.get("/admin/github/created", admin, async (req, res) => {
   if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
   await G.createApp(s(req.query.code), uid(req));

@@ -1,3 +1,5 @@
+import { guide } from "./start-views.js";
+import type { Lang } from "./templates.js";
 import { config } from "./config.js";
 import type { Change, Deploy, FileState, Project } from "./projects.js";
 import type { Account, App, Link, Status } from "./github.js";
@@ -23,7 +25,7 @@ const render = (v: V): string => (Array.isArray(v) ? v.map(render).join("") : v 
 export const html = (t: TemplateStringsArray, ...vals: V[]) => new Html(t.reduce((a, s, i) => a + s + (i < vals.length ? render(vals[i]) : ""), ""));
 
 const B = config.brand;
-const wa = (text: string) => `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(text)}`;
+export const wa = (text: string) => `https://wa.me/${config.whatsapp}?text=${encodeURIComponent(text)}`;
 const trial = plural(config.trialDays, "день", "дня", "дней");
 const logo = (href: string) => html`<a class="logo" href="${href}"><img src="${asset("logo.svg")}" width="140" height="28" alt="${B}"></a>`;
 
@@ -113,7 +115,7 @@ ${step(3, "Отправьте ссылку людям", "Сайт сразу о�
 export const landing = (u?: User) => html`
 <section class="hero wrap"><div class="hero-in"><div><h1><span>Создавайте в <em>${claudeMark(48)}Claude</em>.</span> <span>Запускайте на ${config.brand}.</span></h1>
 <p class="lead">Облачная платформа для <span class="nw">AI-проектов</span>: готовая ссылка tapcloud.dev, версии, логи и мониторинг в одном окне.</p>
-<p class="cta"><a class="btn big with-c" href="${u ? "/connect" : "/signup?next=%2Fconnect"}">Начать бесплатно</a><small>${trial} бесплатно, карта не нужна</small></p></div><svg class="wire" id="wire" aria-hidden="true"><defs><linearGradient id="wire-c" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#10b981"/><stop offset=".3" stop-color="#10b981"/><stop offset=".4" stop-color="#f0683c"/><stop offset=".5" stop-color="#f0683c"/><stop offset=".6" stop-color="#10b981"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs><path class="w-line"/><path class="w-end" pathLength="100"/><path class="w-run" pathLength="100"/><path class="w-run w-two" pathLength="100"/>${[0, 1, 2, 3, 4].map((n) => html`<g${n === 2 ? html` class="hot"` : ""}><circle r="7"/><circle r="2.7"/></g>`)}</svg>${serverPic(true)}</div>
+<p class="cta"><a class="btn big with-c" href="${u ? "/connect" : "/signup"}">Начать бесплатно</a><small>${trial} бесплатно, карта не нужна</small></p></div><svg class="wire" id="wire" aria-hidden="true"><defs><linearGradient id="wire-c" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#10b981"/><stop offset=".3" stop-color="#10b981"/><stop offset=".4" stop-color="#f0683c"/><stop offset=".5" stop-color="#f0683c"/><stop offset=".6" stop-color="#10b981"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs><path class="w-line"/><path class="w-end" pathLength="100"/><path class="w-run" pathLength="100"/><path class="w-run w-two" pathLength="100"/>${[0, 1, 2, 3, 4].map((n) => html`<g${n === 2 ? html` class="hot"` : ""}><circle r="7"/><circle r="2.7"/></g>`)}</svg>${serverPic(true)}</div>
 ${stage()}</section>
 ${showcase()}
 <section id="faq" class="wrap band tint faq"><h2>Вопросы</h2><div>
@@ -265,12 +267,11 @@ const projectTable = (u: User, projects: Listed[]) => {
 export const dashboard = (u: User, projects: Listed[], stamp: string, use: Meter[]) => {
   const on = u.claude?.state === "on";
   const full = projects.length >= limits(u).projects;
-  return html`${liveMark(stamp)}<div data-part="dash">${planBar(u)}${!u.is_admin && nearLimit(use).map((m) => html`<p class="note warn"><b>${m.name}: ${pct(m) >= 100 ? "закончилось" : "скоро закончится"}.</b> Использовано ${fmtSize(m.used)} из ${fmtSize(m.limit)}. <a href="/plan#usage">Что можно сделать</a></p>`)}<div class="title"><h1>Проекты</h1>${projects.length > 0 && (full ? html`<a class="btn line" href="/plan">Увеличить лимит</a>` : html`<a class="btn" href="${on ? NEW_PROJECT() : "/connect"}"${on ? html` target="_blank" rel="noopener"` : ""}>+ Новый проект</a>`)}</div>
+  return html`${liveMark(stamp)}<div data-part="dash">${planBar(u)}${!u.is_admin && nearLimit(use).map((m) => html`<p class="note warn"><b>${m.name}: ${pct(m) >= 100 ? "закончилось" : "скоро закончится"}.</b> Использовано ${fmtSize(m.used)} из ${fmtSize(m.limit)}. <a href="/plan#usage">Что можно сделать</a></p>`)}<div class="title"><h1>Проекты</h1>${projects.length > 0 && (full ? html`<a class="btn line" href="/plan">Увеличить лимит</a>` : html`<a class="btn" href="${on ? NEW_PROJECT() : "/start"}"${on ? html` target="_blank" rel="noopener"` : ""}>+ Новый проект</a>`)}</div>
 ${projects.length > 0 && facts([["Проекты", `${projects.length} из ${limits(u).projects}`], ["Работают", String(projects.filter((p) => p.number && !p.blocked && !p.paused && plan(u).active).length)], ["Посетители сегодня", String(projects.reduce((a, p) => a + p.people, 0))], ...use.filter((m) => m.key === "disk" || m.key === "traffic").map((m): [string, V] => [m.key === "disk" ? "Диск" : "Трафик, месяц", `${fmtSize(m.used)} из ${fmtSize(m.limit)}`]), ["Тариф", u.is_admin ? "Администратор" : html`<a href="/plan">${plan(u).paid ? PLANS[u.plan].name : "Пробный"}, ${plural(plan(u).daysLeft, "день", "дня", "дней")}</a>`]])}
 ${projects.length > 0 && u.claude?.state === "lost" && html`<p class="note">Claude давно не обращался к ${B}, и доступ закрылся. Сайты работают. Чтобы снова менять их из чата, <a href="/connect">подключите Claude ещё раз</a>.</p>`}
-${!projects.length && html`<section class="zero"><h2>${on ? "Попросите Claude сделать первый сайт" : "Здесь появятся ваши проекты"}</h2><p>${on ? "Claude подключён. Проект создастся сам, как только вы напишете в чат." : "Проекты создаёт Claude прямо из чата. Для начала нужны два шага."}</p>
-<ol class="start"><li class="${on ? "done" : ""}"><div><b>${on ? "Claude подключён" : "Подключите Claude"}</b><p>${on ? "Этот шаг больше не понадобится." : "Один раз, займёт около минуты."}</p></div></li><li><div><b>Напишите, что нужно</b><p>Например: «Сделай сайт кофейни и опубликуй на ${B}». Ссылка появится здесь.</p></div></li></ol>
-<a class="btn" href="${on ? NEW_PROJECT() : "/connect"}"${on ? html` target="_blank" rel="noopener"` : ""}>${on ? "Открыть Claude" : "Подключить Claude"}</a></section>`}
+${!projects.length && html`<section class="zero"><h2>${on ? "Попросите Claude сделать первый сайт" : "Здесь появятся ваши проекты"}</h2><p>${on ? "Claude подключён. Проект создастся сам, как только вы напишете в чат." : "Заполните готовый образец или попросите Claude в чате. Сайт откроется сразу."}</p>
+${on ? html`<p>Например: «Сделай сайт кофейни и опубликуй на ${B}». Ссылка появится здесь.</p><a class="btn" href="${NEW_PROJECT()}" target="_blank" rel="noopener">Открыть Claude</a> <a class="btn line" href="/start">Готовые образцы</a>` : html`<a class="btn" href="/start">Сделать сайт</a> <a class="btn line" href="/connect">Подключить Claude</a>`}</section>`}
 </div>${projects.length > 0 && projectTable(u, projects)}
 ${!full && html`<details class="new" id="new"><summary>Создать пустой проект</summary><p>Обычно Claude создаёт проект сам. Вручную это нужно, если хотите заранее загрузить файлы.</p><form method="post" action="/projects" class="inline">${field("Название", "title", html`required maxlength="100"`)}${field("Адрес", "slug", html`required pattern="[a-z0-9\\-]{3,40}" placeholder="my-shop" autocapitalize="none"`)}<button class="btn">Создать проект</button></form><p><small>Сайт откроется по адресу вида ${config.siteLabel("my-shop")}</small></p></details>`}`;
 };
@@ -281,26 +282,14 @@ export const askClaude = (prompt: string) => `https://claude.ai/new?${new URLSea
 const NEW_PROJECT = () => askClaude(`Сделай новый проект и опубликуй на ${B}. Сначала спроси, что именно я хочу создать.`);
 
 
-const guide = (u: User | undefined) => html`<section class="guide"><div class="guide-text"><h1>Подключите Claude</h1>
-<ol class="tour">
-<li data-at="0"><b>Нажмите «Добавить ${B} в Claude»</b><span>Кнопка ниже. Откроется Claude, адрес уже заполнен</span></li>
-<li data-at="2.7"><b>Подтвердите добавление</b><span>«Продолжить», затем «Подтвердить и добавить». Адрес должен быть ${config.mcpUrl.host}</span></li>
-<li data-at="9.3"><b>Нажмите «Подключить»</b><span>Чёрная кнопка справа вверху. Без неё плагин останется «Не подключено»</span></li>
-<li data-at="12.3"><b>${u ? "Разрешите доступ" : "Войдите и разрешите доступ"}</b><span>${u ? `Вы уже вошли в ${B}, поэтому сразу нажмите «Разрешить»` : `Войдите в ${B} или создайте аккаунт, затем нажмите «Разрешить»`}</span></li>
-<li data-at="18.7"><b>Напишите, что нужно создать</b><span>Нажмите «Попробовать в чате». Claude сделает проект и пришлёт ссылку</span></li></ol>
-<p class="quick"><a class="btn big" href="${addToClaude}" target="_blank" rel="noopener">Добавить ${B} в Claude</a></p></div>
-<div class="guide-film"><figure class="film"><video id="tour" src="${asset("video/connect.mp4")}" poster="${asset("video/connect.webp")}" width="960" height="540" autoplay muted loop playsinline disablepictureinpicture preload="auto" aria-label="Видео без звука, 30 секунд: как подключить ${B} к Claude и опубликовать первый сайт"></video></figure>
-<p class="fine">Claude предупредит, что коннектор не проверен Anthropic: так бывает со всеми коннекторами не из каталога. Окно Claude в видео показано упрощённо. Кнопка не сработала? В Claude откройте <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор» и вставьте ссылку: <button type="button" class="link" data-copy="${config.mcpUrl.href}" title="Скопировать ссылку">${config.mcpUrl.href.replace("https://", "")}</button></p></div></section>`;
-
 /** Басты бетте таңдалған идея: қосылғаннан кейін тапсырма дайын тұрады. */
 const chosen = (i: Idea, on: boolean) => soon(i) ? html`<section class="picked"><div><h2>${i.name}: скоро</h2><p>Для таких проектов нужны сервер и база данных, мы их ещё готовим. Уже сейчас можно сделать ${[...IDEAS].filter(([, x]) => !x.server).map(([id, x], n) => html`${n ? ", " : ""}<a href="/connect?idea=${id}">${low(x)}</a>`)}.</p></div></section>` : html`<section class="picked"><div><h2>${on ? "Задача готова" : `Вы выбрали: ${low(i)}`}</h2><p>${on ? "Нажмите кнопку, и этот текст откроется в чате. Останется отправить." : "Скопируйте задачу. Подключите Claude по шагам ниже и отправьте её в чат."}${i.server && " Для этой идеи нужен платный тариф."}</p><blockquote>${task(i)}</blockquote></div>${on ? html`<a class="btn big" href="${askClaude(task(i))}" target="_blank" rel="noopener">Открыть в Claude</a>` : html`<button type="button" class="btn big" data-copy="${task(i)}">Скопировать задачу</button>`}</section>`;
 
-export const connectPage = (u: User | undefined, stamp: string, idea?: Idea) => {
+export const connectPage = (u: User | undefined, stamp: string, idea?: Idea, l: Lang = "ru", app = "") => {
   const c = u?.claude, on = c?.state === "on";
   return html`<div class="connect">${u && liveMark(stamp)}${idea && chosen(idea, on)}
-${on ? html`<section class="linked"><div><h1>Claude подключён</h1><p>Всё готово. Пишите в обычном чате Claude, что сделать, и добавляйте «на ${B}». Подключать ещё раз не нужно.</p><p><small>Аккаунт ${u!.email}${c!.since && `. Подключён ${fmtWhen(c!.since)}`}</small></p></div><div class="row"><a class="btn big" href="https://claude.ai/new" target="_blank" rel="noopener">Открыть Claude</a><form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn big line">Отключить</button></form></div></section>` : u && guide(u)}
-${u && html`<p>Что-то не получается? <a href="/faq#claude">Ответы в FAQ</a></p>`}
-${on && html`<details class="again"><summary>Подключить другой аккаунт Claude</summary>${guide(u)}</details>`}</div>`;
+${on ? html`<section class="linked"><div><h1>Claude подключён</h1><p>Всё готово. Пишите в обычном чате Claude, что сделать, и добавляйте «на ${B}». Подключать ещё раз не нужно.</p><p><small>Аккаунт ${u!.email}${c!.since && `. Подключён ${fmtWhen(c!.since)}`}</small></p></div><div class="row"><a class="btn big" href="https://claude.ai/new" target="_blank" rel="noopener">Открыть Claude</a><form method="post" action="/connect/revoke" data-confirm="Отключить Claude от ${B}? Сайты продолжат работать."><button class="btn big line">Отключить</button></form></div></section>` : u && guide(u, l, addToClaude, app)}
+${on && html`<details class="again"><summary>Подключить другой аккаунт Claude</summary>${guide(u!, l, addToClaude, app)}</details>`}</div>`;
 };
 
 export const approvePage = (u: User, id: string, client: string, host: string) => html`<div class="form-page">${joinSteps(2)}<h1>Подключить ${client}?</h1><p>Вы вошли как <b>${u.email}</b>. Все сайты, созданные в этом Claude, попадут в этот аккаунт. Приложение просит доступ к его проектам. Оно сможет:</p>
@@ -308,7 +297,7 @@ export const approvePage = (u: User, id: string, client: string, host: string) =
 <form method="post" action="/connect/approve" class="row"><input type="hidden" name="id" value="${id}"><button class="btn big" name="answer" value="yes">Разрешить</button><button class="btn big line" name="answer" value="no">Отказать</button></form></div>`;
 
 const EVENTS: Record<string, (d: string) => string> = {
-  "проект создан": () => "Проект создан", "сайт опубликован": (d) => `Опубликована версия ${d.split(" v")[1]}`, "возврат к версии": (d) => `Сайт возвращён к версии ${d.split(" v")[1]}`,
+  "проект создан": () => "Проект создан", "сайт из шаблона": () => "Сайт сделан из готового образца", "сайт опубликован": (d) => `Опубликована версия ${d.split(" v")[1]}`, "возврат к версии": (d) => `Сайт возвращён к версии ${d.split(" v")[1]}`,
   "домен подключён": (d) => `Подключён домен ${d.split(": ")[1]}`, "сайт временно закрыт": () => "Сайт временно закрыт", "сайт открыт": () => "Сайт снова открыт", "сервис создан": (d) => `Создан сервис ${d.split("/")[1]}`, "сервис удалён": (d) => `Удалён сервис ${d.split("/")[1]}`, "сервис публикуется": (d) => `Публикация сервиса ${d.split("/")[1]}`,
 };
 const files_ = (n: number) => plural(n, "файл", "файла", "файлов");
@@ -352,7 +341,7 @@ const feed = (p: Project, versions: Deploy[], events: { action: string; detail: 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime());
 };
 
-export const projectPage = (o: { p: Project; logs: LogLine[]; logFilter: LogFilter; logRange: LogRange; load: Health; failed: { at: Date; text: string }[]; stats: Visits; files: { path: string; size: number; state: FileState }[]; github: GitHubView; errors: number; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; env: { key: string; updated_at: Date }[]; edit: boolean; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string }) => {
+export const projectPage = (o: { p: Project; logs: LogLine[]; logFilter: LogFilter; logRange: LogRange; load: Health; failed: { at: Date; text: string }[]; stats: Visits; files: { path: string; size: number; state: FileState }[]; github: GitHubView; errors: number; versions: Deploy[]; domains: { id: string; domain: string; token: string; verified_at: Date | null }[]; services: Service[]; env: { key: string; updated_at: Date }[]; edit: boolean; pending: number; events: { action: string; detail: string; created_at: Date }[]; active: boolean; memory: { used: number; total: number }; tab: string; stamp: string; editable: boolean }) => {
   const { p, files, versions, domains, services } = o;
   const base = `/projects/${p.slug}`;
   const mine = files.filter((f) => f.state !== "removed"), total = mine.reduce((a, f) => a + f.size, 0);
@@ -397,7 +386,7 @@ ${!p.blocked && html`<div class="danger-zone"><h2>Удалить проект</h
   };
   const blocked = p.blocked && html`<p class="flash err">Проект заблокирован за нарушение правил. Напишите в поддержку.</p>`;
   const now = versions.find((x) => x.live), l = o.load;
-  return html`${tab !== "logs" && liveMark(o.stamp)}${blocked}<div class="pj-head${tab && " in"}" data-part="head"><div class="title"><div><h1>${p.title} <span data-st="${p.id}">${state}</span></h1>${p.active_version_id && html`<p class="addr"><a href="${url}" target="_blank" rel="noopener">${domain ?? config.siteLabel(p.slug)}</a><button type="button" class="ico" data-copy="${url}" data-quiet aria-label="Скопировать ссылку" title="Скопировать ссылку">${line(COPY)}</button></p>`}</div>
+  return html`${tab !== "logs" && liveMark(o.stamp)}${blocked}<div class="pj-head${tab && " in"}" data-part="head"><div class="title"><div><h1>${p.title} <span data-st="${p.id}">${state}</span></h1>${p.active_version_id && html`<p class="addr"><a href="${url}" target="_blank" rel="noopener">${domain ?? config.siteLabel(p.slug)}</a><button type="button" class="ico" data-copy="${url}" data-quiet aria-label="Скопировать ссылку" title="Скопировать ссылку">${line(COPY)}</button></p>`}</div>${o.editable && html`<a class="btn line" href="${base}/edit">Изменить содержание</a>`}
 <div class="row">${p.active_version_id && html`<a class="btn line" href="${url}" target="_blank" rel="noopener">Открыть сайт <span aria-hidden="true">↗</span></a>`}<a class="btn" href="${askClaude(`Открой мой проект ${p.slug} на ${B} и измени: `)}" target="_blank" rel="noopener">Изменить в Claude</a></div></div>
 ${facts([["Версия", now ? html`<code>v${now.number}</code> <small>${fmtAgo(now.created_at)}</small>` : "нет"], ["Ответ, среднее", l.ms === null ? "нет данных" : `${l.ms} мс`], ["HTTPS", p.active_version_id ? html`<a href="${base}?tab=domain">Включён</a>` : "после публикации"], ["Ошибки, 24 ч", o.errors ? html`<a class="bad" href="${base}/errors">${o.errors}</a>` : "0"], ["Запросы, 24 ч", String(l.hits)], ["Посетители сегодня", String(o.stats.days.at(-1)?.people ?? 0)], ["Тип", ["Static", ...new Set(services.map((x) => (x.runtime ? RUNTIME[x.runtime] : TYPES[x.type].title)))].slice(p.active_version_id || !services.length ? 0 : 1).join(", ")], config.serverInKz ? ["Регион", config.region] : ["Размер", now ? fmtSize(now.size) : "0 Б"]])}</div>
 ${projectTabs({ slug: p.slug, title: p.title, tab })}
