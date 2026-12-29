@@ -69,7 +69,8 @@ const warmable = (req: Request) => !!req.user && req.get("x-warm") === "1" && Ob
 const page = (req: Request, res: Response, title: string, body: ReturnType<typeof V.landing>, o: { project?: V.ProjectNav; flash?: V.Flash; status?: number; bare?: boolean; pub?: boolean; description?: string; seo?: V.Seo; exact?: boolean } = {}) => {
   const code = s(req.query.ok);
   const flash = o.flash ?? (Object.hasOwn(OK, code) ? { kind: "ok" as const, text: OK[code]! } : undefined);
-  if (!o.status && !flash && warmable(req)) res.set("Cache-Control", "private, max-age=300").vary("Cookie");
+  // Claude әлі қосылмаса, бұл беттің күйі кез келген сәтте өзгереді: көшірмесі сақталмайды.
+  if (!o.status && !flash && warmable(req) && !(req.path === "/connect" && req.user?.claude?.state !== "on")) res.set("Cache-Control", "private, max-age=300").vary("Cookie");
   if (!o.status) res.set("Speculation-Rules", `"${config.origin}/assets/next.json"`);
   if (!o.seo) res.set("X-Robots-Tag", "noindex");
   res.status(o.status ?? 200).send(V.layout({ title: o.exact ? title : `${title} | ${config.brand}`, seo: o.seo, at: req.at!, user: req.user, body, flash, ...(o.project && { project: o.project }), ...(o.bare && { bare: true }), ...(o.pub && { pub: true }), ...(o.description && { description: o.description }) }));

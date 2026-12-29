@@ -128,7 +128,7 @@ const live = (() => {
   const typing = () => /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "") || [...document.querySelectorAll("main input:not([type=hidden],[type=search]), main textarea")].some((i) => i.value && i.value !== i.defaultValue);
   const here = () => location.pathname + location.search.replace(/([?&])ok=[^&]*/, "$1");
   // Толық қайта ашу: сол адрестің өзі болса, міндетті түрде серверден (сақталған көшірмеден емес).
-  const again = () => { if (here() === location.pathname + location.search) location.reload(); else location.replace(here()); };
+  const again = () => { warm.drop(); if (here() === location.pathname + location.search) location.reload(); else location.replace(here()); };
   let at = document.documentElement.dataset.t ?? 0;
   let es, timer, busy = false, dirty = false, last = 0, hold = 0, closing = false;
   const tag = (id, text) => {
@@ -185,7 +185,10 @@ const live = (() => {
     };
   };
   const stop = () => { es?.close(); es = undefined; say(false); };
-  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else connect(); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); else { connect(); if (waits()) plan(0); } });
+  // Claude қосу беті: адам Claude-тан қайтқанда күйі бірден көрінуі керек, сондықтан хабар күтпей, өзі де сұрайды.
+  const waits = () => mark?.dataset.live.startsWith("on") === false && location.pathname === "/connect";
+  if (waits()) setInterval(() => { if (!document.hidden) plan(0); }, 3000);
   addEventListener("pagehide", () => { closing = true; stop(); });
   addEventListener("pageshow", (e) => { if (e.persisted) { closing = false; connect(); } });
   api.now = () => plan(0);

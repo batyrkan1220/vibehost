@@ -211,7 +211,8 @@ test("іздеу: robots, sitemap, канондық адрес, жабық бе�
 
 test("мәзірді алдын ала жүктеу: тек сұрағанда, тек керек беттер сақталады", async () => {
   const u = await signup(), cc = async (path: string, warm = true, cookie = u.cookie) => { const r = await raw(path, { headers: { cookie, ...(warm && { "x-warm": "1" }) } }); return `${r.headers["cache-control"]}|${/cookie/i.test(String(r.headers.vary))}`; };
-  for (const x of ["/dashboard", "/plan", "/connect", "/faq"]) { assert.equal(await cc(x), "private, max-age=300|true", x); assert.match(await cc(x, false), /^private, no-cache/, x); }
+  assert.match(await cc("/connect"), /^private, no-cache/, "Claude қосылмаған кезде бет сақталмайды");
+  for (const x of ["/dashboard", "/plan", "/faq"]) { assert.equal(await cc(x), "private, max-age=300|true", x); assert.match(await cc(x, false), /^private, no-cache/, x); }
   for (const x of ["/account", "/plan?ok=paid", "/plan?x=1"]) assert.match(await cc(x), /^private, no-cache/, x);
   assert.match(await cc("/faq", true, ""), /^private, no-cache/, "кірмеген адамға сақталмайды");
 });
@@ -693,6 +694,8 @@ test("дайын үлгі: Claude-сыз сайт, өзгерту, қауіпс�
   assert.equal((await get("/lang?to=kk&next=https://evil.kz")).headers.location, "/dashboard");
   assert.match((await raw("/connect", { headers: { cookie: u.cookie, "user-agent": "iPhone Instagram 300" } })).body, /Страница открыта внутри Instagram/);
   assert.doesNotMatch((await get("/connect")).body, /открыта внутри/);
+  assert.match((await get("/connect")).body, /video\/connect\.mp4.*Нажмите «Разрешить»|Таких кнопок две/s);
+  assert.match((await raw("/connect", { headers: { cookie: u.cookie + "; lang=kk" } })).body, /video\/connect-kk\.mp4/); assert.equal((await raw("/assets/video/connect-kk.mp4")).status, 200);
   const jpg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 7)]).toString("base64");
   const f = { site_lang: "kk", name: "Ақ <script>alert(1)</script>", phone: "8 701 123 45 67", n0: 'Жейде" onx="1', p0: "14 900", i0: jpg, map: "2gis.kz/almaty", color: "blue" };
   assert.equal((await post("/new/shop", { ...f, n0: "", p0: "", i0: "" }, u.cookie)).status, 400, "тауарсыз дүкен жасалмайды");
