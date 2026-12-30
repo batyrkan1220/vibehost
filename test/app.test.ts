@@ -693,8 +693,7 @@ test("дайын үлгі: Claude-сыз сайт, өзгерту, қауіпс�
   const first = (await raw("/connect", { headers: { cookie: u.cookie + "; lang=kk", "accept-language": "kk" } })).body; assert.match(first, /Подключите Claude/); assert.doesNotMatch(first, /Қазақша|href="\/start"|\/new\//); assert.doesNotMatch((await get("/dashboard")).body, /образ/i);
   assert.match((await raw("/connect", { headers: { cookie: u.cookie, "user-agent": "iPhone Instagram 300" } })).body, /Страница открыта внутри Instagram/);
   assert.doesNotMatch((await get("/connect")).body, /открыта внутри/);
-  assert.match((await get("/connect")).body, /video\/connect\.mp4.*Нажмите «Разрешить»|Таких кнопок две/s);
-   assert.equal((await raw("/assets/video/connect-kk.mp4")).status, 200);
+  assert.match((await get("/connect")).body, /Добавить TapCloud в Claude<.*Включить звук.*video\/connect\.mp4.*Нажмите «Разрешить»/s);
   const jpg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 7)]).toString("base64");
   const f = { site_lang: "kk", name: "Ақ <script>alert(1)</script>", phone: "8 701 123 45 67", n0: 'Жейде" onx="1', p0: "14 900", i0: jpg, map: "2gis.kz/almaty", color: "blue" };
   assert.equal((await post("/new/shop", { ...f, n0: "", p0: "", i0: "" }, u.cookie)).status, 400, "тауарсыз дүкен жасалмайды");

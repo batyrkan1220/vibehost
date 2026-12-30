@@ -75,6 +75,12 @@ if (tour) {
     tour.addEventListener("canplay", go);
     go();
   }
+  // Дыбыс: басқанда басынан дауыспен ойнайды, біткенде не Claude-қа өткенде қайта үнсіз айналады.
+  const snd = document.getElementById("tour-snd");
+  const sound = (on) => { tour.muted = !on; tour.loop = !on; snd.textContent = on ? "Выключить звук" : "Включить звук"; snd.setAttribute("aria-pressed", String(on)); };
+  snd.addEventListener("click", () => { const on = tour.muted; sound(on); if (on) tour.currentTime = 0; tour.play().catch(() => sound(false)); });
+  tour.addEventListener("ended", () => { sound(false); tour.play().catch(() => {}); });
+  document.addEventListener("visibilitychange", () => { if (document.hidden && !tour.muted) sound(false); });
 }
 
 // Беттің ішіндегі сілтеме (#access) адреске белгі қалдырмайды: әйтпесе телефонда бетті жаңартқанда браузер сол белгіге
