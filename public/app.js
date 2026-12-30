@@ -44,7 +44,7 @@ document.addEventListener("click", async (e) => {
   if (!b) return;
   if ("quiet" in b.dataset) { try { await navigator.clipboard.writeText(b.dataset.copy); b.classList.add("done"); toast("Ссылка скопирована"); setTimeout(() => b.classList.remove("done"), 1500); } catch { getSelection().selectAllChildren(b.previousElementSibling); } return; }
   const label = b.dataset.label ??= b.textContent;
-  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "Скопировано"; toast("Скопировано"); }
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = b.dataset.done ?? "Скопировано"; toast(b.textContent); }
   catch { if (b.previousElementSibling?.matches("code")) { getSelection().selectAllChildren(b.previousElementSibling); b.textContent = "Нажмите Ctrl+C"; } else getSelection().selectAllChildren(b); }
   setTimeout(() => (b.textContent = label), 2000);
 });
@@ -77,7 +77,7 @@ if (tour) {
   }
   // Дыбыс: басқанда басынан дауыспен ойнайды, біткенде не Claude-қа өткенде қайта үнсіз айналады.
   const snd = document.getElementById("tour-snd");
-  const sound = (on) => { tour.muted = !on; tour.loop = !on; snd.textContent = on ? "Выключить звук" : "Включить звук"; snd.setAttribute("aria-pressed", String(on)); };
+  const sound = (on) => { tour.muted = !on; tour.loop = !on; snd.textContent = on ? snd.dataset.off ?? "Выключить звук" : snd.dataset.on ?? "Включить звук"; snd.setAttribute("aria-pressed", String(on)); };
   snd.addEventListener("click", () => { const on = tour.muted; sound(on); if (on) tour.currentTime = 0; tour.play().catch(() => sound(false)); });
   tour.addEventListener("ended", () => { sound(false); tour.play().catch(() => {}); });
   document.addEventListener("visibilitychange", () => { if (document.hidden && !tour.muted) sound(false); });

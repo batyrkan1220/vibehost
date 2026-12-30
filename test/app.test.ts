@@ -115,6 +115,9 @@ test("тіркелу: кіру, қате енгізу, CSRF", async () => {
 test("Claude-қа қосу беті: дайын сілтеме дұрыс құралған", async () => {
   // Кірмеген адамға қосу беті де, коннектор сілтемесі де көрінбейді.
   const anon = await raw("/connect"); assert.equal(anon.status, 303); assert.equal(anon.headers.location, "/signup?next=%2Fconnect");
+  const les = (await raw("/lesson")).body; assert.match(les, /<html lang="kk"/); assert.match(les, /href="\/connect">Сайтымды бастау/); assert.doesNotMatch(les, /ашылып тұр|₸/);
+  const ru = (await raw("/lesson?lang=ru")).body; assert.match(ru, /<html lang="ru"/); assert.match(ru, /href="\/connect">Начать свой сайт/);
+  assert.match((await raw("/lesson", { headers: { "user-agent": "iPhone Instagram 300" } })).body, /Instagram ішінде ашылып тұр/);
   for (const p of ["/", "/faq", "/connect?idea=crm", "/guide/claude-site"]) assert.doesNotMatch((await raw(p)).body, /customize\/connectors|\/mcp/, p);
   const body = (await raw("/connect", { headers: { cookie: (await signup()).cookie } })).body.replaceAll("&#38;", "&");
   const link = new URL(/https:\/\/claude\.ai\/customize\/connectors\?[^"]+/.exec(body)![0]);
@@ -189,7 +192,7 @@ test("іздеу: robots, sitemap, канондық адрес, жабық бе�
   const robots = await raw("/robots.txt"), map = await raw("/sitemap.xml");
   assert.match(robots.body, /Disallow: \/dashboard/); assert.ok(robots.body.includes(`Sitemap: ${base}/sitemap.xml`));
   const urls = [...map.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]!), titles = new Set<string>(), texts = new Set<string>();
-  assert.equal(urls.length, 62);
+  assert.equal(urls.length, 63);
   for (const url of urls) {
     const r = await raw(url.slice(base.length)), b = r.body;
     assert.equal(r.status, 200, url); assert.equal(r.headers["x-robots-tag"], undefined, url); assert.ok(!b.includes('content="noindex"'), url);
@@ -198,7 +201,7 @@ test("іздеу: robots, sitemap, канондық адрес, жабық бе�
     for (const m of b.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)) assert.ok(JSON.parse(m[1]!)["@type"], url);
     assert.ok(!/₸|тенге|теңге/.test(b), "баға жазылмайды: " + url);
   }
-  assert.equal(titles.size, 62); assert.equal(texts.size, 62);
+  assert.equal(titles.size, 63); assert.equal(texts.size, 63);
   // Шапка, footer және беттердегі ішкі сілтеменің бәрі ашылуы керек.
   const links = new Set<string>();
   for (const url of urls) for (const m of (await raw(url.slice(base.length))).body.matchAll(/href="(\/[^"#?]*)(?:#([^"]+))?"/g)) if (!m[1]!.startsWith("/assets")) links.add(m[1]! + (m[2] ? `#${m[2]}` : ""));

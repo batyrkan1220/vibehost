@@ -29,6 +29,7 @@ import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
 import { PROMPTS, SPHERES } from "./prompts.js";
 import { lastDone, lastTest, selfTest, testing, testLog } from "./selftest.js";
+import { lessonPage } from "./lesson.js";
 import { IDEAS, soon } from "./showcase.js";
 import { GUIDES } from "./guides.js";
 import { answerAuthRequest, getAuthRequest } from "./oauth.js";
@@ -112,7 +113,7 @@ const INDEXNOW = "67ecc2320478419ba465c2769803922d";
 web.get(`/${INDEXNOW}.txt`, (_q, res) => void res.type("text/plain").send(INDEXNOW));
 web.get("/sitemap.xml", (_q, res) => void res.type("application/xml").set("Cache-Control", "public, max-age=3600").send(`<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${[...["/", "/products", ...PRODUCTS.map((p) => `/products/${p.slug}`), "/prompts", ...PROMPTS.map((p) => `/prompts/${p.slug}`), "/tariffs", "/docs", "/security", "/status", "/faq"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
+${[...["/", "/products", ...PRODUCTS.map((p) => `/products/${p.slug}`), "/prompts", ...PROMPTS.map((p) => `/prompts/${p.slug}`), "/tariffs", "/docs", "/security", "/status", "/faq", "/lesson"].map((p) => [p, "2026-12-28"]), ...GUIDES.map((g) => [g.path, g.date])].map(([p, d]) => `<url><loc>${abs(p!)}</loc><lastmod>${d}</lastmod></url>`).join("\n")}
 </urlset>
 `));
 for (const g of GUIDES) web.get(g.path, (req, res) => page(req, res, g.title, V.guidePage(g), { description: g.description, seo: { path: g.path, lang: g.lang, article: g.date, ...(g.pair && { pair: g.pair }), ld: [
@@ -131,6 +132,7 @@ web.get("/status", async (req, res) => page(req, res, "Статус сервис
 web.get("/terms", (req, res) => page(req, res, "Условия использования", V.termsPage(), { seo: { path: "/terms" }, description: `Условия использования сервиса ${config.brand}.` }));
 web.get("/faq", (req, res) => page(req, res, "Вопросы и ответы", V.faqPage(req.user), { seo: { path: "/faq" }, description: `Как опубликовать сайт из Claude на ${config.brand}, изменить его, вернуть версию и оплатить хостинг.` }));
 web.get("/privacy", (req, res) => page(req, res, "Конфиденциальность", V.privacyPage(), { seo: { path: "/privacy" }, description: `Какие данные хранит ${config.brand} и как их защищает.` }));
+web.get("/lesson", (req, res) => { const l = req.query.lang === "ru" ? "ru" as const : "kk" as const; page(req, res, l === "ru" ? "Бесплатный урок по вайбкодингу" : "Тегін вайбкод сабағы", lessonPage(req.user, N.inApp(req.get("user-agent")), l), { pub: true, seo: { path: "/lesson", lang: l }, description: l === "ru" ? `Как сделать сайт без кода: Claude создаёт, ${config.brand} публикует. Бесплатный урок.` : `Код жазбай сайт жасауды үйреніңіз: Claude жасайды, ${config.brand} интернетке шығарады. Тегін сабақ қазақша.` }); });
 web.get("/report", (req, res) => page(req, res, "Пожаловаться на сайт", V.reportPage(s(req.query.site))));
 web.post("/report", limit(60, 5), form, async (req, res) => {
   const site = s(req.body?.site).trim(), reason = s(req.body?.reason).trim();
