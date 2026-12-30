@@ -1,3 +1,4 @@
+import { needsPhone } from "./verify.js";
 import { unzipSync } from "fflate";
 import { randomInt } from "node:crypto";
 import { Resolver } from "node:dns/promises";
@@ -263,6 +264,7 @@ export async function readDraft(projectId: string, path: string, db: Db = pool):
 
 export async function deploy(userId: string, slug: string, note = "", source: Via = ""): Promise<{ project: Project; number: number }> {
   const target = await getProject(userId, slug);
+  if (await needsPhone(userId)) throw new UserError(`Чтобы опубликовать первый сайт, подтвердите номер в WhatsApp: ${config.origin}/verify`);
   signal(userId, target.id, "deploying");
   const done = await logged(userId, slug, "Публикация не удалась", () => tx(async (c) => {
     const p = await lockProject(userId, slug, c);

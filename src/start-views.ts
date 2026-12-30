@@ -2,12 +2,15 @@
 import { asset } from "./assets.js";
 import { config } from "./config.js";
 import { COLORS, EVENTS, MAX_ITEMS, TPL_IDS, type Item, type Lang, type TplId, type Values } from "./templates.js";
+import { sayIn } from "./say.js";
 import type { User } from "./users.js";
-import { claudeMark, html, wa } from "./views.js";
+import type { Ask, Sent } from "./verify.js";
+import { pretty } from "./phones.js";
+import { claudeMark, html, telAttrs, wa } from "./views.js";
 
 type H = ReturnType<typeof html>;
 const B = config.brand;
-export const sayIn = (l: Lang) => (kk: string, ru: string) => (l === "kk" ? kk : ru);
+export { sayIn };
 const NAMES: Record<TplId, Record<Lang, [string, string]>> = {
   shop: { kk: ["Дүкен", "Тауарлар мен себет, тапсырыс WhatsApp-қа келеді"], ru: ["Магазин", "Товары и корзина, заказы приходят в WhatsApp"] },
   menu: { kk: ["Кафе мәзірі", "Бөлімдер, бағалар, тапсырыс WhatsApp-қа келеді"], ru: ["Меню кафе", "Разделы, цены, заказы приходят в WhatsApp"] },
@@ -29,6 +32,26 @@ export const startPage = (u: User, l: Lang) => {
 ${helpLine(u, l, t("сайт жасау", "создание сайта"))}</div>`;
 };
 
+/* ---------- Нөмірді растау ---------- */
+export const verifyPage = (u: User, l: Lang, o: { ask: Ask | null; code: boolean; sent: Sent | null; next: string; error: string; country: string }) => {
+  const t = sayIn(l), { ask, next } = o, [box, path] = ask?.qr.split("|") ?? [], hidden = html`<input type="hidden" name="next" value="${next}">`, err = o.error && html`<p class="flash err" role="alert">${o.error}</p>`;
+  const phone = html`<details class="vf-p"${/^(Укажите|Этот) номер/.test(o.error) ? html` open` : ""}><summary>${t("Нөмірді өзгерту", "Изменить номер")}</summary><form method="post" action="/verify/phone" class="inline">${hidden}<label>${t("WhatsApp бар телефон", "Телефон с WhatsApp")}<input name="phone" required ${telAttrs(o.country)} value="${pretty(u.phone)}"></label><button class="btn line">${t("Сақтау", "Сохранить")}</button></form></details>`;
+  const later = html`<form method="post" action="/verify/later">${hidden}<button class="link">${t("Кейін растаймын", "Подтвержу позже")}</button></form>`;
+  const chat = ask && html`<div class="vf-b"><div class="vf-q"><svg viewBox="${box}" role="img" aria-label="${t("WhatsApp-ты ашатын QR код", "QR-код, который открывает WhatsApp")}"><path d="${path}"/></svg><p>${t("Телефон камерасын туралаңыз", "Наведите камеру телефона")}</p></div>
+<ol><li>${t("WhatsApp ашылады, хабар жазылып тұрады.", "Откроется WhatsApp, сообщение уже написано.")}</li><li>${t("«Жіберу» белгісін басыңыз.", "Нажмите «Отправить».")}</li><li>${t("Осы бетке қайтыңыз, ол өзі жаңарады.", "Вернитесь сюда, страница обновится сама.")}</li></ol></div>
+<p class="vf-a"><a class="btn big" href="${ask.link}" target="_blank" rel="noopener">${t("WhatsApp ашу", "Открыть WhatsApp")}</a></p>`;
+  const head = (title: string) => html`<div class="go-h"><h1>${title}</h1>${langs(l, `/verify?next=${encodeURIComponent(next)}`)}</div>`;
+  if (!ask) return html`<div class="go vf" lang="${l}" data-part="vf">${head(t("Нөмір расталды", "Номер подтверждён"))}<p>${pretty(u.phone)}</p><p class="vf-a"><a class="btn big" href="${next}">${t("Жалғастыру", "Продолжить")}</a></p></div>`;
+  if (!o.code) return html`<div class="go vf" lang="${l}" data-part="vf">${head(t("Нөміріңізді растаңыз", "Подтвердите номер"))}${err}<p>${t("Бізге WhatsApp-тан дайын хабарды жіберіңіз. Код терудің қажеті жоқ, жауап ретінде видео нұсқаулық келеді.", "Отправьте нам готовое сообщение в WhatsApp. Вводить код не нужно, в ответ придёт видеоинструкция.")}</p>${chat}
+<p class="vf-n"><small>${t(`Аккаунтта ${pretty(u.phone)} көрсетілген. Басқа нөмірден жіберсеңіз, аккаунтқа сол жазылады.`, `В аккаунте указан ${pretty(u.phone)}. Если отправите с другого номера, в аккаунт запишется он.`)}</small></p>${later}</div>`;
+  const s = o.sent;
+  return html`<div class="go vf" lang="${l}" data-part="vf">${head(s && !s.failed ? t("Кодты енгізіңіз", "Введите код") : t("Нөміріңізді растаңыз", "Подтвердите номер"))}${err}
+${s?.ours ? (o.error ? "" : html`<p class="flash err" role="alert">${t("Код қазір жіберілмей тұр. Нөмірді төмендегі хабармен растаңыз, бұл бірден істейді.", "Код сейчас не отправляется. Подтвердите номер сообщением ниже, это сработает сразу.")}</p>`) : s?.failed ? html`<p class="flash err" role="alert">${t(`Код ${pretty(u.phone)} нөміріне жетпеді. WhatsApp осы нөмірде бар ма, тексеріңіз.`, `Код не дошёл на ${pretty(u.phone)}. Проверьте, есть ли на этом номере WhatsApp.`)}</p>` : html`<p>${s ? t(`WhatsApp-қа 6 цифр жібердік: ${pretty(u.phone)}. Код 10 минут жарайды.`, `Отправили 6 цифр в WhatsApp на ${pretty(u.phone)}. Код действует 10 минут.`) : t(`${pretty(u.phone)} нөміріне WhatsApp-пен 6 цифр жібереміз.`, `Отправим 6 цифр в WhatsApp на ${pretty(u.phone)}.`)}</p>`}
+${s && !s.failed && html`<form method="post" action="/verify/code" class="vf-c" data-code>${hidden}<label>${t("WhatsApp-тан келген код", "Код из WhatsApp")}<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" placeholder="000000"${o.error ? html` aria-invalid="true"` : ""}></label><button class="btn big">${t("Растау", "Подтвердить")}</button></form>`}
+<form method="post" action="/verify/send" class="vf-s">${hidden}<button class="${s && !s.failed ? "link" : "btn big"}"${s?.wait && !s.failed ? html` data-wait="${s.wait}" data-text="${t("Жаңа код:", "Новый код через")}"` : ""}>${s ? t("Кодты қайта жіберу", "Отправить код ещё раз") : t("Код алу", "Получить код")}</button></form>${phone}
+<details class="vf-m"${s?.ours ? html` open` : ""}><summary>${t("Код келмеді ме? Хабар жіберіп растаңыз", "Код не пришёл? Подтвердите сообщением")}</summary>${chat}</details>${later}</div>`;
+};
+
 /* ---------- Форма ---------- */
 const COLOR_NAMES: Record<string, [string, string]> = { black: ["Қара", "Чёрный"], green: ["Жасыл", "Зелёный"], blue: ["Көк", "Синий"], wine: ["Шие түсті", "Вишнёвый"], orange: ["Қызғылт сары", "Оранжевый"] };
 const LISTS: Record<"menu" | "service", Record<Lang, string>> = {
@@ -45,7 +68,7 @@ export const formPage = (id: TplId, l: Lang, v: Values, u: User, o: { error?: st
   const src = (x: string) => (x.startsWith("images/") && o.slug ? `/projects/${o.slug}/photo/${x.slice(7)}` : x);
   const photo = (name: string, x: string, label: string, size: number) => html`<div class="foto" data-pic="${size}"><input type="hidden" name="${name}" value="${x}"><label><input type="file" accept="image/*" aria-label="${label}"><img alt="" ${x ? html`src="${src(x)}"` : html`hidden`}><span${x ? html` hidden` : ""}>${label}</span></label><button type="button" class="link"${x ? "" : html` hidden`}>${t("Суретті алып тастау", "Убрать фото")}</button></div>`;
   const row = (i: number, x?: Item) => html`<li${!x && i > 2 ? html` hidden` : ""}>${photo(`i${i}`, x?.img ?? "", t("Сурет", "Фото"), 900)}<label>${t("Тауар", "Товар")}<input name="n${i}" maxlength="120" value="${x?.n ?? ""}"></label><label>${t("Бағасы, ₸", "Цена, ₸")}<input name="p${i}" inputmode="numeric" maxlength="12" value="${x?.p ?? ""}"></label></li>`;
-  const phone = inp("WhatsApp", "phone", html`required type="tel" inputmode="tel" autocomplete="tel" placeholder="+7 701 123 45 67"`, id === "invite" ? t("Қонақтардың жауабы осы нөмірге келеді", "Сюда придут ответы гостей") : t("Тапсырыс пен жазылу осы нөмірге келеді", "Сюда придут заказы и записи"));
+  const phone = inp("WhatsApp", "phone", html`required ${telAttrs("KZ")}`, id === "invite" ? t("Қонақтардың жауабы осы нөмірге келеді", "Сюда придут ответы гостей") : t("Тапсырыс пен жазылу осы нөмірге келеді", "Сюда придут заказы и записи"));
   const cover = photo("cover", v.cover, t("Басты сурет қосу (міндетті емес)", "Добавить главное фото (необязательно)"), 1500);
   const map = inp(t("2GIS не Google картасының сілтемесі", "Ссылка на 2GIS или Google Карты"), "map", html`maxlength="500" inputmode="url" autocapitalize="none"`);
   const more = html`<details class="more"${v.address || v.hours || v.insta || v.map ? html` open` : ""}><summary>${t("Мекенжай, уақыт, Instagram (міндетті емес)", "Адрес, часы работы, Instagram (необязательно)")}</summary>${inp(t("Мекенжай", "Адрес"), "address", html`maxlength="200"`)}${map}${inp(t("Жұмыс уақыты", "Время работы"), "hours", html`maxlength="120" placeholder="10:00 - 20:00"`)}${inp("Instagram", "insta", html`maxlength="100" placeholder="@" autocapitalize="none"`)}</details>`;

@@ -50,7 +50,7 @@ after(async () => { server.close(); server.closeAllConnections(); gup.close(); g
 test("WhatsApp: қосылмаған кезде ештеңе жіберілмейді, белгі де көрінбейді", async () => {
   assert.doesNotMatch(await (await fetch(base + "/signup")).text(), /name="wa"/); assert.match(await page("/admin?tab=wa"), /ещё не подключён/);
   assert.equal((await signup("77010000002", false)).status, 303); assert.equal(await status("77010000002"), undefined);
-  assert.equal((await hook({}, "x")).status, 404); assert.equal((await post("/admin/wa/rules", rules)).status, 400);
+  assert.equal((await hook({}, "x")).status, 404); assert.equal((await post("/admin/wa/rules", rules)).status, 400); await post("/admin/wa/otp", { verify: "" });
 });
 test("WhatsApp: кілт тексеріліп, шифрланып сақталады, бетке шықпайды", async () => {
   const plain = (await signup("77010000003", false)).headers.get("set-cookie")!.split(";")[0]!;
@@ -159,6 +159,46 @@ test("WhatsApp чаты: жауап, терезе, файл, оқылғаны, �
   assert.match(await page("/admin?tab=wa&q=7705000"), new RegExp(P)); await hook(msg("c5", P, "Стоп")); assert.match(await err(await ask("/admin/wa/chat/tpl", { phone: P, tpl: "t_text" })), /Стоп/);
   const plain = (await signup("77050000002", false)).headers.get("set-cookie")!.split(";")[0]!; for (const u of ["/admin/wa/chat", "/admin/wa/chat/tpl", "/admin/wa/chat/file", "/admin/wa/read", "/admin/wa/quick"]) assert.equal((await post(u, { phone: P, text: "x" }, plain)).status, 404);
   await post("/admin/wa/quick", { quick: "Бір, {имя}\n\nЕкі" }); assert.deepEqual(W.quickReplies(), ["Бір, {имя}", "Екі"]);
+});
+test("Нөмірді растау: код, басқа нөмір, ескі код, бір нөмір бір аккаунт", async () => {
+  await post("/admin/wa/rules", rules); await post("/admin/wa/otp", { verify: "1", way: "code" }); sent.length = 0;
+  const r = await signup("77060000001"); assert.equal(r.headers.get("location"), "/verify"); const me = r.headers.get("set-cookie")!.split(";")[0]!, see = async (p: string, c = me) => (await fetch(base + p, { headers: { cookie: c, "accept-language": "ru" } })).text();
+  assert.equal(await status("77060000001"), "queued", "видео чатпен кетуі мүмкін, сондықтан үлгі күтеді");
+  const h = await see("/verify?next=//evil.kz"), code = /%D0%9A%D0%BE%D0%B4%3A%20([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(h)![1]!; assert.match(h, /wa\.me\/15554263831/); assert.match(h, /<svg viewBox="0 0 \d+ \d+"/); assert.doesNotMatch(h, /evil/); assert.ok((await see("/verify")).includes(code), "код бет жаңарғанда өзгермейді");
+  assert.match(await see("/dashboard"), /Подтвердите номер в WhatsApp/); assert.doesNotMatch(await see("/dashboard", `${me}; vlater=1`), /Подтвердите номер в WhatsApp/);
+  await hook(msg("v0", "77060000001", "Подтверждаю номер. Код: AAAA-BBBB")); await wait(() => sent.length === 1); assert.match(sent[0]!.message.text, /устарел/);
+  // Басқа нөмірден жіберсе, аккаунтқа сол жазылады.
+  await hook(msg("v1", "77060000009", `Подтверждаю номер. Код: ${code.toLowerCase()}`)); await wait(() => sent.length === 2);
+  assert.equal(sent[1]!.message.type, "video"); assert.match(sent[1]!.message.url, /instruction-ru\.mp4$/); assert.match(sent[1]!.message.caption, /w0\*\*\*@mail\.kz/); assert.equal((await fetch(sent[1]!.message.url)).status, 200);
+  assert.equal((await one<{ n: number }>("select count(*)::int n from users where phone = '77060000009' and phone_ok_at is not null"))!.n, 1); assert.equal(await status("77060000001"), undefined, "екінші видео кетпейді"); assert.equal((await one<{ unread: number }>("select unread from wa_chats where phone = '77060000009'"))!.unread, 0);
+  assert.match(await see("/verify"), /Номер подтверждён/); assert.doesNotMatch(await see("/dashboard"), /Подтвердите номер в WhatsApp/); await hook(msg("v2", "77060000009", `Код: ${code}`)); await wait(() => sent.length === 3); assert.match(sent[2]!.message.text, /устарел/);
+  const again = await signup("77060000009"); assert.equal(again.status, 400); assert.match(await again.text(), /уже подтверждён в другом аккаунте/);
+  const two = (await signup("77060000002", false)).headers.get("set-cookie")!.split(";")[0]!, c2 = /%D0%9A%D0%BE%D0%B4%3A%20([A-Z0-9]{4}-[A-Z0-9]{4})/.exec(await see("/verify", two))![1]!;
+  await hook(msg("v3", "77060000009", `Нөмірімді растаймын. Код: ${c2}`)); await wait(() => sent.length === 4); assert.match(sent[3]!.message.text, /басқа аккаунтта расталған/);
+  const id = (await one<{ id: string }>("select id from users where phone = '77060000002'"))!.id, V = await import("../src/verify.js"); assert.equal(await V.needsPhone(id), false);
+  await post("/admin/wa/otp", { verify: "1", way: "chat", must: "1" }); await post("/admin/wa/rules", rules); assert.equal(V.verifyOn(), true); assert.equal(await V.needsPhone(id), true); await hook(msg("v4", "77060000002", `Нөмірімді растаймын. Код: ${c2}`)); await wait(() => sent.length === 5); assert.match(sent[4]!.message.url, /connect-kk\.mp4$/); assert.equal(await V.needsPhone(id), false);
+  assert.equal((await fetch(base + "/verify", { headers: { cookie: two }, redirect: "manual" })).status, 200);
+  assert.match(await page("/admin?tab=wa&v=otp"), /Выключить OTP/); await post("/admin/wa/otp", { verify: "" }); assert.equal(V.verifyOn(), false); assert.match(await page("/admin?tab=wa&v=otp"), /Включить OTP/); assert.equal((await signup("77060000003", false)).headers.get("location"), "/start");
+});
+test("OTP кодпен: жіберу, қате, шек, басқа нөмір, жетпеген код", async () => {
+  await post("/admin/wa/otp", { verify: "1", way: "code" }); assert.match(await page("/admin?tab=wa&v=otp"), /Коды пока не отправляются/);
+  list.push(tpl("t_code", { category: "AUTHENTICATION", data: "{{1}} is your verification code." })); await post("/admin/wa/sync", {}); assert.doesNotMatch(await page("/admin?tab=wa&v=otp"), /Коды пока не отправляются/); assert.doesNotMatch(await page("/admin?tab=wa&v=rules"), /t_code/);
+  sent.length = 0; const r = await signup("+7 (707) 000-00-01"); assert.equal(r.headers.get("location"), "/verify"); const me = r.headers.get("set-cookie")!.split(";")[0]!, see = async () => (await fetch(base + "/verify", { headers: { cookie: me, "accept-language": "ru" } })).text();
+  assert.equal(sent.length, 1); assert.equal(sent[0]!.destination, "77070000001"); const code = sent[0]!.template.params[0]; assert.match(code, /^\d{6}$/); assert.deepEqual(sent[0]!.template.params, [code, code]);
+  let h = await see(); assert.match(h, /Введите код/); assert.match(h, /\+7 707 000 00 01/); assert.ok(!h.includes(code)); assert.doesNotMatch(JSON.stringify(await q("select * from wa_codes")), new RegExp(code));
+  const go = (path: string, d: Record<string, string>) => post(path, d, me), wrong = String((Number(code) + 1) % 1e6).padStart(6, "0");
+  assert.equal((await go("/verify/send", {})).status, 400, "минутына бір код"); assert.equal(sent.length, 1);
+  for (let i = 0; i < 5; i++) assert.match(await (await go("/verify/code", { code: wrong })).text(), /Неверный код/); assert.match(await (await go("/verify/code", { code })).text(), /больше не действует/, "бес қатеден кейін дұрыс код та өтпейді");
+  // Нөмірін қате жазған екен: сол бетте түзейді, код жаңа нөмірге кетеді.
+  await q("update wa_codes set at = at - interval '2 minutes'"); assert.match(await (await go("/verify/phone", { phone: "+7 707 000" })).text(), /не хватает цифр/);
+  assert.equal((await go("/verify/phone", { phone: "8 707 000 00 02" })).status, 303); assert.equal(sent.length, 2); assert.equal(sent[1]!.destination, "77070000002");
+  const mid = (await one<{ mid: string }>("select mid from wa_codes order by id desc limit 1"))!.mid; await hook(event("failed", mid, { code: 1006, reason: "not on whatsapp" })); assert.match(await see(), /Код не дошёл/);
+  assert.equal((await go("/verify/send", {})).status, 303, "жетпесе, күттірмей қайта жібереді"); const last = sent[2]!.template.params[0]; assert.equal(await status("77070000002"), "queued");
+  const ok = await go("/verify/code", { code: `${last.slice(0, 3)} ${last.slice(3)}`, next: "//evil.kz" }); assert.equal(ok.status, 303); assert.equal(ok.headers.get("location"), "/verify?next=%2Fdashboard"); assert.match(await see(), /Номер подтверждён/); await wait(async () => (await status("77070000002")) === "sent");
+  assert.equal((await signup("77070000002", false)).status, 400); fail = { status: 500, message: "boom" }; assert.equal((await signup("77070000005", false)).status, 303, "Gupshup істемесе де тіркеледі"); fail = null;
+  // Қымбат бағытқа код кетпейді: ол адам хабар жіберіп растайды.
+  sent.length = 0; const far = await signup("+44 7911 123456", false); assert.equal(sent.length, 0); assert.match(await (await fetch(base + "/verify", { headers: { cookie: far.headers.get("set-cookie")!.split(";")[0]!, "accept-language": "ru" } })).text(), /Отправьте нам готовое сообщение/);
+  await post("/admin/wa/otp", { verify: "" });
 });
 test("WhatsApp: келісімді кабинеттен өзгертеді, ажыратқанда бәрі тоқтайды", async () => {
   const me = (await signup("77040000001", false)).headers.get("set-cookie")!.split(";")[0]!, ok = async () => (await one<{ ok: boolean }>("select wa_ok_at is not null ok from users where phone = '77040000001'"))!.ok;

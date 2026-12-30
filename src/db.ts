@@ -371,6 +371,12 @@ const migrations: string[] = [
    insert into wa_log (phone, dir, body, mid, at) select phone, 'in', body, wamid, at from wa_inbox order by at;
    insert into wa_chats (phone, last_in, last_at, unread) select phone, max(at), max(at), count(*)::int from wa_inbox group by 1;
    drop table wa_inbox;`,
+  // Нөмірді растау: бір расталған нөмір бір ғана аккаунтта болады.
+  `alter table users add phone_ok_at timestamptz, add wa_code text, add wa_code_at timestamptz;
+   create unique index users_phone_ok on users (phone) where phone_ok_at is not null;
+   create unique index users_wa_code on users (wa_code) where wa_code is not null;
+   create table wa_codes (id bigint generated always as identity primary key, user_id bigint not null references users on delete cascade, phone text not null, hash text not null, mid text unique, tries int not null default 0, error text not null default '', used_at timestamptz, at timestamptz not null default now());
+   create index on wa_codes (user_id, id); create index on wa_codes (at);`,
 ];
 
 export async function migrate(): Promise<void> {

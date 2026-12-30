@@ -21,8 +21,10 @@ import * as N from "./start-views.js";
 import * as T from "./templates.js";
 import { setWhatsapp } from "./settings.js";
 import * as WA from "./waba.js";
+import { countryOf } from "./phones.js";
+import * as VF from "./verify.js";
 import * as WC from "./wa-chat.js";
-import { planName, waChats, waFrame, waKeysView, waRulesView, waSendView, waTab, waTplView } from "./wa-views.js";
+import { planName, waChats, waFrame, waKeysView, waOtpView, waRulesView, waSendView, waTab, waTplView } from "./wa-views.js";
 import * as D from "./admin.js";
 import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
@@ -102,7 +104,7 @@ const abs = (p: string) => config.origin + p;
 const ORG = () => ({ "@context": "https://schema.org", "@type": "Organization", "@id": abs("/#org"), name: config.brand, url: abs("/"), logo: abs("/assets/icon-180.png"), ...(config.legalName && { legalName: config.legalName }), ...(config.whatsapp && { contactPoint: { "@type": "ContactPoint", contactType: "customer support", telephone: `+${config.whatsapp}`, availableLanguage: ["ru", "kk"] } }) });
 const SITE = () => ({ "@context": "https://schema.org", "@type": "WebSite", name: config.brand, url: abs("/"), inLanguage: "ru", publisher: { "@id": abs("/#org") } });
 web.get("/robots.txt", (_q, res) => void res.type("text/plain").set("Cache-Control", "public, max-age=3600").send(`User-agent: *
-${["/dashboard", "/projects", "/account", "/plan", "/admin", "/connect/", "/mcp", "/events", "/live", "/authorize", "/token", "/register", "/revoke"].map((p) => `Disallow: ${p}`).join("\n")}
+${["/dashboard", "/projects", "/account", "/plan", "/verify", "/admin", "/connect/", "/mcp", "/events", "/live", "/authorize", "/token", "/register", "/revoke"].map((p) => `Disallow: ${p}`).join("\n")}
 
 Sitemap: ${abs("/sitemap.xml")}
 `));
@@ -138,7 +140,7 @@ web.post("/report", limit(60, 5), form, async (req, res) => {
   res.redirect(303, "/report?ok=report");
 });
 
-web.get("/signup", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Регистрация", V.registerPage({}, s(req.query.next)))));
+web.get("/signup", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Регистрация", V.registerPage({}, s(req.query.next), undefined, countryOf(req.ip)))));
 // Сабақта бүкіл аудитория бір Wi-Fi-дан тіркеледі, сондықтан IP шегі кең.
 web.post("/signup", limit(60, 80), form, async (req, res) => {
   const b = req.body ?? {};
@@ -147,10 +149,12 @@ web.post("/signup", limit(60, 80), form, async (req, res) => {
     const u = await U.createUser({ email: s(b.email), name: s(b.name), phone: s(b.phone), password: s(b.password), source: U.sourceOf(req), device: U.deviceOf(req) });
     if (b.wa) await WA.welcome(u.id, u.phone);
     await U.startSession(res, u.id);
-    res.redirect(303, b.next ? safeNext(b.next) : "/start");
+    // Код бірден кетеді, бірақ Gupshup баяу болса да, тіркелу күтіп қалмайды.
+    if (!b.next && VF.byCode(u.phone)) await Promise.race([VF.requestCode(u).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+    res.redirect(303, b.next ? safeNext(b.next) : VF.verifyOn() ? "/verify" : "/start");
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
-    page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone), wa: s(b.wa) }, s(b.next), e.message), { status: 400 });
+    page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone), wa: s(b.wa) }, s(b.next), e.message, countryOf(req.ip)), { status: 400 });
   }
 });
 web.get("/login", (req, res) => (req.user ? res.redirect(303, safeNext(req.query.next)) : page(req, res, "Вход", V.loginPage("", s(req.query.next)))));
@@ -179,6 +183,29 @@ const langOf = (req: Request): T.Lang => { const m = /(?:^|;\s*)lang=(kk|ru)/.ex
 web.get("/lang", (req, res) => { res.cookie("lang", req.query.to === "kk" ? "kk" : "ru", { path: "/", sameSite: "lax", secure: config.secure, httpOnly: true, maxAge: 365 * 86400_000 }); res.redirect(303, safeNext(req.query.next)); });
 const bigForm = express.urlencoded({ extended: false, limit: "12mb" });
 const tplOf = (req: Request) => { const id = s(req.params.id); if (!T.isTpl(id)) throw new UserError("Такого образца нет"); return id; };
+const canAsk = (req: Request) => VF.verifyOn() && !req.user!.phone_ok_at && !req.user!.is_admin;
+const verifyView = async (req: Request, res: Response, u: U.User, next: string, error = "") => {
+  const l = langOf(req), code = !u.phone_ok_at && VF.byCode(u.phone);
+  res.set("Cache-Control", "no-store");
+  page(req, res, N.sayIn(l)("Нөмірді растау", "Подтверждение номера"), N.verifyPage(u, l, { ask: u.phone_ok_at ? null : await VF.askCode(u, l), code, sent: code ? await VF.sentCode(u) : null, next, error, country: countryOf(req.ip) }), error ? { status: 400 } : {});
+};
+const nextOf = (v: unknown) => (v ? safeNext(v) : "/start");
+web.get("/verify", authed, async (req, res) => {
+  const next = nextOf(req.query.next);
+  if (!req.user!.phone_ok_at && !VF.verifyOn()) return res.redirect(303, next);
+  await verifyView(req, res, req.user!, next);
+});
+/** Қате сол бетте, өрістің жанында шығады. */
+const step = (act: (req: Request) => Promise<void>) => async (req: Request, res: Response) => {
+  const next = nextOf(req.body?.next);
+  if (!req.user!.phone_ok_at && !VF.verifyOn()) return res.redirect(303, next);
+  try { await act(req); } catch (e) { if (!(e instanceof UserError)) throw e; const u = (await one<U.User>("select * from users where id = $1", [uid(req)]))!; u.claude = req.user!.claude; return verifyView(req, res, u, next, e.message); }
+  res.redirect(303, `/verify?next=${encodeURIComponent(next)}`);
+};
+web.post("/verify/send", authed, limit(60, 30), form, step(async (req) => { if (!req.user!.phone_ok_at) await VF.requestCode(req.user!); }));
+web.post("/verify/code", authed, limit(15, 40), form, step(async (req) => { if (!req.user!.phone_ok_at) await VF.checkCode(req.user!, s(req.body?.code)); }));
+web.post("/verify/phone", authed, limit(60, 15), form, step(async (req) => { const phone = await VF.changePhone(req.user!, s(req.body?.phone)); if (VF.byCode(phone)) await VF.requestCode({ ...req.user!, phone }); }));
+web.post("/verify/later", authed, form, (req, res) => { res.cookie("vlater", "1", { path: "/", sameSite: "lax", secure: config.secure, httpOnly: true, maxAge: 7 * 86400_000 }); res.redirect(303, safeNext(req.body?.next)); });
 web.get("/start", authed, (req, res) => { const l = langOf(req); page(req, res, N.sayIn(l)("Сайт жасау", "Новый сайт"), N.startPage(req.user!, l)); });
 web.get("/new/:id", authed, (req, res) => { const id = tplOf(req), l = langOf(req); page(req, res, N.tplName(id, l), N.formPage(id, l, N.blank(id, l, req.user!), req.user!)); });
 web.post("/new/:id", authed, paidOnly, limit(60, 40, (r) => "new:" + uid(r)), bigForm, async (req, res) => {
@@ -231,7 +258,7 @@ web.post("/connect/approve", authed, form, async (req, res) => res.redirect(303,
 
 /* ---------- Кабинет ---------- */
 
-web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await stamp(req.user!), await usage(req.user!))));
+web.get("/dashboard", authed, async (req, res) => page(req, res, "Проекты", V.dashboard(req.user!, await P.listProjects(uid(req)), await stamp(req.user!), await usage(req.user!), canAsk(req) && !/(?:^|;\s*)vlater=1/.test(req.headers.cookie ?? ""))));
 web.post("/projects", authed, paidOnly, form, async (req, res) => { const p = await P.createProject(uid(req), s(req.body?.slug), s(req.body?.title)); res.redirect(303, `/projects/${p.slug}?ok=project`); });
 const githubView = async (req: Request, p: P.Project, tab: string): Promise<V.GitHubView> => {
   const none = { ready: false, admin: req.user!.is_admin, account: undefined, link: undefined, add: "" };
@@ -431,7 +458,7 @@ web.get("/plan", authed, async (req, res) => { await flushVisits(); page(req, re
 web.post("/plan/extra", authed, limit(60, 20), form, async (req, res) => { await U.requestExtra(uid(req), s(req.body?.kind)); res.redirect(303, "/plan?ok=asked"); });
 web.post("/projects/:slug/trim", authed, async (req, res) => { await P.trimVersions(uid(req), slugOf(req)); res.redirect(303, "/plan?ok=trimmed"); });
 web.post("/plan", authed, limit(60, 20), form, async (req, res) => { await U.requestPlan(uid(req), s(req.body?.plan), Number(req.body?.months)); res.redirect(303, "/plan?ok=asked"); });
-web.get("/account", authed, async (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!, WA.wabaOn() ? { ...(await WA.consentOf(req.user!))!, number: WA.sender() } : null)));
+web.get("/account", authed, async (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!, WA.wabaOn() ? { ...(await WA.consentOf(req.user!))!, number: WA.sender() } : null, canAsk(req))));
 web.post("/account/whatsapp", authed, limit(15, 20), form, async (req, res) => { await WA.consent(uid(req), req.body?.on === "1"); res.redirect(303, "/account?ok=wa"); });
 const needPassword = async (req: Request, value: unknown) => { if (!(await U.checkPassword(s(value).slice(0, 200), req.user!.password_hash))) throw new UserError("Неверный пароль"); };
 web.post("/account/password", authed, limit(15, 10), form, async (req, res) => {
@@ -481,6 +508,7 @@ web.get("/admin", admin, async (req, res) => {
       const t = waTab(v("v")), linked = !!WA.waKeys(), frame = (body: ReturnType<typeof V.landing> | string) => waFrame(t, WA.waRules().on, linked, body);
       if (!linked && t !== "keys") return frame("");
       if (t === "rules") return frame(waRulesView(await WA.wabaView()));
+      if (t === "otp") return frame(waOtpView(await WA.wabaView(), (await one<{ ok: number; clients: number; sent: number; failed: number }>("select (select count(*)::int from users where phone_ok_at is not null and not is_admin and not system) ok, (select count(*)::int from users where not is_admin and not system) clients, count(*)::int sent, count(*) filter (where error <> '')::int failed from wa_codes where at > now() - interval '1 day'"))!));
       if (t === "keys") return frame(waKeysView(await WA.wabaView()));
       if (t === "tpl") return frame(waTplView(await WA.wabaView(), WA.quickReplies()));
       if (t === "send") {
@@ -536,6 +564,7 @@ const wa = (res: Response, at: string, ok = "done") => res.redirect(303, `/admin
 web.post("/admin/wa", admin, limit(10, 20), form, async (req, res) => { await WA.saveWaba(req.body ?? {}); await audit(uid(req), "подключён Gupshup для WhatsApp"); wa(res, "rules"); });
 web.post("/admin/wa/off", admin, async (req, res) => { await WA.dropWaba(); await audit(uid(req), "отключён Gupshup"); wa(res, "keys"); });
 web.post("/admin/wa/rules", admin, form, async (req, res) => { await WA.saveRules(req.body ?? {}); await audit(uid(req), "изменены правила WhatsApp", WA.wabaOn() ? "отправка включена" : "отправка выключена"); wa(res, "rules"); });
+web.post("/admin/wa/otp", admin, form, async (req, res) => { await WA.saveOtp(req.body ?? {}); await audit(uid(req), "подтверждение номера", WA.waRules().verify ? `включено, ${WA.waRules().way === "code" ? "кодом" : "сообщением"}` : "выключено"); wa(res, "otp"); });
 web.post("/admin/wa/sync", admin, limit(10, 20), async (_req, res) => { await WA.syncTemplates().catch(() => {}); wa(res, "tpl"); });
 web.post("/admin/wa/test", admin, limit(10, 10), form, async (req, res) => { await WA.testWaba(req.user!, s(req.body?.tpl)); wa(res, "tpl", "wa_test"); });
 web.post("/admin/wa/campaign", admin, limit(10, 10), form, async (req, res) => { const n = await WA.campaign(uid(req), s(req.body?.to), s(req.body?.tpl)); await audit(uid(req), "запущена рассылка в WhatsApp", `получателей: ${n}`); wa(res, "send", "wa_go"); });

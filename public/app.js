@@ -163,7 +163,8 @@ const live = (() => {
       for (const el of now) {
         const k = el.dataset.part, html = next.get(k);
         if (seen.get(k) === html) continue;
-        if (el.querySelector(":popover-open") || el.contains(document.activeElement) && typing()) { dirty = true; continue; }
+        const on = document.activeElement;
+        if (el.querySelector(":popover-open") || (el.contains(on) && typing() && !(on.name === "code" && !on.value))) { dirty = true; continue; }
         swap(el, html); seen.set(k, html);
       }
       document.dispatchEvent(new Event("live:swap"));
@@ -519,7 +520,7 @@ for (const f of document.querySelectorAll(".auth form")) {
     if (i.type === "checkbox") return s.valid ? "" : "Без согласия аккаунт создать нельзя";
     if (s.valueMissing || !i.value.trim()) return { name: "Укажите имя", phone: "Укажите телефон", email: "Укажите email", password: "Введите пароль" }[i.name] ?? "Заполните поле";
     if (i.name === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(i.value.trim())) return "Проверьте email: в адресе ошибка";
-    if (i.name === "phone" && !/^\d{10,15}$/.test(i.value.replace(/\D/g, ""))) return "Укажите номер полностью, например +7 701 123 45 67";
+    if (i.dataset.masks) { const t = telError(i); if (t) return t; }
     if (i.autocomplete === "new-password" && i.value.length < 8) return "Пароль должен быть не короче 8 символов";
     return s.valid ? "" : i.validationMessage;
   };
@@ -527,18 +528,66 @@ for (const f of document.querySelectorAll(".auth form")) {
   f.addEventListener("submit", (e) => { const bad = all.filter((i) => { const t = why(i); say(i, t); return t; }); if (bad.length) { e.preventDefault(); bad[0].focus(); } });
   for (const i of all) i.addEventListener("input", () => { if (i.getAttribute("aria-invalid")) say(i, i.type === "checkbox" ? why(i) : ""); });
 }
-const tel = document.querySelector(".auth input[type=tel]");
-// Теріп жатқанда тек +7 не 8-ден басталса пішімдейміз. Кодсыз 701… нөмірін адам өрістен шыққанда ғана толықтырамыз, әйтпесе қате нөмір шығады.
-const phone = (done) => {
-  let d = tel.value.replace(/\D/g, ""); const plus = tel.value.trim()[0] === "+";
-  if (!plus && done && d.length === 10 && d[0] === "7") d = "7" + d;
-  else if (!plus && d[0] === "8") d = "7" + d.slice(1);
-  else if (!plus && !(done && d.length === 11 && d[0] === "7")) return;
-  if (d[0] !== "7" || d.length > 11) return;
-  tel.value = ["+7", d.slice(1, 4), d.slice(4, 7), d.slice(7, 9), d.slice(9, 11)].filter(Boolean).join(" ");
+// Нөмір өрісі: ел коды IP бойынша қойылады, теріп жатқанда пішімделеді. Меңзер орнынан секірмейді, қойылған (paste) нөмір де түзеледі.
+for (const tel of document.querySelectorAll("input[data-tel]")) {
+  const masks = JSON.parse(tel.dataset.masks), dial = tel.dataset.tel, digits = (v) => v.replace(/\D/g, "");
+  const norm = (v, whole) => {
+    const plus = v.trim()[0] === "+"; let d = digits(v);
+    if (!plus && d.startsWith("00")) return d.slice(2);
+    if (plus || !d) {
+      // +7-ден кейін адам ескі әдетпен 8 не қайтадан 7 тереді.
+      if (/^78[79]/.test(d)) d = "7" + d.slice(2);
+      if (/^77(70|74|72|73|79)/.test(d)) d = "7" + d.slice(2);
+      return /^8[79]\d{9}$/.test(d) ? "7" + d.slice(1) : d;
+    }
+    if (/^8[79]\d{9}$/.test(d)) return "7" + d.slice(1);
+    if (dial === "7") return d[0] === "8" || (whole && d.length === 11 && d[0] === "7") ? "7" + d.slice(1) : d.length > 10 && masks.some(([c]) => d.startsWith(c)) ? d : "7" + d;
+    return d.startsWith(dial) || d.length > 10 ? d : dial + d;
+  };
+  const show = (d) => {
+    const m = masks.find(([c]) => d.startsWith(c));
+    // Артық цифр үнсіз жоғалмайды: жіберер алдында нөмірін қайта қарауды сұраймыз.
+    tel.dataset.over = m && d.length > m[0].length + m[1].replace(/ /g, "").length ? "1" : "";
+    if (!m) return d ? `+${d.slice(0, 15)}` : "";
+    let i = m[0].length, out = `+${m[0]}`, gap = " ";
+    for (const c of m[1]) { if (i >= d.length) break; if (c === " ") gap = " "; else { out += gap + d[i++]; gap = ""; } }
+    return out;
+  };
+  const put = (whole) => {
+    const v = tel.value, end = tel.selectionStart ?? v.length, after = digits(v.slice(end)).length, next = show(norm(v, whole));
+    if (next === v) return;
+    tel.value = next;
+    // Меңзердің оң жағындағы цифр саны өзгермейді.
+    let p = next.length; for (let n = after; n > 0 && p > 0; p--) if (/\d/.test(next[p - 1])) n--;
+    if (document.activeElement === tel) tel.setSelectionRange(p, p);
+  };
+  tel.addEventListener("input", (e) => {
+    // «+» енді ғана терілді не бәрі өшірілді: адам басқа елдің кодын жазбақ.
+    if (/^\s*\+?\s*$/.test(tel.value)) return;
+    put(!/^(insertText|delete)/.test(e.inputType ?? ""));
+  });
+  tel.addEventListener("focus", () => { if (!tel.value) { tel.value = `+${dial} `; setTimeout(() => { if (document.activeElement === tel) tel.setSelectionRange(tel.value.length, tel.value.length); }); } });
+  tel.addEventListener("blur", () => { if (digits(tel.value) === dial || !digits(tel.value)) tel.value = ""; else { const over = tel.dataset.over; put(true); tel.dataset.over = over || tel.dataset.over; } });
+  if (tel.value) put(true);
+}
+/** Нөмірде не кем екенін айтады; дұрыс болса, бос жол. */
+const telError = (i) => {
+  if (i.dataset.over) { i.dataset.over = ""; return "Проверьте номер: набрана лишняя цифра"; }
+  const d = i.value.replace(/\D/g, ""), m = JSON.parse(i.dataset.masks).find(([c]) => d.startsWith(c)); if (!m) return d.length >= 10 && d.length <= 15 ? "" : "Укажите номер вместе с кодом страны";
+  const n = m[0].length + m[1].replace(/ /g, "").length - d.length;
+  return n > 0 ? `В номере не хватает ${n === 1 ? "одной цифры" : `цифр: ${n}`}` : n < 0 ? "В номере лишние цифры" : m[0] === "7" && !/^7[3-79]/.test(d) ? "Проверьте номер: такого кода нет" : "";
 };
-tel?.addEventListener("input", (e) => { if (tel.selectionStart === tel.value.length && e.inputType !== "deleteContentBackward") phone(false); });
-tel?.addEventListener("change", () => phone(true));
+// Растау коды: 6 цифр терілсе не қойылса, өзі жіберіледі. Қайта жіберуге дейінгі уақыт саналады.
+const codeForm = () => {
+  const f = document.querySelector("[data-code]");
+  if (f && !f.dataset.on) { f.dataset.on = "1"; const i = f.elements.code; i.addEventListener("input", () => { const d = i.value.replace(/\D/g, "").slice(0, 6); if (i.value !== d) i.value = d; if (d.length === 6 && !f.dataset.sent) { f.dataset.sent = "1"; f.requestSubmit(); } }); if (matchMedia("(hover:hover)").matches || !i.value) i.focus({ preventScroll: true }); }
+  for (const b of document.querySelectorAll("[data-wait]:not([data-on])")) {
+    b.dataset.on = "1"; const text = b.textContent, until = Date.now() + Number(b.dataset.wait) * 1000;
+    const tick = () => { const n = Math.ceil((until - Date.now()) / 1000); b.disabled = n > 0; b.textContent = n > 0 ? `${b.dataset.text} ${n} с` : text; if (n > 0 && b.isConnected) setTimeout(tick, 500); };
+    tick();
+  }
+};
+codeForm(); document.addEventListener("live:swap", codeForm);
 if (matchMedia("(min-width:861px) and (hover:hover)").matches) [...document.querySelectorAll(".auth input:not([type=hidden],[type=checkbox])")].find((i) => !i.value)?.focus();
 
 // GitHub күйі бөлек жүктеледі: GitHub баяу жауап берсе де, файлдар беті бірден ашылады.
