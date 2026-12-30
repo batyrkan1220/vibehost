@@ -3,7 +3,6 @@ import { timingSafeEqual } from "node:crypto";
 import { config } from "./config.js";
 import { audit, one, q } from "./db.js";
 import { token, UserError } from "./util.js";
-import { tryCode } from "./verify.js";
 import { ApiError, call, human, type Keys, syncTemplates, tellAdmins, waKeys, waRules } from "./waba.js";
 
 const log = (e: unknown) => console.error("WhatsApp:", (e as Error).message);
@@ -27,7 +26,6 @@ const STOP = /^\s*(стоп|stop|тоқта|тоқтат|отписаться|un
 const mark = async (ids: string[], status: string, error: string) => {
   if (status !== "failed" && !RANK[status]) return;
   const lower = Object.keys(RANK).filter((s) => status === "failed" || RANK[s]! < RANK[status]!), why = status === "failed" ? error.trim().slice(0, 300) || "Не доставлено" : "";
-  if (status === "failed") for (const r of await q<{ user_id: string }>("update wa_codes set error = $2 where mid = any($1) and used_at is null returning user_id", [ids, why])) await q("select pg_notify('live', $1)", [`${r.user_id}::`]);
   await q("update wa_messages set status = $2, error = $4, updated_at = now() where wamid = any($1) and status = any($3)", [ids, status, lower, why]);
   if ((await q("update wa_log set status = $2, error = $4 where mid = any($1) and dir = 'out' and status = any($3) returning id", [ids, status, lower, why])).length) await tellAdmins();
 };
@@ -39,20 +37,14 @@ async function inbound(k: Keys, m: In): Promise<void> {
   // Бір хабар қайталанып келуі мүмкін.
   const row = await one<{ id: string }>("insert into wa_log (phone, dir, kind, body, mid, quote) values ($1, 'in', $2, $3, $4, $5) on conflict (mid) do nothing returning id", [from, m.kind, text, m.id, quote]);
   if (!row) return;
-  // Растау хабарына сервер өзі жауап береді, сондықтан ол админге «оқылмаған» болып шықпайды.
-  const proof = m.kind === "text" ? await tryCode(from, text) : null, fresh = proof ? 0 : 1;
-  await q("insert into wa_chats (phone, name, last_in, unread) values ($1, $2, now(), $3) on conflict (phone) do update set last_in = now(), last_at = now(), unread = wa_chats.unread + $3, name = case when $2 = '' then wa_chats.name else $2 end", [from, m.name.slice(0, 80), fresh]);
+  await q("insert into wa_chats (phone, name, last_in, unread) values ($1, $2, now(), 1) on conflict (phone) do update set last_in = now(), last_at = now(), unread = wa_chats.unread + 1, name = case when $2 = '' then wa_chats.name else $2 end", [from, m.name.slice(0, 80)]);
   const u = await one<{ id: string }>("select id from users where phone = $1 order by id desc limit 1", [from]);
-  if (u && !proof) await audit(u.id, "написал в WhatsApp", text.slice(0, 200) || KIND[m.kind] || "файл");
+  if (u) await audit(u.id, "написал в WhatsApp", text.slice(0, 200) || KIND[m.kind] || "файл");
   const stop = m.kind === "text" && STOP.test(text), start = m.kind === "text" && START.test(text);
   if (stop) { await q("insert into wa_stops (phone) values ($1) on conflict do nothing", [from]); await q("update wa_messages set status = 'failed', error = 'Клиент отписался' where phone = $1 and status = 'queued'", [from]); }
   if (start) await q("delete from wa_stops where phone = $1", [from]);
   await tellAdmins();
   if (m.url) void grab(k, row.id, m.url, m.type ?? "", m.fileName ?? "").catch(log);
-  if (proof) {
-    const link = proof.video && `${config.origin}/assets/${proof.video}`;
-    return void say(k, from, { kind: "auto", body: `${link ? "[Видеоинструкция]\n" : ""}${proof.text}`, payload: link ? { type: "video", url: link, caption: proof.text } : { type: "text", text: proof.text }, by: null }).catch(log);
-  }
   const r = waRules();
   let answer = stop ? "Хорошо, больше не будем писать. Чтобы вернуть сообщения, напишите «Старт»." : start ? "Готово, сообщения снова включены." : "";
   // Автожауап 12 сағатта бір рет және админ сөйлесіп жатқанда кірмейді.
@@ -149,7 +141,7 @@ export const KIND: Record<string, string> = { text: "", template: "Шаблон"
 export const VIEWS: Record<string, [string, string]> = { "": ["Все", "true"], unread: ["Непрочитанные", "c.unread > 0"], wait: ["Без ответа", "l.dir = 'in'"] };
 export interface Row { phone: string; name: string; user_id: string | null; at: Date | null; unread: number; dir: string | null; kind: string | null; body: string | null; status: string | null }
 export interface Msg { id: string; dir: "in" | "out"; kind: string; body: string; file: string | null; fname: string | null; ftype: string | null; status: string; error: string; at: Date; who: string | null; qdir: string | null; qkind: string | null; qbody: string | null; mid: string | null }
-export interface Person { id: string; name: string; email: string; ok: boolean; sure: boolean; claude: Date | null; site: string | null }
+export interface Person { id: string; name: string; email: string; ok: boolean; claude: Date | null; site: string | null }
 export interface Thread { phone: string; name: string; person: Person | null; stopped: boolean; lastIn: Date | null; free: boolean; unread: number; msgs: Msg[]; more: boolean }
 /** Іздегенде әлі сөйлеспеген клиенттер де шығады. Автожауап адамға берілген жауап емес: тізімде клиенттің өз сөзі көрінеді. */
 export const chats = (view: string, search: string) => q<Row>(`select b.phone, coalesce(u.name, nullif(c.name, ''), '+' || b.phone) as name, u.id as user_id, c.last_at as at, coalesce(c.unread, 0) as unread, l.dir, l.kind, left(l.body, 140) as body, l.status
@@ -161,7 +153,7 @@ export async function thread(to: string, size: number): Promise<Thread> {
   const phone = phoneOf(to);
   const [c, person, stop, rows] = await Promise.all([
     one<{ name: string; last_in: Date | null; unread: number }>("select name, last_in, unread from wa_chats where phone = $1", [phone]),
-    one<Person>(`select u.id, u.name, u.email, u.wa_ok_at is not null as ok, u.phone_ok_at is not null as sure, (select min(created_at) from audit where user_id = u.id and action = 'Claude подключён') as claude,
+    one<Person>(`select u.id, u.name, u.email, u.wa_ok_at is not null as ok, (select min(created_at) from audit where user_id = u.id and action = 'Claude подключён') as claude,
       (select slug from projects where user_id = u.id and active_version_id is not null order by id desc limit 1) as site from users u where u.phone = $1 and not u.system order by u.id desc limit 1`, [phone]),
     one("select 1 from wa_stops where phone = $1", [phone]),
     q<Msg>(`select m.id, m.dir, m.kind, m.body, m.file, f.name as fname, f.type as ftype, m.status, m.error, m.at, m.mid, w.name as who, r.dir as qdir, r.kind as qkind, left(r.body, 120) as qbody

@@ -17,8 +17,6 @@ export interface User {
   email: string;
   name: string;
   phone: string;
-  /** Нөмірді WhatsApp арқылы растаған сәт. */
-  phone_ok_at: Date | null;
   password_hash: string;
   is_admin: boolean;
   compute_mb: number;
@@ -67,7 +65,6 @@ export async function createUser(input: { email: string; name: string; phone: st
   if (!name || name.length > 80) throw new UserError("Укажите имя");
   const phone = normPhone(input.phone);
   validatePassword(input.password);
-  if (await one("select 1 from users where phone = $1 and phone_ok_at is not null", [phone])) throw new UserError("Этот номер уже подтверждён в другом аккаунте. Войдите в него или укажите другой номер");
   const user = await one<User>(
     `insert into users (email, name, phone, password_hash, trial_ends_at, compute_mb, source, device, last_seen_at)
      values ($1,$2,$3,$4, now() + make_interval(days => $5), $6, $7, $8, now()) on conflict (email) do nothing returning *`,

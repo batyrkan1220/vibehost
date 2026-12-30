@@ -4,8 +4,6 @@ import { config } from "./config.js";
 import { COLORS, EVENTS, MAX_ITEMS, type Item, type Lang, type TplId, type Values } from "./templates.js";
 import { sayIn } from "./say.js";
 import type { User } from "./users.js";
-import type { Ask, Sent } from "./verify.js";
-import { pretty } from "./phones.js";
 import { claudeMark, html, telAttrs, wa } from "./views.js";
 
 type H = ReturnType<typeof html>;
@@ -20,26 +18,6 @@ const NAMES: Record<TplId, Record<Lang, [string, string]>> = {
 export const tplName = (id: TplId, l: Lang) => NAMES[id][l][0];
 /** Нөмір админде жазылмаса, батырма шықпайды. */
 export const helpLine = (u: User, l: Lang, at: string) => { const t = sayIn(l); return config.whatsapp ? html`<p class="helpme"><span>${t("Түсінбей қалдыңыз ба? Көмектесеміз.", "Что-то непонятно? Поможем.")}</span><a class="btn line" href="${wa(`${t("Сәлеметсіз бе! Көмек керек", "Здравствуйте! Нужна помощь")}: ${at}. ${u.email}`)}" target="_blank" rel="noopener">${t("WhatsApp-қа жазу", "Написать в WhatsApp")}</a></p>` : html`<p class="helpme"><span>${t("Түсінбей қалдыңыз ба?", "Что-то непонятно?")} <a href="/faq#claude">${t("Сұрақтар мен жауаптар", "Вопросы и ответы")}</a></span></p>`; };
-
-/* ---------- Нөмірді растау ---------- */
-export const verifyPage = (u: User, l: Lang, o: { ask: Ask | null; code: boolean; sent: Sent | null; next: string; error: string; country: string }) => {
-  const t = sayIn(l), { ask, next } = o, [box, path] = ask?.qr.split("|") ?? [], hidden = html`<input type="hidden" name="next" value="${next}">`, err = o.error && html`<p class="flash err" role="alert">${o.error}</p>`;
-  const phone = html`<details class="vf-p"${/^(Укажите|Этот) номер/.test(o.error) ? html` open` : ""}><summary>${t("Нөмірді өзгерту", "Изменить номер")}</summary><form method="post" action="/verify/phone" class="inline">${hidden}<label>${t("WhatsApp бар телефон", "Телефон с WhatsApp")}<input name="phone" required ${telAttrs(o.country)} value="${pretty(u.phone)}"></label><button class="btn line">${t("Сақтау", "Сохранить")}</button></form></details>`;
-  const later = html`<form method="post" action="/verify/later">${hidden}<button class="link">${t("Кейін растаймын", "Подтвержу позже")}</button></form>`;
-  const chat = ask && html`<div class="vf-b"><div class="vf-q"><svg viewBox="${box}" role="img" aria-label="${t("WhatsApp-ты ашатын QR код", "QR-код, который открывает WhatsApp")}"><path d="${path}"/></svg><p>${t("Телефон камерасын туралаңыз", "Наведите камеру телефона")}</p></div>
-<ol><li>${t("WhatsApp ашылады, хабар жазылып тұрады.", "Откроется WhatsApp, сообщение уже написано.")}</li><li>${t("«Жіберу» белгісін басыңыз.", "Нажмите «Отправить».")}</li><li>${t("Осы бетке қайтыңыз, ол өзі жаңарады.", "Вернитесь сюда, страница обновится сама.")}</li></ol></div>
-<p class="vf-a"><a class="btn big" href="${ask.link}" target="_blank" rel="noopener">${t("WhatsApp ашу", "Открыть WhatsApp")}</a></p>`;
-  const head = (title: string) => html`<div class="go-h"><h1>${title}</h1></div>`;
-  if (!ask) return html`<div class="go vf" lang="${l}" data-part="vf">${head(t("Нөмір расталды", "Номер подтверждён"))}<p>${pretty(u.phone)}</p><p class="vf-a"><a class="btn big" href="${next}">${t("Жалғастыру", "Продолжить")}</a></p></div>`;
-  if (!o.code) return html`<div class="go vf" lang="${l}" data-part="vf">${head(t("Нөміріңізді растаңыз", "Подтвердите номер"))}${err}<p>${t("Бізге WhatsApp-тан дайын хабарды жіберіңіз. Код терудің қажеті жоқ, жауап ретінде видео нұсқаулық келеді.", "Отправьте нам готовое сообщение в WhatsApp. Вводить код не нужно, в ответ придёт видеоинструкция.")}</p>${chat}
-<p class="vf-n"><small>${t(`Аккаунтта ${pretty(u.phone)} көрсетілген. Басқа нөмірден жіберсеңіз, аккаунтқа сол жазылады.`, `В аккаунте указан ${pretty(u.phone)}. Если отправите с другого номера, в аккаунт запишется он.`)}</small></p>${later}</div>`;
-  const s = o.sent;
-  return html`<div class="go vf" lang="${l}" data-part="vf">${head(s && !s.failed ? t("Кодты енгізіңіз", "Введите код") : t("Нөміріңізді растаңыз", "Подтвердите номер"))}${err}
-${s?.ours ? (o.error ? "" : html`<p class="flash err" role="alert">${t("Код қазір жіберілмей тұр. Нөмірді төмендегі хабармен растаңыз, бұл бірден істейді.", "Код сейчас не отправляется. Подтвердите номер сообщением ниже, это сработает сразу.")}</p>`) : s?.failed ? html`<p class="flash err" role="alert">${t(`Код ${pretty(u.phone)} нөміріне жетпеді. WhatsApp осы нөмірде бар ма, тексеріңіз.`, `Код не дошёл на ${pretty(u.phone)}. Проверьте, есть ли на этом номере WhatsApp.`)}</p>` : html`<p>${s ? t(`WhatsApp-қа 6 цифр жібердік: ${pretty(u.phone)}. Код 10 минут жарайды.`, `Отправили 6 цифр в WhatsApp на ${pretty(u.phone)}. Код действует 10 минут.`) : t(`${pretty(u.phone)} нөміріне WhatsApp-пен 6 цифр жібереміз.`, `Отправим 6 цифр в WhatsApp на ${pretty(u.phone)}.`)}</p>`}
-${s && !s.failed && html`<form method="post" action="/verify/code" class="vf-c" data-code>${hidden}<label>${t("WhatsApp-тан келген код", "Код из WhatsApp")}<input name="code" required inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" placeholder="000000"${o.error ? html` aria-invalid="true"` : ""}></label><button class="btn big">${t("Растау", "Подтвердить")}</button></form>`}
-<form method="post" action="/verify/send" class="vf-s">${hidden}<button class="${s && !s.failed ? "link" : "btn big"}"${s?.wait && !s.failed ? html` data-wait="${s.wait}" data-text="${t("Жаңа код:", "Новый код через")}"` : ""}>${s ? t("Кодты қайта жіберу", "Отправить код ещё раз") : t("Код алу", "Получить код")}</button></form>${phone}
-<details class="vf-m"${s?.ours ? html` open` : ""}><summary>${t("Код келмеді ме? Хабар жіберіп растаңыз", "Код не пришёл? Подтвердите сообщением")}</summary>${chat}</details>${later}</div>`;
-};
 
 /* ---------- Форма ---------- */
 const COLOR_NAMES: Record<string, [string, string]> = { black: ["Қара", "Чёрный"], green: ["Жасыл", "Зелёный"], blue: ["Көк", "Синий"], wine: ["Шие түсті", "Вишнёвый"], orange: ["Қызғылт сары", "Оранжевый"] };

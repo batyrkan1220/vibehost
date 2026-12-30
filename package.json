@@ -21,7 +21,6 @@
     "fflate": "^0.8.4",
     "ip3country": "5.0.0",
     "pg": "^8.23.1",
-    "qrcode-generator": "2.0.4",
     "tar-stream": "^3.3.0",
     "zod": "^4.6.7"
   },

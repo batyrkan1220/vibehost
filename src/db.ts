@@ -377,6 +377,8 @@ const migrations: string[] = [
    create unique index users_wa_code on users (wa_code) where wa_code is not null;
    create table wa_codes (id bigint generated always as identity primary key, user_id bigint not null references users on delete cascade, phone text not null, hash text not null, mid text unique, tries int not null default 0, error text not null default '', used_at timestamptz, at timestamptz not null default now());
    create index on wa_codes (user_id, id); create index on wa_codes (at);`,
+  // Нөмірді растау алынды.
+  `drop table wa_codes; drop index users_phone_ok, users_wa_code; alter table users drop phone_ok_at, drop wa_code, drop wa_code_at;`,
 ];
 
 export async function migrate(): Promise<void> {

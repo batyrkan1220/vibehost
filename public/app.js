@@ -163,8 +163,7 @@ const live = (() => {
       for (const el of now) {
         const k = el.dataset.part, html = next.get(k);
         if (seen.get(k) === html) continue;
-        const on = document.activeElement;
-        if (el.querySelector(":popover-open") || (el.contains(on) && typing() && !(on.name === "code" && !on.value))) { dirty = true; continue; }
+        if (el.querySelector(":popover-open") || el.contains(document.activeElement) && typing()) { dirty = true; continue; }
         swap(el, html); seen.set(k, html);
       }
       document.dispatchEvent(new Event("live:swap"));
@@ -577,17 +576,6 @@ const telError = (i) => {
   const n = m[0].length + m[1].replace(/ /g, "").length - d.length;
   return n > 0 ? `В номере не хватает ${n === 1 ? "одной цифры" : `цифр: ${n}`}` : n < 0 ? "В номере лишние цифры" : m[0] === "7" && !/^7[3-79]/.test(d) ? "Проверьте номер: такого кода нет" : "";
 };
-// Растау коды: 6 цифр терілсе не қойылса, өзі жіберіледі. Қайта жіберуге дейінгі уақыт саналады.
-const codeForm = () => {
-  const f = document.querySelector("[data-code]");
-  if (f && !f.dataset.on) { f.dataset.on = "1"; const i = f.elements.code; i.addEventListener("input", () => { const d = i.value.replace(/\D/g, "").slice(0, 6); if (i.value !== d) i.value = d; if (d.length === 6 && !f.dataset.sent) { f.dataset.sent = "1"; f.requestSubmit(); } }); if (matchMedia("(hover:hover)").matches || !i.value) i.focus({ preventScroll: true }); }
-  for (const b of document.querySelectorAll("[data-wait]:not([data-on])")) {
-    b.dataset.on = "1"; const text = b.textContent, until = Date.now() + Number(b.dataset.wait) * 1000;
-    const tick = () => { const n = Math.ceil((until - Date.now()) / 1000); b.disabled = n > 0; b.textContent = n > 0 ? `${b.dataset.text} ${n} с` : text; if (n > 0 && b.isConnected) setTimeout(tick, 500); };
-    tick();
-  }
-};
-codeForm(); document.addEventListener("live:swap", codeForm);
 if (matchMedia("(min-width:861px) and (hover:hover)").matches) [...document.querySelectorAll(".auth input:not([type=hidden],[type=checkbox])")].find((i) => !i.value)?.focus();
 
 // GitHub күйі бөлек жүктеледі: GitHub баяу жауап берсе де, файлдар беті бірден ашылады.

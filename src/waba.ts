@@ -9,7 +9,7 @@ import { UserError } from "./util.js";
 export interface Keys { appId: string; app: string; source: string; secret: string; savedAt: number; hook: string; token: string; until: number }
 export interface Template { id: string; name: string; category: string; status: string; lang: string; type: string; params: number; body: string }
 export interface Rule { on: boolean; tpl: string; hours: number }
-export interface Rules { on: boolean; from: number; to: number; day: number; gap: number; week: number; auto: boolean; autoText: string; verify: boolean; way: "code" | "chat"; must: boolean; list: Record<string, Rule> }
+export interface Rules { on: boolean; from: number; to: number; day: number; gap: number; week: number; auto: boolean; autoText: string; list: Record<string, Rule> }
 export const VIDEO = "video/instruction-ru.mp4";
 
 /* ---------- Ережелер ---------- */
@@ -50,7 +50,7 @@ export const GROUPS: Record<string, [string, string]> = {
 };
 /** Қазақстанға бір хабардың шамамен бағасы, доллар: Meta + Gupshup. Нақты баға Gupshup әмиянында. */
 export const PRICE: Record<string, number> = { UTILITY: 0.019, AUTHENTICATION: 0.019, MARKETING: 0.0604 * 1.06 + 0.001 };
-const RULES: Rules = { on: false, from: 10, to: 20, day: 200, gap: 24, week: 3, auto: true, autoText: "Здравствуйте! Спасибо за сообщение. Ответим вам здесь в ближайшее время.", verify: true, way: "code", must: false, list: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { on: k === "welcome", tpl: "", hours: v.hours }])) };
+const RULES: Rules = { on: false, from: 10, to: 20, day: 200, gap: 24, week: 3, auto: true, autoText: "Здравствуйте! Спасибо за сообщение. Ответим вам здесь в ближайшее время.", list: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { on: k === "welcome", tpl: "", hours: v.hours }])) };
 
 /** Чаттағы дайын жауаптар. {имя} орнына клиенттің аты қойылады. */
 const QUICK = ["Здравствуйте, {имя}! Чем могу помочь?", "Пришлите, пожалуйста, скриншот: посмотрим, что происходит.", `Инструкция по подключению Claude: ${config.origin}/connect`, "Готово, проверьте, пожалуйста.", "Рады помочь! Если появятся вопросы, пишите сюда."];
@@ -122,15 +122,6 @@ async function send(k: Keys, t: Template, to: string, name: string, more: string
   if (!d.messageId) throw new ApiError("Gupshup не вернул номер сообщения", 400);
   return { mid: String(d.messageId), text: t.body.replace(/\{\{(\d+)\}\}/g, (_, n) => vars[Number(n) - 1] ?? "") };
 }
-/** Растау коды. Мәтінін Meta өзі қояды, код екі рет беріледі: мәтінге және «Көшіру» батырмасына. */
-export const codeTemplate = () => templates.filter((t) => t.category === "AUTHENTICATION" && t.status === "APPROVED").sort((a, b) => Number(b.lang === "ru") - Number(a.lang === "ru"))[0];
-export const codeStatus = () => templates.filter((t) => t.category === "AUTHENTICATION").map((t) => t.status).sort((a, b) => Number(b === "APPROVED") - Number(a === "APPROVED"))[0] ?? "";
-export async function sendCode(phone: string, code: string): Promise<string> {
-  const k = keys, t = codeTemplate(); if (!k || !t) throw new ApiError("Нет одобренного шаблона для кода", 400);
-  const d = await call(k, "/wa/api/v1/template/msg", { channel: "whatsapp", source: k.source, "src.name": k.app, destination: phone, template: JSON.stringify({ id: t.id, params: [code, code] }) });
-  if (!d.messageId) throw new ApiError("Gupshup не вернул номер сообщения", 400);
-  return String(d.messageId);
-}
 /** Жіберілген үлгі чатта да көрінеді: админ адамға не барғанын біледі. */
 const keepSent = async (phone: string, x: { mid: string; text: string }, by: string | null = null) => {
   await q("insert into wa_log (phone, dir, kind, body, mid, status, by_id) values ($1, 'out', 'template', $2, $3, 'sent', $4) on conflict (mid) do nothing", [phone, x.text, x.mid, by]);
@@ -156,7 +147,7 @@ export async function saveWaba(b: Record<string, string>): Promise<void> {
 export async function dropWaba(): Promise<void> { await q("delete from settings where key in ('waba', 'wa_templates')"); await q("update wa_messages set status = 'failed', error = 'Подключение удалено' where status = 'queued'"); keys = null; templates = []; }
 export async function saveRules(b: Record<string, string>): Promise<void> {
   const n = (k: string, name: string, min: number, max: number) => { const x = Number(b[k]); if (!Number.isInteger(x) || x < min || x > max) throw new UserError(`${name}: от ${min} до ${max}`); return x; };
-  const next: Rules = { on: b.on === "1", from: n("from", "Начало рассылки", 0, 23), to: n("to", "Конец рассылки", 1, 24), day: n("day", "Сообщений в сутки", 1, 100_000), gap: n("gap", "Пауза между сообщениями", 1, 720), week: n("week", "Сообщений за неделю", 1, 20), auto: b.auto === "1", autoText: String(b.auto_text ?? "").trim().slice(0, 1000), verify: rules.verify, way: rules.way, must: rules.must, list: {} };
+  const next: Rules = { on: b.on === "1", from: n("from", "Начало рассылки", 0, 23), to: n("to", "Конец рассылки", 1, 24), day: n("day", "Сообщений в сутки", 1, 100_000), gap: n("gap", "Пауза между сообщениями", 1, 720), week: n("week", "Сообщений за неделю", 1, 20), auto: b.auto === "1", autoText: String(b.auto_text ?? "").trim().slice(0, 1000), list: {} };
   if (next.auto && !next.autoText) throw new UserError("Напишите текст автоответа");
   if (next.from >= next.to) throw new UserError("Начало рассылки должно быть раньше конца");
   for (const [id, k] of Object.entries(KINDS)) {
@@ -173,12 +164,6 @@ export async function saveRules(b: Record<string, string>): Promise<void> {
   rules = next;
 }
 
-/** Растауды бөлек қосып-өшіреді, рассылка ережелеріне тимейді. */
-export async function saveOtp(b: Record<string, string>): Promise<void> {
-  const next: Rules = { ...rules, verify: b.verify === "1", way: b.way === "chat" ? "chat" : "code", must: b.verify === "1" && b.must === "1" };
-  await put("wa_rules", JSON.stringify(next)); rules = next;
-}
-
 /* ---------- Кезек ---------- */
 /** Кімге жазуға болады: өзі келісті, «Стоп» демеді, бұғатталмаған. Жиілік шегі нөмір бойынша. */
 const MAY = `not u.system and not u.is_admin and not u.blocked and u.wa_ok_at is not null and not exists (select 1 from wa_stops s where s.phone = u.phone)`;
@@ -188,11 +173,11 @@ const almaty = () => (new Date().getUTCHours() + 5) % 24;
 const awake = () => { const h = almaty(); return h >= rules.from && h < rules.to; };
 const log = (e: unknown) => console.error("WhatsApp:", (e as Error).message);
 
-/** Нұсқаулық бір нөмірге бір-ақ рет барады. Нөмірді растау қосулы болса, 10 минут күтеміз: растаған адам оны чаттан тегінге жуық алады. */
+/** Нұсқаулық бір нөмірге бір-ақ рет барады. */
 export async function welcome(userId: string, phone: string): Promise<void> {
   await q("update users set wa_ok_at = now() where id = $1", [userId]);
   if (!welcomeOn()) return;
-  const r = await one("insert into wa_messages (user_id, kind, phone, template, send_at) select $1, 'welcome', $2, $3, now() + make_interval(mins => $4) where not exists (select 1 from wa_stops where phone = $2) on conflict (phone, kind) do nothing returning id", [userId, phone, rules.list.welcome!.tpl, rules.verify ? 10 : 0]);
+  const r = await one("insert into wa_messages (user_id, kind, phone, template) select $1, 'welcome', $2, $3 where not exists (select 1 from wa_stops where phone = $2) on conflict (phone, kind) do nothing returning id", [userId, phone, rules.list.welcome!.tpl]);
   if (r) void flushWaba().catch(log);
 }
 /** Кабинеттегі қосқыш. «Стоп» деп жазған нөмірді тек нөмір иесінің өзі «Старт» деп қайтара алады. */
