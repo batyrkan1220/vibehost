@@ -12,7 +12,7 @@ const APP = "947d28b8-459b-4dfe-9d4c-0ac8c6c245c9", SECRET = "secret-" + "a".rep
 let tokens = 0, valid = "", fail: { status: number; message: string } | null = null, n = 0;
 const sent: Record<string, any>[] = [];
 const tpl = (id: string, o = {}) => ({ id, elementName: id, category: "UTILITY", status: "APPROVED", languageCode: "ru", templateType: "TEXT", data: "Здравствуйте, {{1}}!", ...o });
-const list = [tpl("t_video", { templateType: "VIDEO" }), tpl("t_text"), tpl("t_date", { data: "{{1}}, до {{2}}" }), tpl("t_wait", { status: "PENDING" }), tpl("t_ad", { category: "MARKETING" }), tpl("t_three", { data: "{{1}} {{2}} {{3}}" })];
+const list = [tpl("t_two", { data: "{{1}} {{2}}" }), tpl("t_video", { templateType: "VIDEO" }), tpl("t_text"), tpl("t_date", { data: "{{1}}, {{2}} до {{3}}" }), tpl("t_wait", { status: "PENDING" }), tpl("t_ad", { category: "MARKETING" }), tpl("t_three", { data: "{{1}} {{2}} {{3}}" })];
 const gup = http.createServer((req, res) => {
   let b = ""; req.on("data", (d) => (b += d)).on("end", () => {
     const say = (s: number, d: unknown) => res.writeHead(s, { "content-type": "application/json" }).end(JSON.stringify(d));
@@ -35,7 +35,7 @@ const event = (type: string, id: string, payload = {}) => ({ version: 2, type: "
 const msg = (id: string, source: string, text: string) => ({ version: 2, type: "message", payload: { id, source, type: "text", payload: { text } } });
 const keys = { app_id: APP, app: "Tapcloud", source: "+1 555 426-3831", secret: SECRET };
 /** Тест күннің кез келген сағатында өтуі керек. */
-const rules = { on: "1", from: "0", to: "24", day: "200", gap: "24", week: "3", h_no_claude: "24", h_no_site: "48", h_trial_end: "48", h_paid_end: "72", on_welcome: "1", tpl_welcome: "t_video" };
+const rules = { on: "1", from: "0", to: "24", day: "200", gap: "24", week: "3", h_no_claude: "24", h_no_site: "48", h_trial_end: "48", h_paid_end: "72", h_ended: "3", on_welcome: "1", tpl_welcome: "t_video" };
 
 before(async () => {
   await q("drop schema public cascade; create schema public"); await migrate();
@@ -62,7 +62,8 @@ test("WhatsApp: кілт тексеріліп, шифрланып сақтала
   await W.loadWaba(); assert.equal((await W.wabaView()).keys?.source, "15554263831");
 });
 test("WhatsApp: ережелер тексеріледі", async () => {
-  for (const bad of [{ tpl_welcome: "" }, { tpl_welcome: "t_wait" }, { tpl_welcome: "t_date" }, { tpl_welcome: "t_three" }, { from: "20", to: "10" }, { day: "0" }]) assert.equal((await post("/admin/wa/rules", { ...rules, ...bad })).status, 400, JSON.stringify(bad));
+  for (const bad of [{ tpl_welcome: "" }, { tpl_welcome: "t_date" }, { tpl_welcome: "t_three" }, { from: "20", to: "10" }, { day: "0" }]) assert.equal((await post("/admin/wa/rules", { ...rules, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await post("/admin/wa/rules", { ...rules, tpl_welcome: "t_wait" })).status, 303); assert.equal(W.welcomeOn(), false, "мақұлданбаған үлгімен белгі көрінбейді");
   assert.equal((await post("/admin/wa/rules", rules)).status, 303); assert.equal(W.wabaOn(), true); await W.loadWaba(); assert.equal(W.wabaOn(), true);
 });
 test("WhatsApp: нұсқаулық келіскенге ғана, бір нөмірге бір рет", async () => {
@@ -98,19 +99,23 @@ test("WhatsApp: автоматты ережелер кімге, қашан, қа
   const add = async (phone: string, o: { h?: number; ok?: boolean; claude?: number; trial?: number } = {}) => (await one<{ id: string }>(`insert into users (email, name, phone, password_hash, trial_ends_at, created_at, wa_ok_at) values ($1, 'Нұр', $1, 'x', now() + make_interval(hours => $2::int), now() - make_interval(hours => $3::int), $4) returning id`, [phone, o.trial ?? 140, o.h ?? 0, o.ok === false ? null : new Date()]))!.id;
   await add("77020000001", { h: 30 }); await q("insert into users (email, name, phone, password_hash, trial_ends_at, created_at, wa_ok_at) select '2', name, phone, 'x', trial_ends_at, created_at, wa_ok_at from users where phone = '77020000001'"); await add("77020000002", { h: 30, ok: false }); await add("77020000003", { h: 5 }); await add("77020000004", { h: 500 });
   const c = await add("77020000005", { h: 90 }); await q("insert into audit (user_id, action, created_at) values ($1, 'Claude подключён', now() - interval '50 hours')", [c]);
-  await add("77020000006", { h: 10, trial: 20 });
-  await post("/admin/wa/rules", { ...rules, on_no_claude: "1", tpl_no_claude: "t_text", on_no_site: "1", tpl_no_site: "t_text", on_trial_end: "1", tpl_trial_end: "t_date" });
-  const all = async () => (await q<{ x: string }>("select phone || ' ' || kind as x from wa_messages order by 1")).map((r) => r.x);
+  const live = async (id: string, slug: string) => { const p = (await one<{ id: string }>("insert into projects (user_id, slug, title) values ($1,$2,$2) returning id", [id, slug]))!.id; const v = (await one<{ id: string }>("insert into versions (project_id, number) values ($1, 1) returning id", [p]))!.id; await q("update projects set active_version_id = $1 where id = $2", [v, p]); };
+  await live(await add("77020000006", { h: 10, trial: 20 }), "aigerim"); await add("77020000007", { h: 10, trial: 20 });
+  await live(await add("77020000008", { h: 170, trial: -5 }), "toqtady"); await live(await add("77020000009", { h: 900, trial: -500 }), "eski");
+  const paid = await add("77020000010", { h: 900, trial: -500 }); await q("update users set plan = 'start', paid_until = now() + interval '30 days' where id = $1", [paid]); await q("insert into payments (user_id, months, amount_kzt, paid_until, plan) values ($1, 1, 1, now() + interval '30 days', 'start')", [paid]);
+  await post("/admin/wa/rules", { ...rules, on_no_claude: "1", tpl_no_claude: "t_text", on_no_site: "1", tpl_no_site: "t_text", on_trial_end: "1", tpl_trial_end: "t_date", on_ended: "1", tpl_ended: "t_two", on_paid_ok: "1", tpl_paid_ok: "t_two" });
+  const all = async () => (await q<{ x: string }>("select phone || ' ' || split_part(kind, ':', 1) as x from wa_messages order by 1")).map((r) => r.x);
   await W.applyRules(); await W.applyRules();
-  assert.deepEqual(await all(), ["77020000001 no_claude", "77020000005 no_site", "77020000006 trial_end"]);
-  await W.flushWaba(); assert.equal(sent.length, 3); assert.match(sent.find((x) => x.destination === "77020000006")!.template.params[1], /^\d\d\.\d\d\.\d{4}$/);
+  assert.deepEqual(await all(), ["77020000001 no_claude", "77020000005 no_site", "77020000006 trial_end", "77020000008 ended", "77020000010 paid_ok"]);
+  await W.flushWaba(); assert.equal(sent.length, 5);
+  const vars = (p: string) => sent.find((x) => x.destination === p)!.template.params; assert.equal(vars("77020000006")[1], "https://aigerim.sites.test"); assert.match(vars("77020000006")[2], /^\d\d\.\d\d\.\d{4}$/); assert.deepEqual(vars("77020000008"), ["Нұр", "https://toqtady.sites.test"]); assert.match(vars("77020000010")[1], /^\d\d\.\d\d\.\d{4}$/);
   // Екінші себеп пайда болса да, үзіліс бітпейінше жазбаймыз.
-  await q("update users set trial_ends_at = now() + interval '10 hours' where phone = '77020000001'"); await W.applyRules(); assert.equal((await all()).length, 3);
-  await q("update wa_messages set created_at = now() - interval '25 hours'"); await W.applyRules(); assert.equal((await all()).length, 4);
+  const soon = (await one<{ id: string }>("update users set trial_ends_at = now() + interval '10 hours' where phone = '77020000001' and email = '2' returning id"))!.id; await live(soon, "eki"); await W.applyRules(); assert.equal((await all()).filter((x) => /trial_end/.test(x)).length, 1);
+  await q("update wa_messages set created_at = now() - interval '25 hours'"); await W.applyRules(); assert.equal((await all()).filter((x) => /trial_end/.test(x)).length, 2);
 });
 test("WhatsApp: түнде рассылка күтеді, нұсқаулық кетеді; тәуліктік шек", async () => {
   const h = (new Date().getUTCHours() + 5) % 24, from = h < 12 ? h + 2 : 0; sent.length = 0;
-  await post("/admin/wa/rules", { ...rules, from: String(from), to: String(from + 1) });
+  await post("/admin/wa/rules", { ...rules, from: String(from), to: String(from + 1), on_paid_ok: "" });
   await W.flushWaba(); assert.equal(sent.length, 0); await signup("77030000001"); await wait(() => sent.length === 1);
   await post("/admin/wa/rules", { ...rules, day: "1" }); await signup("77030000002"); await new Promise((r) => setTimeout(r, 200)); assert.equal(await status("77030000002"), "queued");
   await post("/admin/wa/rules", rules); await W.flushWaba(); assert.equal(await status("77030000002"), "sent");

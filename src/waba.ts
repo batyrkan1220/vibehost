@@ -3,7 +3,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { config } from "./config.js";
 import { audit, one, q } from "./db.js";
 import { open, seal } from "./secrets.js";
-import { fmtDate, UserError } from "./util.js";
+import { UserError } from "./util.js";
 
 /** hook: Gupshup хабарға қол қоймайды, сондықтан адрестің өзі құпия болады. */
 interface Keys { appId: string; app: string; source: string; secret: string; savedAt: number; hook: string; token: string; until: number }
@@ -17,19 +17,28 @@ const CLAUDE = "select min(created_at) from audit where user_id = u.id and actio
 const LIVE = "exists (select 1 from projects p where p.user_id = u.id and p.active_version_id is not null)";
 /** Ереже кеш қосылса да, ескі клиенттерге жаппай кетпейді: тек соңғы үш күнде уақыты келгендер. */
 const due = (from: string) => `(${from}) between now() - make_interval(hours => $1::int + 72) and now() - make_interval(hours => $1::int)`;
-interface Kind { name: string; when: string; unit: string; hours: number; max: number; where: string; key: string; until?: string; text: string; tpl: string; video?: boolean; link: [string, string] }
-const hi = "Здравствуйте, {{1}}!";
+const DAY = (col: string) => `to_char(u.${col} at time zone 'Asia/Almaty', 'DD.MM.YYYY')`;
+/** Клиенттің сайты: алдымен жарияланғаны, сосын соңғысы. */
+const SITE = `(select 'https://' || p.slug || '.${config.sitesDomain}' from projects p where p.user_id = u.id order by (p.active_version_id is not null) desc, p.id desc limit 1)`;
+const ANY = "exists (select 1 from projects p where p.user_id = u.id)";
+/** vars: үлгідегі {{2}}, {{3}} орнына баратын SQL және мысалы. {{1}} әрқашан аты. now: адамның өз әрекетіне жауап, үзіліс шегі қолданылмайды. */
+interface Kind { name: string; when: string; hours: number; max: number; where: string; key: string; vars: [string, string][]; now?: boolean; text: string; tpl: string; video?: boolean; link: [string, string] }
+const hi = "Здравствуйте, {{1}}!", site = "https://primer.tapcloud.dev", date = "15.01.2027";
 export const KINDS: Record<string, Kind> = {
-  welcome: { name: "Инструкция после регистрации", when: "Сразу после регистрации, в любое время суток", unit: "", hours: 0, max: 0, where: "", key: "'welcome'", tpl: "tapcloud_instruction", video: true, link: ["Открыть инструкцию", "/connect"],
+  welcome: { name: "Инструкция после регистрации", when: "Сразу после регистрации, в любое время суток", hours: 0, max: 0, where: "", key: "'welcome'", vars: [], tpl: "tapcloud_instruction", video: true, link: ["Открыть инструкцию", "/connect"],
     text: `${hi} Ваш аккаунт на tapcloud.dev создан.\n\nОстался один шаг: подключите плагин ${config.brand} в Claude. В видео показано, как это сделать.\n\nЕсли что-то не получается, ответьте на это сообщение.` },
-  no_claude: { name: "Не подключил Claude", when: "Прошло часов после регистрации", unit: "ч", hours: 24, max: 168, where: `(${CLAUDE}) is null and not ${LIVE} and ${due("u.created_at")}`, key: "'no_claude'", tpl: "tapcloud_no_claude", link: ["Подключить Claude", "/connect"],
+  no_claude: { name: "Не подключил Claude", when: "Прошло часов после регистрации", hours: 24, max: 168, where: `(${CLAUDE}) is null and not ${LIVE} and ${due("u.created_at")}`, key: "'no_claude'", vars: [], tpl: "tapcloud_no_claude", link: ["Подключить Claude", "/connect"],
     text: `${hi} Ваш аккаунт на tapcloud.dev готов, но Claude к нему ещё не подключён. Подключение занимает около минуты.\n\nЕсли нужна помощь, ответьте на это сообщение.` },
-  no_site: { name: "Подключил Claude, но сайта нет", when: "Прошло часов после подключения Claude", unit: "ч", hours: 48, max: 168, where: `not ${LIVE} and ${due(CLAUDE)}`, key: "'no_site'", tpl: "tapcloud_no_site", link: ["Открыть кабинет", "/start"],
-    text: `${hi} Claude подключён к вашему аккаунту на tapcloud.dev, но сайт ещё не опубликован. Напишите в Claude, какой сайт вам нужен, и попросите опубликовать его на ${config.brand}.\n\nЕсли что-то не получилось, ответьте на это сообщение.` },
-  trial_end: { name: "Пробный период заканчивается", when: "Осталось часов до конца", unit: "ч", hours: 48, max: 144, where: "u.plan = 'trial' and u.trial_ends_at between now() and now() + make_interval(hours => $1::int)", key: "'trial_end'", until: "trial_ends_at", tpl: "tapcloud_trial_end", link: ["Открыть тариф", "/plan"],
-    text: `${hi} Пробный период вашего аккаунта на tapcloud.dev закончится {{2}}. После этой даты сайты остановятся, файлы сохранятся.\n\nПродлить можно в кабинете.` },
-  paid_end: { name: "Оплаченный срок заканчивается", when: "Осталось часов до конца", unit: "ч", hours: 72, max: 240, where: "u.plan <> 'trial' and u.paid_until between now() and now() + make_interval(hours => $1::int)", key: "'paid_end:' || u.paid_until::date", until: "paid_until", tpl: "tapcloud_paid_end", link: ["Открыть тариф", "/plan"],
-    text: `${hi} Оплаченный срок вашего аккаунта на tapcloud.dev закончится {{2}}. После этой даты сайты остановятся, файлы сохранятся.\n\nПродлить можно в кабинете.` },
+  no_site: { name: "Подключил Claude, но сайта нет", when: "Прошло часов после подключения Claude", hours: 48, max: 168, where: `not ${LIVE} and ${due(CLAUDE)}`, key: "'no_site'", vars: [], tpl: "tapcloud_no_site", link: ["Открыть кабинет", "/start"],
+    text: `${hi} Claude подключён к вашему аккаунту на tapcloud.dev, но сайт ещё не опубликован.\n\nНапишите в Claude, какой сайт вам нужен, и попросите опубликовать его на ${config.brand}. Если что-то не получилось, ответьте на это сообщение.` },
+  trial_end: { name: "Пробный период заканчивается", when: "Осталось часов до конца", hours: 48, max: 144, where: `u.plan = 'trial' and ${LIVE} and u.trial_ends_at between now() and now() + make_interval(hours => $1::int)`, key: "'trial_end'", vars: [[SITE, site], [DAY("trial_ends_at"), date]], tpl: "tapcloud_trial_end", link: ["Выбрать тариф", "/plan"],
+    text: `${hi} Вы создали сайт на tapcloud.dev: {{2}}\n\nПробный период закончится {{3}}. После этой даты сайт перестанет открываться, все файлы сохранятся.\n\nЧтобы сайт продолжил работать, выберите тариф в кабинете.` },
+  paid_end: { name: "Оплаченный тариф заканчивается", when: "Осталось часов до конца", hours: 72, max: 240, where: `u.plan <> 'trial' and ${ANY} and u.paid_until between now() and now() + make_interval(hours => $1::int)`, key: "'paid_end:' || u.paid_until::date", vars: [[SITE, site], [DAY("paid_until"), date]], tpl: "tapcloud_paid_end", link: ["Продлить тариф", "/plan"],
+    text: `${hi} Ваш проект на tapcloud.dev: {{2}}\n\nОплаченный тариф закончится {{3}}. После этой даты проект остановится, все файлы сохранятся.\n\nЧтобы он продолжил работать, продлите тариф в кабинете.` },
+  ended: { name: "Срок закончился, сайт остановлен", when: "Прошло часов после окончания", hours: 3, max: 168, where: `${ANY} and ${due("greatest(u.trial_ends_at, u.paid_until)")}`, key: "'ended:' || greatest(u.trial_ends_at, u.paid_until)::date", vars: [[SITE, site]], tpl: "tapcloud_stopped", link: ["Выбрать тариф", "/plan"],
+    text: `${hi} Срок вашего тарифа на tapcloud.dev закончился, поэтому проект остановлен: {{2}}\n\nВсе файлы сохранены. После оплаты тарифа проект снова заработает по тому же адресу.` },
+  paid_ok: { name: "Оплата получена", when: "Когда вы отметили оплату", hours: 0, max: 0, where: "u.paid_until > now() and exists (select 1 from payments y where y.user_id = u.id and y.plan <> 'extra' and y.created_at > now() - interval '1 day') and $1::int = 0", key: "'paid_ok:' || u.paid_until::date", vars: [[DAY("paid_until"), date]], now: true, tpl: "tapcloud_payment_received", link: ["Открыть кабинет", "/dashboard"],
+    text: `${hi} Мы получили вашу оплату. Тариф на tapcloud.dev действует до {{2}}, все ваши проекты работают.\n\nСпасибо! Если появятся вопросы, ответьте на это сообщение.` },
 };
 export const GROUPS: Record<string, [string, string]> = {
   all: ["Все, кто согласился", "true"],
@@ -95,9 +104,9 @@ export async function syncTemplates(k = keys): Promise<void> {
   } catch (e) { checked = { at: Date.now(), error: human(e) }; throw e; }
 }
 /** Үлгіні Gupshup айнымалы санымен қабылдайды: біреуі артық не кем болса, хабар кетпейді. */
-const usable = (t: Template, date: boolean) => (!["TEXT", "VIDEO"].includes(t.type) ? "поддерживаются шаблоны с текстом или видео" : t.params > (date ? 2 : 1) ? `в шаблоне ${t.params} переменных, а мы можем подставить ${date ? "имя и дату" : "только имя"}` : "");
-async function send(k: Keys, t: Template, to: string, name: string, info: string): Promise<string> {
-  const vars = [name.replace(/\s+/g, " ").trim().slice(0, 60) || "друг", info || fmtDate(new Date())].slice(0, t.params);
+const usable = (t: Template, vars: number) => (!["TEXT", "VIDEO"].includes(t.type) ? "поддерживаются шаблоны с текстом или видео" : t.params > vars + 1 ? `переменных в шаблоне ${t.params}, а здесь можно не больше ${vars + 1}` : "");
+async function send(k: Keys, t: Template, to: string, name: string, more: string[]): Promise<string> {
+  const vars = [name.replace(/\s+/g, " ").trim().slice(0, 60) || "друг", ...more].slice(0, t.params);
   const d = await call(k, "/wa/api/v1/template/msg", { channel: "whatsapp", source: k.source, "src.name": k.app, destination: to, template: JSON.stringify({ id: t.id, params: vars }),
     ...(t.type === "VIDEO" && { message: JSON.stringify({ type: "video", video: { link: `${config.origin}/assets/${VIDEO}` } }) }) });
   if (!d.messageId) throw new ApiError("Gupshup не вернул номер сообщения", 400);
@@ -126,7 +135,7 @@ export async function saveRules(b: Record<string, string>): Promise<void> {
     const on = b[`on_${id}`] === "1", tpl = String(b[`tpl_${id}`] ?? ""), t = templates.find((x) => x.id === tpl);
     if (on && next.on) {
       if (!t) throw new UserError(`«${k.name}»: выберите шаблон`);
-      const bad = t.status !== "APPROVED" ? "шаблон ещё не одобрен Meta" : usable(t, !!k.until);
+      const bad = !["APPROVED", "PENDING"].includes(t.status) ? "Meta не одобрила этот шаблон" : usable(t, k.vars.length);
       if (bad) throw new UserError(`«${k.name}»: ${bad}`);
     }
     next.list[id] = { on, tpl: t ? tpl : "", hours: k.max ? n(`h_${id}`, `«${k.name}», часы`, 1, k.max) : 0 };
@@ -166,8 +175,8 @@ export async function applyRules(): Promise<void> {
     const r = rules.list[id]!;
     if (!k.where || !r.on || !ready(r.tpl)) continue;
     // distinct on: бір нөмірмен екі аккаунт ашқан адамға бір хабар.
-    await q(`insert into wa_messages (user_id, kind, phone, template, info) select distinct on (u.phone) u.id, ${k.key}, u.phone, $2, ${k.until ? `to_char(u.${k.until} at time zone 'Asia/Almaty', 'DD.MM.YYYY')` : "''"}
-      from users u where ${MAY} and ${freq()} and ${k.where} order by u.phone, u.id desc on conflict (phone, kind) do nothing`, [r.hours, r.tpl]);
+    await q(`insert into wa_messages (user_id, kind, phone, template, info) select distinct on (u.phone) u.id, ${k.key}, u.phone, $2, json_build_array(${k.vars.map(([x]) => x).join(", ")})::text
+      from users u where ${MAY} and ${k.now ? "true" : freq()} and ${k.where} order by u.phone, u.id desc on conflict (phone, kind) do nothing`, [r.hours, r.tpl]);
   }
 }
 let busy = false;
@@ -188,7 +197,7 @@ export async function flushWaba(): Promise<void> {
       const t = ready(m.template);
       if (!t) { await done("failed", "Шаблон удалён или не одобрен"); continue; }
       try {
-        await done("sent", "", await send(k, t, m.phone, m.name, m.info));
+        await done("sent", "", await send(k, t, m.phone, m.name, m.info ? (JSON.parse(m.info) as string[]) : []));
         await audit(m.user_id, "отправлено в WhatsApp", KINDS[m.kind.split(":")[0]!]?.name ?? t.name);
       } catch (e) {
         if (!(e instanceof ApiError)) await done("failed", "Gupshup не ответил. Повторно не отправляем, чтобы не прислать дважды");
@@ -214,13 +223,14 @@ export async function tickWaba(): Promise<void> {
 export async function testWaba(user: { name: string; phone: string }, tpl: string): Promise<void> {
   if (!keys) throw new UserError("Сначала подключите Gupshup");
   const t = ready(tpl); if (!t) throw new UserError("Выберите одобренный шаблон");
-  const bad = usable(t, true); if (bad) throw new UserError(`Шаблон не подходит: ${bad}`);
-  try { await send(keys, t, user.phone, user.name, ""); } catch (e) { throw new UserError(`Не отправилось: ${human(e)}`); }
+  const like = Object.entries(KINDS).find(([id, k]) => rules.list[id]!.tpl === tpl || k.tpl === t.name)?.[1], vars = like?.vars.map(([, x]) => x) ?? [];
+  const bad = usable(t, vars.length); if (bad) throw new UserError(`Шаблон не подходит: ${bad}`);
+  try { await send(keys, t, user.phone, user.name, vars); } catch (e) { throw new UserError(`Не отправилось: ${human(e)}`); }
 }
 
 /* ---------- Қолмен рассылка ---------- */
 const group = (id: string) => { const g = Object.hasOwn(GROUPS, id) ? GROUPS[id] : undefined; if (!g) throw new UserError("Выберите, кому отправить"); return g; };
-const chosen = (id: string) => { const t = ready(id); if (!t) throw new UserError("Выберите одобренный шаблон"); const bad = usable(t, false); if (bad) throw new UserError(`Шаблон не подходит: ${bad}`); return t; };
+const chosen = (id: string) => { const t = ready(id); if (!t) throw new UserError("Выберите одобренный шаблон"); const bad = usable(t, 0); if (bad) throw new UserError(`Шаблон не подходит: ${bad}`); return t; };
 export interface Preview { group: string; tpl: Template; people: number; held: number; names: string[]; cost: number }
 export async function preview(groupId: string, tpl: string): Promise<Preview> {
   const [, where] = group(groupId), t = chosen(tpl);
