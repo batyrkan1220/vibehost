@@ -1,7 +1,7 @@
 /** Тіркелгеннен кейінгі жол: таңдау беті, дайын үлгінің формасы, «сайт дайын», Claude қосу. Қазақша және орысша. */
 import { asset } from "./assets.js";
 import { config } from "./config.js";
-import { COLORS, EVENTS, MAX_ITEMS, TPL_IDS, type Item, type Lang, type TplId, type Values } from "./templates.js";
+import { COLORS, EVENTS, MAX_ITEMS, type Item, type Lang, type TplId, type Values } from "./templates.js";
 import { sayIn } from "./say.js";
 import type { User } from "./users.js";
 import type { Ask, Sent } from "./verify.js";
@@ -18,19 +18,8 @@ const NAMES: Record<TplId, Record<Lang, [string, string]>> = {
   service: { kk: ["Қызмет және жазылу", "Салон, шебер, репетитор: клиент өзі жазылады"], ru: ["Услуги и запись", "Салон, мастер, репетитор: клиент записывается сам"] },
 };
 export const tplName = (id: TplId, l: Lang) => NAMES[id][l][0];
-const langs = (l: Lang, next: string) => html`<nav class="lang" aria-label="Тіл / Язык">${(["kk", "ru"] as const).map((x) => html`<a href="/lang?to=${x}&amp;next=${encodeURIComponent(next)}" lang="${x}"${x === l ? html` aria-current="true"` : ""}>${x === "kk" ? "Қазақша" : "Русский"}</a>`)}</nav>`;
 /** Нөмір админде жазылмаса, батырма шықпайды. */
 export const helpLine = (u: User, l: Lang, at: string) => { const t = sayIn(l); return config.whatsapp ? html`<p class="helpme"><span>${t("Түсінбей қалдыңыз ба? Көмектесеміз.", "Что-то непонятно? Поможем.")}</span><a class="btn line" href="${wa(`${t("Сәлеметсіз бе! Көмек керек", "Здравствуйте! Нужна помощь")}: ${at}. ${u.email}`)}" target="_blank" rel="noopener">${t("WhatsApp-қа жазу", "Написать в WhatsApp")}</a></p>` : html`<p class="helpme"><span>${t("Түсінбей қалдыңыз ба?", "Что-то непонятно?")} <a href="/faq#claude">${t("Сұрақтар мен жауаптар", "Вопросы и ответы")}</a></span></p>`; };
-
-/* ---------- Неден бастаймыз ---------- */
-export const startPage = (u: User, l: Lang) => {
-  const t = sayIn(l), on = u.claude?.state === "on";
-  return html`<div class="go" lang="${l}"><div class="go-h"><h1>${t("Сайтты қалай жасаймыз?", "Как сделаем сайт?")}</h1>${langs(l, "/start")}</div>
-<a class="go-c" href="/connect">${claudeMark(34)}<span><b>${on ? t("Claude қосулы: чатта жазыңыз", "Claude подключён: напишите в чат") : t("Claude арқылы жасаймын", "Сделаю через Claude")}</b><small>${t("Кез келген сайт, бот, CRM. Claude аккаунты керек.", "Любой сайт, бот, CRM. Нужен аккаунт Claude.")}</small></span></a>
-<h2>${t("Claude-сыз, 2 минутта", "Без Claude, за 2 минуты")}</h2><p>${t("Үлгіні таңдап, өз мәліметіңізді жазасыз. Сайт бірден интернетте ашылады.", "Выберите образец и впишите свои данные. Сайт сразу откроется в интернете.")}</p>
-<ul class="tpls">${TPL_IDS.map((id) => html`<li><a href="/new/${id}"><img src="${asset(`tpl/${id}.webp`)}" width="360" height="450" alt=""><b>${NAMES[id][l][0]}</b><small>${NAMES[id][l][1]}</small></a></li>`)}</ul>
-${helpLine(u, l, t("сайт жасау", "создание сайта"))}</div>`;
-};
 
 /* ---------- Нөмірді растау ---------- */
 export const verifyPage = (u: User, l: Lang, o: { ask: Ask | null; code: boolean; sent: Sent | null; next: string; error: string; country: string }) => {
@@ -40,7 +29,7 @@ export const verifyPage = (u: User, l: Lang, o: { ask: Ask | null; code: boolean
   const chat = ask && html`<div class="vf-b"><div class="vf-q"><svg viewBox="${box}" role="img" aria-label="${t("WhatsApp-ты ашатын QR код", "QR-код, который открывает WhatsApp")}"><path d="${path}"/></svg><p>${t("Телефон камерасын туралаңыз", "Наведите камеру телефона")}</p></div>
 <ol><li>${t("WhatsApp ашылады, хабар жазылып тұрады.", "Откроется WhatsApp, сообщение уже написано.")}</li><li>${t("«Жіберу» белгісін басыңыз.", "Нажмите «Отправить».")}</li><li>${t("Осы бетке қайтыңыз, ол өзі жаңарады.", "Вернитесь сюда, страница обновится сама.")}</li></ol></div>
 <p class="vf-a"><a class="btn big" href="${ask.link}" target="_blank" rel="noopener">${t("WhatsApp ашу", "Открыть WhatsApp")}</a></p>`;
-  const head = (title: string) => html`<div class="go-h"><h1>${title}</h1>${langs(l, `/verify?next=${encodeURIComponent(next)}`)}</div>`;
+  const head = (title: string) => html`<div class="go-h"><h1>${title}</h1></div>`;
   if (!ask) return html`<div class="go vf" lang="${l}" data-part="vf">${head(t("Нөмір расталды", "Номер подтверждён"))}<p>${pretty(u.phone)}</p><p class="vf-a"><a class="btn big" href="${next}">${t("Жалғастыру", "Продолжить")}</a></p></div>`;
   if (!o.code) return html`<div class="go vf" lang="${l}" data-part="vf">${head(t("Нөміріңізді растаңыз", "Подтвердите номер"))}${err}<p>${t("Бізге WhatsApp-тан дайын хабарды жіберіңіз. Код терудің қажеті жоқ, жауап ретінде видео нұсқаулық келеді.", "Отправьте нам готовое сообщение в WhatsApp. Вводить код не нужно, в ответ придёт видеоинструкция.")}</p>${chat}
 <p class="vf-n"><small>${t(`Аккаунтта ${pretty(u.phone)} көрсетілген. Басқа нөмірден жіберсеңіз, аккаунтқа сол жазылады.`, `В аккаунте указан ${pretty(u.phone)}. Если отправите с другого номера, в аккаунт запишется он.`)}</small></p>${later}</div>`;
@@ -78,7 +67,7 @@ export const formPage = (id: TplId, l: Lang, v: Values, u: User, o: { error?: st
     service: () => html`${inp(t("Атауы не атыңыз", "Название или ваше имя"), "name", html`required maxlength="80"`)}${phone}${area(t("Қызметтер", "Услуги"), "list", 6, LISTS.service[l], t("Әр қызмет жаңа жолда: аты - бағасы.", "Каждая услуга с новой строки: название - цена."), true)}${area(t("Өзіңіз туралы қысқаша", "Коротко о себе"), "about", 2)}${cover}${more}`,
     invite: () => html`<label>${t("Қандай той", "Какой праздник")}<select name="event">${EVENTS[l].map((e, i) => html`<option${e === v.event || EVENTS[l === "kk" ? "ru" : "kk"][i] === v.event ? html` selected` : ""}>${e}</option>`)}</select></label>${inp(t("Той иесінің аты", "Чей праздник"), "name", html`required maxlength="80" placeholder="${t("Арман & Аружан", "Арман и Аружан")}"`)}<div class="pair">${inp(t("Күні", "Дата"), "date", html`type="date" required`)}${inp(t("Уақыты", "Время"), "time", html`type="time" required`)}</div>${inp(t("Тойхана не мекеме", "Ресторан или зал"), "place", html`required maxlength="120"`)}${inp(t("Мекенжай", "Адрес"), "address", html`maxlength="200"`)}${map}${phone}${area(t("Шақыру мәтіні", "Текст приглашения"), "about", 3, t("Құрметті ағайын-туыс, дос-жаран! Сіздерді тойымыздың қадірлі қонағы болуға шақырамыз.", "Дорогие родные и друзья! Приглашаем вас разделить с нами этот день."), t("Бос қалдырсаңыз, қысқа дайын мәтін тұрады", "Если оставить пустым, будет короткий готовый текст"))}${inp(t("Той иелері", "Хозяева торжества"), "hosts", html`maxlength="300"`)}${cover}`,
   };
-  return html`<div class="go go-f" lang="${l}"><div class="go-h"><h1>${o.slug ? t("Сайтты өзгерту", "Изменить сайт") : NAMES[id][l][0]}</h1>${!o.slug && langs(l, act)}</div>${o.error && html`<p class="flash err" role="alert">${o.error}</p>`}
+  return html`<div class="go go-f" lang="${l}"><div class="go-h"><h1>${o.slug ? t("Сайтты өзгерту", "Изменить сайт") : NAMES[id][l][0]}</h1></div>${o.error && html`<p class="flash err" role="alert">${o.error}</p>`}
 <form method="post" action="${act}" data-tpl data-busy="${t("Сайт жасалып жатыр…", "Создаём сайт…")}" data-bad="${t("Сурет ашылмады. JPG не PNG таңдаңыз.", "Фото не открылось. Выберите JPG или PNG.")}">
 ${o.slug ? html`<input type="hidden" name="site_lang" value="${v.lang}">` : html`<input type="hidden" name="site_lang" value="${l}">`}${body[id]()}
 <fieldset class="colors"><legend>${t("Түсі", "Цвет")}</legend>${Object.keys(COLORS).map((c) => html`<label class="col ${c}"><input type="radio" name="color" value="${c}"${c === v.color ? html` checked` : ""}><i></i><span>${COLOR_NAMES[c]![l === "kk" ? 0 : 1]}</span></label>`)}</fieldset>
@@ -105,7 +94,7 @@ export const guide = (u: User, l: Lang, add: string, app: string) => {
     ["13", t("«Разрешить» басыңыз", "Нажмите «Разрешить»"), t(`${B} беті ашылады. Бірнеше секундтан соң Claude-та «Подключено» деп шығады.`, `Откроется страница ${B}. Через несколько секунд в Claude появится «Подключено».`)],
     ["16.4", t("Чатта не керегін жазыңыз", "Напишите в чат, что нужно"), t(`«Попробовать в чате» басып, мысалы: «Кофехана сайтын жаса, ${B}-қа шығар».`, `Нажмите «Попробовать в чате», например: «Сделай сайт кофейни и опубликуй на ${B}».`)],
   ];
-  return html`<section class="guide" lang="${l}"><div class="guide-text"><div class="go-h"><h1>${t("Claude қосу", "Подключите Claude")}</h1>${langs(l, "/connect")}</div>
+  return html`<section class="guide" lang="${l}"><div class="guide-text"><div class="go-h"><h1>${t("Claude қосу", "Подключите Claude")}</h1></div>
 ${app && html`<div class="note warn"><b>${t(`Бұл бет ${app} ішінде ашылып тұр.`, `Страница открыта внутри ${app}.`)}</b> ${t("Мұнда Claude-қа кіру істемеуі мүмкін. Жоғарғы бұрыштағы ⋯ белгісін басып, «Браузерде ашу» дегенді таңдаңыз. Не сілтемені көшіріп, Safari не Chrome-да ашыңыз.", "Вход в Claude здесь может не сработать. Нажмите ⋯ в верхнем углу и выберите «Открыть в браузере». Или скопируйте ссылку и откройте её в Safari или Chrome.")} <button type="button" class="btn line" data-copy="${config.origin}/connect">${t("Сілтемені көшіру", "Скопировать ссылку")}</button></div>`}
 <p class="quick"><a class="btn big" data-went href="${add}" target="_blank" rel="noopener">${t(`${B}-ты Claude-қа қосу`, `Добавить ${B} в Claude`)}</a></p>
 <p class="acc">${t("Claude аккаунты жоқ па?", "Нет аккаунта Claude?")} <a href="https://claude.ai/login" target="_blank" rel="noopener">${t("Алдымен тегін тіркеліңіз", "Сначала зарегистрируйтесь бесплатно")}</a>${t(", сосын осы бетке қайтыңыз.", ", потом вернитесь сюда.")}</p>
@@ -116,5 +105,5 @@ ${app && html`<div class="note warn"><b>${t(`Бұл бет ${app} ішінде �
 <li>${t("Тегін Claude-та өз коннекторыңыз біреу ғана болады. Басқасы қосулы болса, алдымен соны өшіріңіз.", "На бесплатном Claude можно добавить только один свой коннектор. Если уже есть другой, сначала удалите его.")}</li>
 <li>${t("Телефонда батырма істемесе, осы бетті компьютерде ашыңыз.", "Если на телефоне кнопка не сработала, откройте эту страницу на компьютере.")}</li>
 <li>${t("Не қолмен қосыңыз: Claude-та", "Или добавьте вручную: в Claude откройте")} <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">«Плагины»</a>, «Добавить», «Добавить пользовательский коннектор»${t(", сосын мына сілтемені қойыңыз:", " и вставьте ссылку:")} <button type="button" class="link" data-copy="${config.mcpUrl.href}">${config.mcpUrl.href.replace("https://", "")}</button></li></ul></details>
-<a class="go-c" href="/start"><span><b>${t("Claude-сыз да болады", "Можно и без Claude")}</b><small>${t("Дайын үлгіні толтырып, сайтты 2 минутта шығарыңыз.", "Заполните готовый образец и опубликуйте сайт за 2 минуты.")}</small></span></a>${helpLine(u, l, t("Claude қосу", "подключение Claude"))}</div></section>`;
+${helpLine(u, l, t("Claude қосу", "подключение Claude"))}</div></section>`;
 };

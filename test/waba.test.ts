@@ -178,7 +178,7 @@ test("Нөмірді растау: код, басқа нөмір, ескі ко�
   const id = (await one<{ id: string }>("select id from users where phone = '77060000002'"))!.id, V = await import("../src/verify.js"); assert.equal(await V.needsPhone(id), false);
   await post("/admin/wa/otp", { verify: "1", way: "chat", must: "1" }); await post("/admin/wa/rules", rules); assert.equal(V.verifyOn(), true); assert.equal(await V.needsPhone(id), true); await hook(msg("v4", "77060000002", `Нөмірімді растаймын. Код: ${c2}`)); await wait(() => sent.length === 5); assert.match(sent[4]!.message.url, /connect-kk\.mp4$/); assert.equal(await V.needsPhone(id), false);
   assert.equal((await fetch(base + "/verify", { headers: { cookie: two }, redirect: "manual" })).status, 200);
-  assert.match(await page("/admin?tab=wa&v=otp"), /Выключить OTP/); await post("/admin/wa/otp", { verify: "" }); assert.equal(V.verifyOn(), false); assert.match(await page("/admin?tab=wa&v=otp"), /Включить OTP/); assert.equal((await signup("77060000003", false)).headers.get("location"), "/start");
+  assert.match(await page("/admin?tab=wa&v=otp"), /Выключить OTP/); await post("/admin/wa/otp", { verify: "" }); assert.equal(V.verifyOn(), false); assert.match(await page("/admin?tab=wa&v=otp"), /Включить OTP/); assert.equal((await signup("77060000003", false)).headers.get("location"), "/connect");
 });
 test("OTP кодпен: жіберу, қате, шек, басқа нөмір, жетпеген код", async () => {
   await post("/admin/wa/otp", { verify: "1", way: "code" }); assert.match(await page("/admin?tab=wa&v=otp"), /Коды пока не отправляются/);

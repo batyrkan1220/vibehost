@@ -151,7 +151,7 @@ web.post("/signup", limit(60, 80), form, async (req, res) => {
     await U.startSession(res, u.id);
     // Код бірден кетеді, бірақ Gupshup баяу болса да, тіркелу күтіп қалмайды.
     if (!b.next && VF.byCode(u.phone)) await Promise.race([VF.requestCode(u).catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
-    res.redirect(303, b.next ? safeNext(b.next) : VF.verifyOn() ? "/verify" : "/start");
+    res.redirect(303, b.next ? safeNext(b.next) : VF.verifyOn() ? "/verify" : "/connect");
   } catch (e) {
     if (!(e instanceof UserError)) throw e;
     page(req, res, "Регистрация", V.registerPage({ email: s(b.email), name: s(b.name), phone: s(b.phone), wa: s(b.wa) }, s(b.next), e.message, countryOf(req.ip)), { status: 400 });
@@ -179,8 +179,8 @@ const paidOnly = (req: Request, _res: Response, next: NextFunction) => { const p
 const slugOf = (req: Request) => s(req.params.slug);
 const uid = (req: Request) => req.user!.id;
 /* ---------- Дайын үлгілер: Claude-сыз жол ---------- */
-const langOf = (req: Request): T.Lang => { const m = /(?:^|;\s*)lang=(kk|ru)/.exec(req.headers.cookie ?? "")?.[1]; return (m as T.Lang | undefined) ?? (/^kk/i.test(req.get("accept-language") ?? "") ? "kk" : "ru"); };
-web.get("/lang", (req, res) => { res.cookie("lang", req.query.to === "kk" ? "kk" : "ru", { path: "/", sameSite: "lax", secure: config.secure, httpOnly: true, maxAge: 365 * 86400_000 }); res.redirect(303, safeNext(req.query.next)); });
+/** Кабинет тек орысша. Қазақша мәтіндер сайт үлгілерінде және WhatsApp жауабында ғана қалды. */
+const langOf = (_req: Request): T.Lang => "ru";
 const bigForm = express.urlencoded({ extended: false, limit: "12mb" });
 const tplOf = (req: Request) => { const id = s(req.params.id); if (!T.isTpl(id)) throw new UserError("Такого образца нет"); return id; };
 const canAsk = (req: Request) => VF.verifyOn() && !req.user!.phone_ok_at && !req.user!.is_admin;
@@ -189,7 +189,7 @@ const verifyView = async (req: Request, res: Response, u: U.User, next: string, 
   res.set("Cache-Control", "no-store");
   page(req, res, N.sayIn(l)("Нөмірді растау", "Подтверждение номера"), N.verifyPage(u, l, { ask: u.phone_ok_at ? null : await VF.askCode(u, l), code, sent: code ? await VF.sentCode(u) : null, next, error, country: countryOf(req.ip) }), error ? { status: 400 } : {});
 };
-const nextOf = (v: unknown) => (v ? safeNext(v) : "/start");
+const nextOf = (v: unknown) => (v ? safeNext(v) : "/connect");
 web.get("/verify", authed, async (req, res) => {
   const next = nextOf(req.query.next);
   if (!req.user!.phone_ok_at && !VF.verifyOn()) return res.redirect(303, next);
@@ -206,8 +206,8 @@ web.post("/verify/send", authed, limit(60, 30), form, step(async (req) => { if (
 web.post("/verify/code", authed, limit(15, 40), form, step(async (req) => { if (!req.user!.phone_ok_at) await VF.checkCode(req.user!, s(req.body?.code)); }));
 web.post("/verify/phone", authed, limit(60, 15), form, step(async (req) => { const phone = await VF.changePhone(req.user!, s(req.body?.phone)); if (VF.byCode(phone)) await VF.requestCode({ ...req.user!, phone }); }));
 web.post("/verify/later", authed, form, (req, res) => { res.cookie("vlater", "1", { path: "/", sameSite: "lax", secure: config.secure, httpOnly: true, maxAge: 7 * 86400_000 }); res.redirect(303, safeNext(req.body?.next)); });
-web.get("/start", authed, (req, res) => { const l = langOf(req); page(req, res, N.sayIn(l)("Сайт жасау", "Новый сайт"), N.startPage(req.user!, l)); });
-web.get("/new/:id", authed, (req, res) => { const id = tplOf(req), l = langOf(req); page(req, res, N.tplName(id, l), N.formPage(id, l, N.blank(id, l, req.user!), req.user!)); });
+// Жаңа адам бірден Claude қосу бетіне түседі. Бұрынғы сілтемелер де (хаттар, WhatsApp үлгілері) сонда апарады.
+web.get(["/start", "/new/:id"], authed, (_req, res) => res.redirect(303, "/connect"));
 web.post("/new/:id", authed, paidOnly, limit(60, 40, (r) => "new:" + uid(r)), bigForm, async (req, res) => {
   const id = tplOf(req), l = langOf(req), v = T.read(req.body);
   try { res.redirect(303, `/projects/${await T.create(uid(req), id, v, N.sayIn(l))}/ready`); }

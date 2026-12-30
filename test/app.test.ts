@@ -376,7 +376,7 @@ test("екі клиент қатар жұмыс істесе де, жобала�
 test("кабинет: қосылған соң шақыру жоғалады, жарияланым беті түсінікті", async () => {
   const u = await signup(), get = async (p: string) => { const r = await raw(p, { headers: { cookie: u.cookie } }); return { ...r, body: r.body }; };
   let d = (await get("/dashboard")).body;
-  assert.match(d, /Сделать сайт/); assert.match(d, /Подключить <\/span>Claude/);
+  assert.match(d, /Подключить Claude/); assert.match(d, /Подключить <\/span>Claude/);
   const before = JSON.parse((await get("/live")).body).stamp;
   const { call, tokens } = await mcp(u.cookie);
   assert.notEqual(JSON.parse((await get("/live")).body).stamp, before, "бет өзі жаңаруы үшін белгі өзгереді");
@@ -689,13 +689,12 @@ test("админ: клиенттің беті, сүзгі, экспорт, се�
 test("дайын үлгі: Claude-сыз сайт, өзгерту, қауіпсіздік", async () => {
   const u = await signup(), other = await signup(), get = async (p: string, c = u.cookie) => raw(p, { headers: { cookie: c } });
   assert.equal((await raw("/start")).headers.location, "/signup?next=%2Fstart");
-  const start = (await get("/start")).body; for (const id of ["shop", "menu", "invite", "service"]) assert.match(start, new RegExp(`href="/new/${id}"`));
-  assert.match((await raw("/start", { headers: { cookie: u.cookie + "; lang=kk" } })).body, /Claude-сыз, 2 минутта/);
-  assert.equal((await get("/lang?to=kk&next=https://evil.kz")).headers.location, "/dashboard");
+  for (const p of ["/start", "/new/shop"]) assert.equal((await get(p)).headers.location, "/connect", "жаңа адам бірден Claude қосу бетіне түседі");
+  const first = (await raw("/connect", { headers: { cookie: u.cookie + "; lang=kk", "accept-language": "kk" } })).body; assert.match(first, /Подключите Claude/); assert.doesNotMatch(first, /Қазақша|href="\/start"|\/new\//); assert.doesNotMatch((await get("/dashboard")).body, /образ/i);
   assert.match((await raw("/connect", { headers: { cookie: u.cookie, "user-agent": "iPhone Instagram 300" } })).body, /Страница открыта внутри Instagram/);
   assert.doesNotMatch((await get("/connect")).body, /открыта внутри/);
   assert.match((await get("/connect")).body, /video\/connect\.mp4.*Нажмите «Разрешить»|Таких кнопок две/s);
-  assert.match((await raw("/connect", { headers: { cookie: u.cookie + "; lang=kk" } })).body, /video\/connect-kk\.mp4/); assert.equal((await raw("/assets/video/connect-kk.mp4")).status, 200);
+   assert.equal((await raw("/assets/video/connect-kk.mp4")).status, 200);
   const jpg = "data:image/jpeg;base64," + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(300, 7)]).toString("base64");
   const f = { site_lang: "kk", name: "Ақ <script>alert(1)</script>", phone: "8 701 123 45 67", n0: 'Жейде" onx="1', p0: "14 900", i0: jpg, map: "2gis.kz/almaty", color: "blue" };
   assert.equal((await post("/new/shop", { ...f, n0: "", p0: "", i0: "" }, u.cookie)).status, 400, "тауарсыз дүкен жасалмайды");
@@ -723,6 +722,6 @@ test("дайын үлгі: Claude-сыз сайт, өзгерту, қауіпс�
   assert.equal((await post("/admin/whatsapp", { phone: "87011234567" }, u.cookie)).status, 404);
   await q("update users set is_admin = true where id = $1", [other.id]);
   assert.equal((await post("/admin/whatsapp", { phone: "8 701 123 45 67" }, other.cookie)).status, 303);
-  assert.match((await get("/start")).body, /wa\.me\/77011234567/);
+  assert.match((await get("/connect")).body, /wa\.me\/77011234567/);
   assert.equal((await post("/admin/whatsapp", { phone: "" }, other.cookie)).status, 303);
 });
