@@ -605,3 +605,57 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-went]"))
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
   }
 }
+
+// WhatsApp чаты: жіберу, файл, жауап беру, оқылды белгісі. JavaScript істемесе, форма кәдімгідей жіберіледі.
+(() => {
+  const chat = document.querySelector("[data-chat]");
+  if (!chat) return;
+  const f = chat.querySelector("[data-chat-form]"), box = chat.querySelector(".wa-scroll"), area = f.elements.text, pick = f.querySelector("[type=file]"), btn = f.querySelector(".btn"), err = f.querySelector(".fe"), qt = f.querySelector(".qt"), at = f.querySelector(".at");
+  const free = chat.querySelector(".wa-free"), tpl = chat.querySelector(".wa-tpl"), phone = chat.dataset.chat, touch = matchMedia("(pointer:coarse)").matches;
+  let file = null, low = true, busy = false;
+  const down = () => { box.scrollTop = box.scrollHeight; };
+  const grow = () => { area.style.height = "auto"; area.style.height = `${Math.min(area.scrollHeight + 2, 168)}px`; };
+  const say = (t) => { err.textContent = t; err.hidden = !t; };
+  const post = async (url, body, type) => {
+    const r = await fetch(url, { method: "POST", body, headers: { Accept: "application/json", ...(type && { "Content-Type": type }) } }).catch(() => null);
+    if (r?.ok) return "";
+    return (await r?.json().catch(() => null))?.error ?? (r?.status === 429 ? "Слишком много сообщений подряд. Подождите минуту." : r ? "Не отправилось. Обновите страницу и попробуйте ещё раз." : "Нет связи с сервером. Проверьте интернет.");
+  };
+  const quote = (id, text) => { f.elements.quote.value = id; qt.firstElementChild.textContent = text; qt.hidden = !id; };
+  const attach = (x) => {
+    if (x && x.size > Number(pick.dataset.max)) { say("Файл больше 16 МБ"); x = null; }
+    else if (x) say("");
+    file = x; pick.value = ""; at.hidden = !x; at.firstElementChild.textContent = x ? `${x.name}, ${(x.size / 1048576).toFixed(1).replace(".", ",")} МБ` : "";
+  };
+  // Хабарды адам шынымен көріп отырғанда ғана оқылды дейміз.
+  const read = () => { if (!document.hidden && box.querySelector("[data-unread]")) void post("/admin/wa/read", new URLSearchParams({ phone })); };
+  const sync = () => { const on = !!chat.querySelector("[data-free]")?.dataset.free; free.hidden = !on; tpl.hidden = on; };
+  box.addEventListener("scroll", () => { low = box.scrollHeight - box.scrollTop - box.clientHeight < 80; });
+  // Фото жүктеліп биіктігі өзгерсе де, соңғы хабар көрініп тұрады.
+  box.addEventListener("load", () => { if (low) down(); }, true);
+  document.addEventListener("live:swap", () => { sync(); if (low) down(); read(); });
+  document.addEventListener("visibilitychange", read);
+  area.addEventListener("input", grow);
+  area.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); f.requestSubmit(); } });
+  area.addEventListener("paste", (e) => { const x = [...(e.clipboardData?.files ?? [])][0]; if (x) { e.preventDefault(); attach(x); } });
+  pick.addEventListener("change", () => attach(pick.files[0] ?? null));
+  chat.addEventListener("dragover", (e) => { if (!free.hidden) e.preventDefault(); });
+  chat.addEventListener("drop", (e) => { if (free.hidden || !e.dataTransfer.files[0]) return; e.preventDefault(); attach(e.dataTransfer.files[0]); });
+  chat.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.quick) { area.value = area.value.trim() ? `${area.value.trimEnd()}\n${b.dataset.quick}` : b.dataset.quick; grow(); area.focus(); }
+    else if (b.dataset.reply) { quote(b.dataset.reply, b.dataset.text); area.focus(); }
+    else if ("unquote" in b.dataset) quote("", ""); else if ("unfile" in b.dataset) attach(null);
+  });
+  f.addEventListener("submit", async (e) => {
+    e.preventDefault(); e.stopPropagation();
+    const text = area.value.trim();
+    if (busy || (!text && !file)) return;
+    busy = btn.disabled = true; say(""); btn.textContent = "Отправляем…";
+    const bad = file ? await post(`/admin/wa/chat/file?${new URLSearchParams({ phone, name: file.name, caption: text })}`, file, "application/octet-stream") : await post("/admin/wa/chat", new URLSearchParams({ phone, text, quote: f.elements.quote.value }));
+    busy = btn.disabled = false; btn.textContent = "Отправить"; low = true;
+    if (bad) say(bad); else { area.value = ""; attach(null); quote("", ""); grow(); }
+    warm.drop(); live.now(); if (!touch) area.focus();
+  });
+  sync(); down(); read(); if (!touch && !free.hidden) area.focus({ preventScroll: true });
+})();

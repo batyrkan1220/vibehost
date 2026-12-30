@@ -361,6 +361,16 @@ const migrations: string[] = [
    create index on wa_messages (created_at);
    create index on wa_messages (kind);
    create table wa_campaigns (id bigint generated always as identity primary key, template text not null, title text not null, target text not null, created_by bigint references users on delete set null, created_at timestamptz not null default now());`,
+  // WhatsApp чаты: екі жақтың хабары бір жерде, файлдарымен.
+  `create table wa_log (id bigint generated always as identity primary key, phone text not null, dir text not null check (dir in ('in', 'out')), kind text not null default 'text', body text not null default '', file text, mid text unique,
+     quote bigint, status text not null default '', error text not null default '', by_id bigint references users on delete set null, at timestamptz not null default now());
+   create index on wa_log (phone, id);
+   create table wa_chats (phone text primary key, name text not null default '', last_in timestamptz, last_at timestamptz not null default now(), unread int not null default 0, auto_at timestamptz);
+   create index on wa_chats (last_at);
+   create table wa_files (id text primary key, name text not null, type text not null, data bytea not null, shared boolean not null, at timestamptz not null default now());
+   insert into wa_log (phone, dir, body, mid, at) select phone, 'in', body, wamid, at from wa_inbox order by at;
+   insert into wa_chats (phone, last_in, last_at, unread) select phone, max(at), max(at), count(*)::int from wa_inbox group by 1;
+   drop table wa_inbox;`,
 ];
 
 export async function migrate(): Promise<void> {

@@ -1,15 +1,15 @@
 /** WhatsApp Business (Gupshup арқылы): нұсқаулық, еске салу, рассылка. Кілт енгізіліп, қосқыш басылмайынша ештеңе кетпейді. */
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { config } from "./config.js";
 import { audit, one, q } from "./db.js";
 import { open, seal } from "./secrets.js";
 import { UserError } from "./util.js";
 
 /** hook: Gupshup хабарға қол қоймайды, сондықтан адрестің өзі құпия болады. */
-interface Keys { appId: string; app: string; source: string; secret: string; savedAt: number; hook: string; token: string; until: number }
+export interface Keys { appId: string; app: string; source: string; secret: string; savedAt: number; hook: string; token: string; until: number }
 export interface Template { id: string; name: string; category: string; status: string; lang: string; type: string; params: number; body: string }
 export interface Rule { on: boolean; tpl: string; hours: number }
-export interface Rules { on: boolean; from: number; to: number; day: number; gap: number; week: number; list: Record<string, Rule> }
+export interface Rules { on: boolean; from: number; to: number; day: number; gap: number; week: number; auto: boolean; autoText: string; list: Record<string, Rule> }
 export const VIDEO = "video/instruction-ru.mp4";
 
 /* ---------- Ережелер ---------- */
@@ -50,26 +50,36 @@ export const GROUPS: Record<string, [string, string]> = {
 };
 /** Қазақстанға бір хабардың шамамен бағасы, доллар: Meta + Gupshup. Нақты баға Gupshup әмиянында. */
 export const PRICE: Record<string, number> = { UTILITY: 0.019, AUTHENTICATION: 0.019, MARKETING: 0.0604 * 1.06 + 0.001 };
-const RULES: Rules = { on: false, from: 10, to: 20, day: 200, gap: 24, week: 3, list: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { on: k === "welcome", tpl: "", hours: v.hours }])) };
+const RULES: Rules = { on: false, from: 10, to: 20, day: 200, gap: 24, week: 3, auto: true, autoText: "Здравствуйте! Спасибо за сообщение. Ответим вам здесь в ближайшее время.", list: Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, { on: k === "welcome", tpl: "", hours: v.hours }])) };
 
-let keys: Keys | null = null, rules: Rules = RULES, templates: Template[] = [], checked: { at: number; error: string } = { at: 0, error: "" };
+/** Чаттағы дайын жауаптар. {имя} орнына клиенттің аты қойылады. */
+const QUICK = ["Здравствуйте, {имя}! Чем могу помочь?", "Пришлите, пожалуйста, скриншот: посмотрим, что происходит.", `Инструкция по подключению Claude: ${config.origin}/connect`, "Готово, проверьте, пожалуйста.", "Рады помочь! Если появятся вопросы, пишите сюда."];
+let keys: Keys | null = null, rules: Rules = RULES, templates: Template[] = [], quick: string[] = QUICK, checked: { at: number; error: string } = { at: 0, error: "" };
 const put = (key: string, value: string) => q("insert into settings (key, value) values ($1, $2) on conflict (key) do update set value = excluded.value", [key, value]);
 const keep = async (k: Keys) => { await put("waba", seal(JSON.stringify(k))); keys = k; };
 export async function loadWaba(): Promise<void> {
-  const s = new Map((await q<{ key: string; value: string }>("select key, value from settings where key in ('waba', 'wa_rules', 'wa_templates')")).map((r) => [r.key, r.value]));
+  const s = new Map((await q<{ key: string; value: string }>("select key, value from settings where key in ('waba', 'wa_rules', 'wa_templates', 'wa_quick')")).map((r) => [r.key, r.value]));
   const json = <T>(k: string, or: T): T => { try { return s.has(k) ? (JSON.parse(s.get(k)!) as T) : or; } catch { return or; } };
   try { keys = s.has("waba") ? (JSON.parse(open(s.get("waba")!)) as Keys) : null; if (keys && !keys.appId) keys = null; } catch { keys = null; console.error("WhatsApp кілттері ашылмады: SECRETS_KEY өзгерген болуы мүмкін"); }
   const r = json<Partial<Rules>>("wa_rules", {});
   rules = { ...RULES, ...r, list: { ...RULES.list, ...r.list } };
-  templates = json<Template[]>("wa_templates", []);
+  templates = json<Template[]>("wa_templates", []); quick = json<string[]>("wa_quick", QUICK);
+}
+export const waKeys = () => keys;
+export const waRules = () => rules;
+export const quickReplies = () => quick;
+export const allTemplates = () => templates;
+export async function saveQuick(text: string): Promise<void> {
+  quick = text.split("\n").map((x) => x.trim().slice(0, 500)).filter(Boolean).slice(0, 20);
+  await put("wa_quick", JSON.stringify(quick));
 }
 export const wabaOn = () => !!keys && rules.on;
-const ready = (id: string) => templates.find((t) => t.id === id && t.status === "APPROVED");
+export const ready = (id: string) => templates.find((t) => t.id === id && t.status === "APPROVED");
 /** Тіркелу бетіндегі белгі нұсқаулық шынымен кететін кезде ғана көрінеді. */
 export const welcomeOn = () => wabaOn() && rules.list.welcome!.on && !!ready(rules.list.welcome!.tpl);
 
 /* ---------- Gupshup ---------- */
-class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
+export class ApiError extends Error { constructor(message: string, readonly status: number) { super(message); } }
 const raw = async (path: string, headers: Record<string, string>, body?: Record<string, string>, method = body ? "POST" : "GET") => {
   const r = await fetch(config.waApi + path, { method, headers, body: body ? new URLSearchParams(body) : undefined, signal: AbortSignal.timeout(20_000) });
   const d = (await r.json().catch(() => ({}))) as any, m = d?.message;
@@ -86,12 +96,12 @@ const fresh = (k: Keys) => (asking ??= (async () => {
   if (keys === k) await keep(k);
   return k.token;
 })().finally(() => { asking = null; }));
-async function call(k: Keys, path: string, body?: Record<string, string>): Promise<any> {
+export async function call(k: Keys, path: string, body?: Record<string, string>): Promise<any> {
   const go = async (t: string) => raw(path, { authorization: `Bearer ${t}` }, body);
   try { return await go(k.token && k.until > Date.now() + 600_000 ? k.token : await fresh(k)); }
   catch (e) { if (!(e instanceof ApiError) || e.status !== 401) throw e; return go(await fresh(k)); }
 }
-const human = (e: unknown) => (e instanceof ApiError ? e.message : "Gupshup не отвечает");
+export const human = (e: unknown) => (e instanceof ApiError ? e.message : "Gupshup не отвечает");
 const varsIn = (body: string) => Math.max(0, ...[...body.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])));
 export async function syncTemplates(k = keys): Promise<void> {
   if (!k) return;
@@ -105,13 +115,21 @@ export async function syncTemplates(k = keys): Promise<void> {
 }
 /** Үлгіні Gupshup айнымалы санымен қабылдайды: біреуі артық не кем болса, хабар кетпейді. */
 const usable = (t: Template, vars: number) => (!["TEXT", "VIDEO"].includes(t.type) ? "поддерживаются шаблоны с текстом или видео" : t.params > vars + 1 ? `переменных в шаблоне ${t.params}, а здесь можно не больше ${vars + 1}` : "");
-async function send(k: Keys, t: Template, to: string, name: string, more: string[]): Promise<string> {
+async function send(k: Keys, t: Template, to: string, name: string, more: string[]): Promise<{ mid: string; text: string }> {
   const vars = [name.replace(/\s+/g, " ").trim().slice(0, 60) || "друг", ...more].slice(0, t.params);
   const d = await call(k, "/wa/api/v1/template/msg", { channel: "whatsapp", source: k.source, "src.name": k.app, destination: to, template: JSON.stringify({ id: t.id, params: vars }),
     ...(t.type === "VIDEO" && { message: JSON.stringify({ type: "video", video: { link: `${config.origin}/assets/${VIDEO}` } }) }) });
   if (!d.messageId) throw new ApiError("Gupshup не вернул номер сообщения", 400);
-  return String(d.messageId);
+  return { mid: String(d.messageId), text: t.body.replace(/\{\{(\d+)\}\}/g, (_, n) => vars[Number(n) - 1] ?? "") };
 }
+/** Жіберілген үлгі чатта да көрінеді: админ адамға не барғанын біледі. */
+const keepSent = async (phone: string, x: { mid: string; text: string }, by: string | null = null) => {
+  await q("insert into wa_log (phone, dir, kind, body, mid, status, by_id) values ($1, 'out', 'template', $2, $3, 'sent', $4) on conflict (mid) do nothing", [phone, x.text, x.mid, by]);
+  await q("insert into wa_chats (phone) values ($1) on conflict (phone) do update set last_at = now()", [phone]);
+  await tellAdmins();
+};
+/** Ашық тұрған админ беттері бірден жаңарады. */
+export const tellAdmins = async () => { await q("select pg_notify('live', id || '::') from users where is_admin"); };
 
 /* ---------- Баптау ---------- */
 export async function saveWaba(b: Record<string, string>): Promise<void> {
@@ -129,7 +147,8 @@ export async function saveWaba(b: Record<string, string>): Promise<void> {
 export async function dropWaba(): Promise<void> { await q("delete from settings where key in ('waba', 'wa_templates')"); await q("update wa_messages set status = 'failed', error = 'Подключение удалено' where status = 'queued'"); keys = null; templates = []; }
 export async function saveRules(b: Record<string, string>): Promise<void> {
   const n = (k: string, name: string, min: number, max: number) => { const x = Number(b[k]); if (!Number.isInteger(x) || x < min || x > max) throw new UserError(`${name}: от ${min} до ${max}`); return x; };
-  const next: Rules = { on: b.on === "1", from: n("from", "Начало рассылки", 0, 23), to: n("to", "Конец рассылки", 1, 24), day: n("day", "Сообщений в сутки", 1, 100_000), gap: n("gap", "Пауза между сообщениями", 1, 720), week: n("week", "Сообщений за неделю", 1, 20), list: {} };
+  const next: Rules = { on: b.on === "1", from: n("from", "Начало рассылки", 0, 23), to: n("to", "Конец рассылки", 1, 24), day: n("day", "Сообщений в сутки", 1, 100_000), gap: n("gap", "Пауза между сообщениями", 1, 720), week: n("week", "Сообщений за неделю", 1, 20), auto: b.auto === "1", autoText: String(b.auto_text ?? "").trim().slice(0, 1000), list: {} };
+  if (next.auto && !next.autoText) throw new UserError("Напишите текст автоответа");
   if (next.from >= next.to) throw new UserError("Начало рассылки должно быть раньше конца");
   for (const [id, k] of Object.entries(KINDS)) {
     const on = b[`on_${id}`] === "1", tpl = String(b[`tpl_${id}`] ?? ""), t = templates.find((x) => x.id === tpl);
@@ -197,7 +216,8 @@ export async function flushWaba(): Promise<void> {
       const t = ready(m.template);
       if (!t) { await done("failed", "Шаблон удалён или не одобрен"); continue; }
       try {
-        await done("sent", "", await send(k, t, m.phone, m.name, m.info ? (JSON.parse(m.info) as string[]) : []));
+        const x = await send(k, t, m.phone, m.name, m.info ? (JSON.parse(m.info) as string[]) : []);
+        await done("sent", "", x.mid); await keepSent(m.phone, x).catch(log);
         await audit(m.user_id, "отправлено в WhatsApp", KINDS[m.kind.split(":")[0]!]?.name ?? t.name);
       } catch (e) {
         if (!(e instanceof ApiError)) await done("failed", "Gupshup не ответил. Повторно не отправляем, чтобы не прислать дважды");
@@ -225,7 +245,22 @@ export async function testWaba(user: { name: string; phone: string }, tpl: strin
   const t = ready(tpl); if (!t) throw new UserError("Выберите одобренный шаблон");
   const like = Object.entries(KINDS).find(([id, k]) => rules.list[id]!.tpl === tpl || k.tpl === t.name)?.[1], vars = like?.vars.map(([, x]) => x) ?? [];
   const bad = usable(t, vars.length); if (bad) throw new UserError(`Шаблон не подходит: ${bad}`);
-  try { await send(keys, t, user.phone, user.name, vars); } catch (e) { throw new UserError(`Не отправилось: ${human(e)}`); }
+  try { await keepSent(user.phone, await send(keys, t, user.phone, user.name, vars)); } catch (e) { throw new UserError(`Не отправилось: ${human(e)}`); }
+}
+
+/** Чаттан бір адамға үлгі. Айнымалылары осы клиенттің өз дерегімен толады. */
+export async function sendTemplate(adminId: string, phone: string, tpl: string): Promise<void> {
+  if (!keys) throw new UserError("Сначала подключите Gupshup");
+  const t = ready(tpl); if (!t) throw new UserError("Выберите одобренный шаблон");
+  const u = await one<{ id: string; name: string; ok: boolean }>("select id, name, wa_ok_at is not null as ok from users where phone = $1 and not system order by id desc limit 1", [phone]);
+  const c = await one<{ name: string; last_in: Date | null }>("select name, last_in from wa_chats where phone = $1", [phone]);
+  if (await one("select 1 from wa_stops where phone = $1", [phone])) throw new UserError("Клиент ответил «Стоп». Писать ему нельзя, пока он сам не напишет «Старт»");
+  if (!u?.ok && !c?.last_in) throw new UserError("Клиент не соглашался на сообщения и сам не писал. За такие сообщения WhatsApp блокирует номер, напишите ему со своего телефона");
+  const like = Object.values(KINDS).find((k) => k.tpl === t.name), bad = usable(t, like?.vars.length ?? 0); if (bad) throw new UserError(`Шаблон не подходит: ${bad}`);
+  const r = u && like?.vars.length ? await one<{ v: (string | null)[] }>(`select json_build_array(${like.vars.map(([x]) => x).join(", ")}) as v from users u where u.id = $1`, [u.id]) : undefined, vars = r?.v ?? [];
+  if (t.params > 1 && vars.slice(0, t.params - 1).filter(Boolean).length < t.params - 1) throw new UserError("Для этого шаблона не хватает данных: у клиента нет сайта или срока тарифа");
+  let x; try { x = await send(keys, t, phone, u?.name ?? c?.name ?? "", vars as string[]); } catch (e) { throw new UserError(`Не отправилось: ${human(e)}`); }
+  await keepSent(phone, x, adminId);
 }
 
 /* ---------- Қолмен рассылка ---------- */
@@ -256,65 +291,24 @@ async function launch(adminId: string, name: string, where: string, t: Template)
 }
 export const stopCampaign = (id: string) => q("update wa_messages set status = 'failed', error = 'Рассылка остановлена' where kind = 'camp:' || $1::bigint and status = 'queued' returning id", [id]);
 
-/* ---------- Gupshup-тан келетін оқиғалар ---------- */
-const RANK: Record<string, number> = { sent: 1, delivered: 2, read: 3 };
-const STOP = /^\s*(стоп|stop|тоқта|тоқтат|отписаться|unsubscribe)\s*[.!]?\s*$/i, START = /^\s*(старт|start|баста)\s*[.!]?\s*$/i;
-const mark = async (ids: string[], status: string, error: string) => {
-  if (status === "failed") await q("update wa_messages set status = 'failed', error = $2, updated_at = now() where wamid = any($1)", [ids, error.trim().slice(0, 300) || "Не доставлено"]);
-  else if (RANK[status]) await q("update wa_messages set status = $2, updated_at = now() where wamid = any($1) and status = any($3)", [ids, status, Object.keys(RANK).filter((s) => RANK[s]! < RANK[status]!)]);
-};
-/** Нөмір API-де тұрғанда оған жазылған хабар телефонға келмейді, сондықтан адамды тірі нөмірге бағыттаймыз. */
-async function inbound(k: Keys, id: string, phone: string, body: string): Promise<void> {
-  const from = phone.replace(/\D/g, "").slice(0, 15), text = body.slice(0, 400);
-  // Бір хабар қайталанып келуі мүмкін.
-  if (!id || !from || !(await one("insert into wa_inbox (wamid, phone, body) values ($1,$2,$3) on conflict do nothing returning wamid", [id, from, text]))) return;
-  const u = await one<{ id: string }>("select id from users where phone = $1 order by id desc limit 1", [from]);
-  if (u) await audit(u.id, "написал в WhatsApp", text);
-  const stop = STOP.test(text), start = START.test(text);
-  if (stop) { await q("insert into wa_stops (phone) values ($1) on conflict do nothing", [from]); await q("update wa_messages set status = 'failed', error = 'Клиент отписался' where phone = $1 and status = 'queued'", [from]); }
-  if (start) await q("delete from wa_stops where phone = $1", [from]);
-  const recent = await one("select 1 from wa_inbox where phone = $1 and answered and at > now() - interval '12 hours'", [from]);
-  if (!stop && !start && (recent || !config.whatsapp)) return;
-  const answer = stop ? "Хорошо, больше не будем писать. Чтобы вернуть сообщения, напишите «Старт»." : start ? "Готово, сообщения снова включены." : `Спасибо за сообщение! Этот номер отвечает автоматически. Напишите нам сюда, поможем: https://wa.me/${config.whatsapp}`;
-  void call(k, "/wa/api/v1/msg", { channel: "whatsapp", source: k.source, "src.name": k.app, destination: from, message: JSON.stringify({ type: "text", text: answer }) })
-    .then(() => q("update wa_inbox set answered = true where wamid = $1", [id])).catch(log);
-}
-/** Gupshup екі пішімнің бірін жібереді: өзінікі (v2) немесе Meta-нікі (v3). */
-export async function hookWaba(key: string, body: Buffer): Promise<number> {
-  const k = keys; if (!k) return 404;
-  const want = Buffer.from(k.hook), got = Buffer.from(key);
-  if (want.length !== got.length || !timingSafeEqual(want, got)) return 404;
-  let d: any; try { d = JSON.parse(body.toString()); } catch { return 400; }
-  const p = d?.payload ?? {}, str = (x: unknown) => (typeof x === "string" ? x : "");
-  if (d?.type === "message-event") await mark([str(p.gsId), str(p.id)].filter(Boolean), str(p.type), `${p.payload?.code ?? ""} ${p.payload?.reason ?? ""}`);
-  else if (d?.type === "message") await inbound(k, str(p.id), str(p.source), str(p.payload?.text) || str(p.payload?.title) || `[${str(p.type) || "сообщение"}]`);
-  else if (d?.type === "template-event") void syncTemplates().catch(log);
-  for (const c of (Array.isArray(d?.entry) ? d.entry : []).flatMap((e: any) => e.changes ?? [])) {
-    for (const x of c.value?.statuses ?? []) await mark([str(x.gs_id), str(x.id)].filter(Boolean), str(x.status), `${x.errors?.[0]?.code ?? ""} ${x.errors?.[0]?.error_data?.details ?? x.errors?.[0]?.title ?? ""}`);
-    for (const x of c.value?.messages ?? []) await inbound(k, str(x.id), str(x.from), str(x.text?.body) || str(x.button?.text) || `[${str(x.type) || "сообщение"}]`);
-  }
-  return 200;
-}
-
 /* ---------- Админ беті ---------- */
 export interface CampRow { id: string; title: string; target: string; created_at: Date; total: number; queued: number; sent: number; read: number; failed: number }
 export interface WabaView {
   keys: { appId: string; app: string; source: string; hook: string; secretDays: number } | null;
   rules: Rules; templates: Template[]; checked: { at: Date | null; error: string }; awake: boolean;
   kinds: Record<string, { total: number; read: number; failed: number }>; sum: { day: number; queued: number; month: number; ok: number; stopped: number; clients: number };
-  camps: CampRow[]; errors: { at: Date; phone: string; error: string; name: string }[]; inbox: { at: Date; phone: string; body: string; user_id: string | null; name: string | null }[];
+  camps: CampRow[]; errors: { at: Date; phone: string; error: string; name: string }[];
 }
 /** Customer Secret 90 күн жүреді. */
 export const secretDays = () => (keys ? Math.max(0, 90 - Math.floor((Date.now() - keys.savedAt) / 86400_000)) : null);
 export async function wabaView(): Promise<WabaView> {
-  const [kinds, sum, camps, errors, inbox] = await Promise.all([
+  const [kinds, sum, camps, errors] = await Promise.all([
     q<{ kind: string; total: number; read: number; failed: number }>("select split_part(kind, ':', 1) kind, count(*)::int total, count(*) filter (where status = 'read')::int read, count(*) filter (where status = 'failed')::int failed from wa_messages where created_at > now() - interval '30 days' group by 1"),
     one<WabaView["sum"]>(`select (select count(*)::int from wa_messages where wamid is not null and created_at > now() - interval '1 day') as day, (select count(*)::int from wa_messages where status = 'queued') queued,
       (select count(*)::int from wa_messages where wamid is not null and created_at > now() - interval '30 days') as month, (select count(*)::int from users u where ${MAY}) ok, (select count(*)::int from wa_stops) stopped, (select count(*)::int from users where not system and not is_admin) clients`),
     q<CampRow>(`select c.id, c.title, c.target, c.created_at, count(m.id)::int total, count(*) filter (where m.status = 'queued')::int queued, count(*) filter (where m.wamid is not null and m.status <> 'failed')::int sent, count(*) filter (where m.status = 'read')::int read, count(*) filter (where m.status = 'failed')::int failed
       from wa_campaigns c left join wa_messages m on m.kind = 'camp:' || c.id group by c.id order by c.id desc limit 20`),
     q<WabaView["errors"][0]>("select m.updated_at as at, m.phone, m.error, u.name from wa_messages m join users u on u.id = m.user_id where m.error <> '' and m.error not in ('Клиент отписался', 'Рассылка остановлена') and m.status in ('failed', 'queued') order by m.updated_at desc limit 10"),
-    q<WabaView["inbox"][0]>("select i.at, i.phone, i.body, u.id user_id, u.name from wa_inbox i left join lateral (select id, name from users where phone = i.phone order by id desc limit 1) u on true order by i.at desc limit 20"),
   ]);
-  return { keys: keys && { appId: keys.appId, app: keys.app, source: keys.source, hook: `${config.origin}/waba/hook/${keys.hook}`, secretDays: secretDays()! }, rules, templates, checked: { at: checked.at ? new Date(checked.at) : null, error: checked.error }, awake: awake(), kinds: Object.fromEntries(kinds.map((x) => [x.kind, x])), sum: sum!, camps, errors, inbox };
+  return { keys: keys && { appId: keys.appId, app: keys.app, source: keys.source, hook: `${config.origin}/waba/hook/${keys.hook}`, secretDays: secretDays()! }, rules, templates, checked: { at: checked.at ? new Date(checked.at) : null, error: checked.error }, awake: awake(), kinds: Object.fromEntries(kinds.map((x) => [x.kind, x])), sum: sum!, camps, errors };
 }

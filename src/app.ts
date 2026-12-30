@@ -1,4 +1,4 @@
-import { hookWaba } from "./waba.js";
+import { hookWaba } from "./wa-chat.js";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { fileURLToPath } from "node:url";

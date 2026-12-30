@@ -21,7 +21,8 @@ import * as N from "./start-views.js";
 import * as T from "./templates.js";
 import { setWhatsapp } from "./settings.js";
 import * as WA from "./waba.js";
-import { waPage } from "./wa-views.js";
+import * as WC from "./wa-chat.js";
+import { planName, waChats, waFrame, waKeysView, waRulesView, waSendView, waTab, waTplView } from "./wa-views.js";
 import * as D from "./admin.js";
 import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
@@ -456,7 +457,7 @@ web.get("/admin", admin, async (req, res) => {
   const sections: Record<string, () => Promise<ReturnType<typeof V.landing>>> = {
     "": async () => {
       const [mrr, h, runner, done, p, signups, deploys, funnel, sources, fresh, events] = await Promise.all([D.mrr(), D.host(), D.runnerState(), lastDone(), D.parts(), D.signups(), D.deploys(), D.funnel(), D.sources(), D.clients("", "", "new", thisMonth(), 0, 8), D.journal("", "", 0)]);
-      return A.overview({ k, mrr, host: h, todo: A.todos(k, h, runner, done, !!p.backup && Date.now() - p.backup.at.getTime() > 2 * 86400_000, WA.secretDays()), signups, deploys, funnel: funnel!, sources, fresh: fresh.filter((u) => !u.is_admin), events: events.slice(0, 10) });
+      return A.overview({ k, mrr, host: h, todo: A.todos(k, h, runner, done, !!p.backup && Date.now() - p.backup.at.getTime() > 2 * 86400_000, WA.secretDays(), await WC.unread()), signups, deploys, funnel: funnel!, sources, fresh: fresh.filter((u) => !u.is_admin), events: events.slice(0, 10) });
     },
     clients: async () => {
       const seg = own(D.SEGMENTS, v("seg"), ""), sort = own(D.SORTS, v("sort"), "new");
@@ -477,14 +478,24 @@ web.get("/admin", admin, async (req, res) => {
     log: async () => { const kind = own(D.JOURNAL, v("kind"), ""); return A.journal(await D.journal(kind, search, no), { kind, search, page: no }); },
     setup: async () => A.setup(V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest())),
     wa: async () => {
-      let pre: WA.Preview | null = null, error = "";
-      if (v("tpl")) try { pre = await WA.preview(v("to"), v("tpl")); } catch (e) { if (!(e instanceof UserError)) throw e; error = e.message; }
-      return waPage(await WA.wabaView(), { pre, error, group: v("to"), tpl: v("tpl") });
+      const t = waTab(v("v")), linked = !!WA.waKeys(), frame = (body: ReturnType<typeof V.landing> | string) => waFrame(t, WA.waRules().on, linked, body);
+      if (!linked && t !== "keys") return frame("");
+      if (t === "rules") return frame(waRulesView(await WA.wabaView()));
+      if (t === "keys") return frame(waKeysView(await WA.wabaView()));
+      if (t === "tpl") return frame(waTplView(await WA.wabaView(), WA.quickReplies()));
+      if (t === "send") {
+        let pre: WA.Preview | null = null, error = "";
+        if (v("tpl")) try { pre = await WA.preview(v("to"), v("tpl")); } catch (e) { if (!(e instanceof UserError)) throw e; error = e.message; }
+        return frame(waSendView(await WA.wabaView(), { pre, error, group: v("to"), tpl: v("tpl") }));
+      }
+      const view = own(WC.VIEWS, v("f"), ""), size = Math.min(2000, Math.max(100, Number(v("n")) || 100) | 0), open = v("phone") ? await WC.thread(v("phone"), size) : null;
+      const [rows, u] = await Promise.all([WC.chats(view, search), open?.person ? D.client(open.person.id, thisMonth()) : undefined]);
+      return frame(waChats({ rows, view, search, open, user: u ? { plan: u.is_admin ? "Администратор" : planName(u.plan), until: U.plan(u).until, created_at: u.created_at } : null, templates: WA.allTemplates(), quick: WA.quickReplies(), size }));
     },
   };
   const body = await sections[tab]!();
   csp(res, `'self' ${config.githubWeb}`);
-  page(req, res, "Администратор", A.adminFrame(tab, body, { clients: k.asks, services: k.failed, sites: k.reports }));
+  page(req, res, "Администратор", A.adminFrame(tab, body, { clients: k.asks, services: k.failed, sites: k.reports, wa: await WC.unread() }));
 });
 web.get("/admin/users/:id", admin, async (req, res) => {
   const u = await D.client(idParam(req.params.id), thisMonth());
@@ -521,7 +532,7 @@ web.post("/admin/selftest", admin, limit(10, 5), async (req, res) => {
 });
 web.post("/admin/whatsapp", admin, form, async (req, res) => { await setWhatsapp(s(req.body?.phone)); await audit(uid(req), "номер поддержки изменён", config.whatsapp); res.redirect(303, "/admin?tab=setup&ok=done"); });
 /* WhatsApp: қосылу, ережелер, рассылка. */
-const wa = (res: Response, at: string, ok = "done") => res.redirect(303, `/admin?tab=wa&ok=${ok}#${at}`);
+const wa = (res: Response, at: string, ok = "done") => res.redirect(303, `/admin?tab=wa&v=${at}&ok=${ok}`);
 web.post("/admin/wa", admin, limit(10, 20), form, async (req, res) => { await WA.saveWaba(req.body ?? {}); await audit(uid(req), "подключён Gupshup для WhatsApp"); wa(res, "rules"); });
 web.post("/admin/wa/off", admin, async (req, res) => { await WA.dropWaba(); await audit(uid(req), "отключён Gupshup"); wa(res, "keys"); });
 web.post("/admin/wa/rules", admin, form, async (req, res) => { await WA.saveRules(req.body ?? {}); await audit(uid(req), "изменены правила WhatsApp", WA.wabaOn() ? "отправка включена" : "отправка выключена"); wa(res, "rules"); });
@@ -529,6 +540,29 @@ web.post("/admin/wa/sync", admin, limit(10, 20), async (_req, res) => { await WA
 web.post("/admin/wa/test", admin, limit(10, 10), form, async (req, res) => { await WA.testWaba(req.user!, s(req.body?.tpl)); wa(res, "tpl", "wa_test"); });
 web.post("/admin/wa/campaign", admin, limit(10, 10), form, async (req, res) => { const n = await WA.campaign(uid(req), s(req.body?.to), s(req.body?.tpl)); await audit(uid(req), "запущена рассылка в WhatsApp", `получателей: ${n}`); wa(res, "send", "wa_go"); });
 web.post("/admin/wa/campaign/:id/stop", admin, async (req, res) => { const n = await WA.stopCampaign(idParam(req.params.id)); await audit(uid(req), "остановлена рассылка в WhatsApp", `не отправлено: ${n.length}`); wa(res, "send"); });
+web.post("/admin/wa/quick", admin, form, async (req, res) => { await WA.saveQuick(s(req.body?.quick)); wa(res, "tpl"); });
+/** Чат: бет JSON сұрайды, ал JavaScript істемесе, кәдімгі форма жұмыс істейді. */
+const inChat = (act: (req: Request) => Promise<void>, to: (req: Request) => string) => async (req: Request, res: Response) => {
+  const json = req.get("accept") === "application/json";
+  try { await act(req); } catch (e) { if (!json || !(e instanceof UserError)) throw e; return void res.status(400).json({ error: e.message }); }
+  if (json) res.json({ ok: true }); else res.redirect(303, to(req));
+};
+const chatAt = (req: Request) => `/admin?tab=wa&phone=${s(req.body?.phone).replace(/\D/g, "")}`;
+web.post("/admin/wa/chat", admin, limit(1, 60), form, inChat((req) => WC.reply(uid(req), s(req.body?.phone), s(req.body?.text), s(req.body?.quote)), chatAt));
+web.post("/admin/wa/chat/tpl", admin, limit(1, 30), form, inChat((req) => WA.sendTemplate(uid(req), s(req.body?.phone).replace(/\D/g, ""), s(req.body?.tpl)), chatAt));
+web.post("/admin/wa/chat/file", admin, limit(1, 20), express.raw({ type: () => true, limit: WC.FILE_MAX }), inChat((req) => WC.replyFile(uid(req), s(req.query.phone), s(req.query.name), Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0), s(req.query.caption)), () => "/admin?tab=wa"));
+web.post("/admin/wa/read", admin, form, inChat((req) => WC.markRead(s(req.body?.phone)), chatAt));
+web.post("/admin/wa/unread", admin, form, inChat((req) => WC.markUnread(s(req.body?.phone)), () => "/admin?tab=wa"));
+web.get("/waba/file/:id", limit(1, 300), async (req, res) => {
+  const id = s(req.params.id), f = /^[\w-]{20,64}$/.test(id) ? await WC.fileOf(id, !!req.user?.is_admin) : undefined;
+  if (!f) return void res.status(404).type("text").send("Файл не найден");
+  const show = WC.INLINE.test(f.type), size = f.data.length;
+  res.set({ "Content-Type": show || f.type === "application/pdf" ? f.type : "application/octet-stream", "Content-Security-Policy": "default-src 'none'; sandbox", "Content-Disposition": `${show ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`, "Cache-Control": "private, max-age=86400", "X-Robots-Tag": "noindex", "Accept-Ranges": "bytes" });
+  // Safari видео мен аудионы бөліктеп сұрайды.
+  const r = req.range(size);
+  if (Array.isArray(r) && r.type === "bytes" && r.length === 1) { const { start, end } = r[0]!; return void res.status(206).set("Content-Range", `bytes ${start}-${end}/${size}`).send(f.data.subarray(start, end + 1)); }
+  res.send(f.data);
+});
 web.get("/admin/github/created", admin, async (req, res) => {
   if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
   await G.createApp(s(req.query.code), uid(req));

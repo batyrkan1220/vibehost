@@ -18,7 +18,9 @@ export async function cleanup(): Promise<void> {
   await q("delete from logs where at < now() - interval '7 days'");
   await q("delete from logs l using (select id, row_number() over (partition by project_id order by id desc) as n from logs) x where x.id = l.id and x.n > 3000");
   await q("delete from server_metrics where at < now() - interval '30 days'");
-  await q("delete from wa_inbox where at < now() - interval '90 days'");
+  await q("delete from wa_log where at < now() - interval '180 days'");
+  await q("delete from wa_chats c where last_at < now() - interval '180 days' and not exists (select 1 from wa_log where phone = c.phone)");
+  await q("delete from wa_files where at < now() - interval '90 days'");
   await q("delete from audit where created_at < now() - interval '365 days'");
   await q("delete from blobs b where not exists (select 1 from draft_files d where d.hash = b.hash) and not exists (select 1 from version_files v where v.hash = b.hash) and not exists (select 1 from build_files f where f.hash = b.hash)");
 }

@@ -13,7 +13,7 @@ import { COMPUTE, field, html, icon, statusTag } from "./views.js";
 type H = ReturnType<typeof html>;
 export const ADMIN_TABS = new Map([["", "Обзор"], ["clients", "Клиенты"], ["money", "Оплаты"], ["server", "Сервер"], ["services", "Сервисы"], ["sites", "Сайты"], ["wa", "WhatsApp"], ["log", "Журнал"], ["setup", "Подключения"]]);
 /** todo: мәзірдегі сан белгісі, назар аударатын іс саны. */
-export const adminFrame = (tab: string, body: H, todo: Record<string, number> = {}) => html`<h1 class="sr">Администратор</h1><nav class="sub" aria-label="Разделы администратора">${[...ADMIN_TABS].map(([t, name]) => html`<a href="/admin${t && `?tab=${t}`}"${t === tab ? html` aria-current="page"` : ""}>${name}${todo[t] ? html`<i class="n">${todo[t]}</i>` : ""}</a>`)}</nav>${body}`;
+export const adminFrame = (tab: string, body: H, todo: Record<string, number> = {}) => html`<h1 class="sr">Администратор</h1><nav class="sub" aria-label="Разделы администратора" data-part="nav">${[...ADMIN_TABS].map(([t, name]) => html`<a href="/admin${t && `?tab=${t}`}"${t === tab ? html` aria-current="page"` : ""}>${name}${todo[t] ? html`<i class="n">${todo[t]}</i>` : ""}</a>`)}</nav>${body}`;
 
 /* ---------- Ортақ бөлшектер ---------- */
 type Cell = [string, unknown, unknown?, string?];
@@ -60,7 +60,7 @@ export const setup = (github: H) => html`<section class="block" id="whatsapp"><h
 
 /* ---------- Шолу ---------- */
 export interface Todo { title: string; text: string; href: string; bad: boolean }
-export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | null, lateBackup = false, waDays: number | null = null): Todo[] {
+export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | null, lateBackup = false, waDays: number | null = null, unread = 0): Todo[] {
   const out: Todo[] = [], add = (bad: boolean, title: string, text: string, href: string) => void out.push({ title, text, href, bad });
   const alive = r && Date.now() - Date.parse(r.at) < 120_000, broken = done ? CHECKS.filter((id) => done.checks[id] && !done.checks[id]!.ok) : [];
   if (config.appsEnabled && !alive) add(true, "Исполнитель сервисов не отвечает", "Серверный код клиентов работает, но новые публикации и задачи стоят. На сервере: docker compose logs runner", "/admin?tab=server");
@@ -69,7 +69,8 @@ export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | nu
   if (broken.length) add(true, `Проверка не прошла: ${broken.map((id) => product(id).en).join(", ")}`, "Причина указана в таблице проверки.", "/admin?tab=server#checks");
   if (lateBackup) add(true, "Нет свежей копии базы", "Последняя копия старше двух суток. На сервере: docker compose logs backup", "/admin?tab=server");
   if (!config.whatsapp) add(true, "Не указан WhatsApp для помощи", "Клиенты не могут вам написать: кнопки помощи на сайте скрыты.", "/admin?tab=setup");
-  if (waDays !== null && waDays <= 10) add(true, waDays ? `Customer Secret закончится через ${plural(waDays, "день", "дня", "дней")}` : "Customer Secret пора заменить", "Без него сообщения в WhatsApp остановятся. Создайте новый в Gupshup и вставьте в «Подключение».", "/admin?tab=wa#keys");
+  if (waDays !== null && waDays <= 10) add(true, waDays ? `Customer Secret закончится через ${plural(waDays, "день", "дня", "дней")}` : "Customer Secret пора заменить", "Без него сообщения в WhatsApp остановятся. Создайте новый в Gupshup и вставьте в «Подключение».", "/admin?tab=wa&v=keys");
+  if (unread) add(false, `Непрочитанные сообщения в WhatsApp: ${unread}`, "Клиенты ждут ответа. Свободно ответить можно в течение 24 часов.", "/admin?tab=wa&f=unread");
   if (k.asks) add(false, `Заявки клиентов: ${k.asks}`, "Свяжитесь и отметьте оплату.", "/admin?tab=clients&seg=asks");
   if (k.reports) add(true, `Новые жалобы: ${k.reports}`, "Проверьте сайты.", "/admin?tab=sites");
   if (k.waiting) add(true, `Ждут серверную память: ${k.waiting}`, "Клиенты оплатили тариф, но на сервере нет места. Увеличьте сервер, память выдастся сама.", "/admin?tab=clients&seg=paying");
@@ -121,7 +122,7 @@ export const clientPage = (d: Card) => {
   const { u } = d, p = plan(u), act = (path: string) => `/admin/users/${u.id}/${path}`;
   return html`<p class="back"><a href="/admin?tab=clients">Все клиенты</a></p>
 <header class="cl-h"><i aria-hidden="true">${u.name.trim().slice(0, 1).toUpperCase()}</i><div><h2>${u.name} ${term(u)}</h2><p><a href="mailto:${u.email}">${u.email}</a> <a href="tel:+${u.phone}">+${u.phone}</a></p>${wish(u)}</div></header>
-<div class="row wa">${messages(u).map(([name, text], i) => html`<a class="btn${i ? " line" : ""}" href="https://wa.me/${u.phone}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">${name} в WhatsApp</a>`)}</div>
+<div class="row wa"><a class="btn line" href="/admin?tab=wa&phone=${u.phone}">Открыть чат</a>${messages(u).map(([name, text], i) => html`<a class="btn${i ? " line" : ""}" href="https://wa.me/${u.phone}?text=${encodeURIComponent(text)}" target="_blank" rel="noopener noreferrer">${name} в WhatsApp</a>`)}</div>
 <section class="block"><h2>Путь клиента</h2><ol class="way">${([["Зарегистрировался", u.created_at, ""], ["Подключил Claude", u.claude_at, "ещё не подключил"], ["Создал проект", u.project_at, "ещё не создал"], ["Опубликовал сайт", u.live_at, "ещё не опубликовал"], ["Оплатил", u.paid_at, "ещё не платил"]] as [string, Date | null, string][]).map(([n, at, no], i) => html`<li${at ? html` class="on"` : ""}><b>${n}</b><span>${at ? fmtWhen(at) : no}</span>${at && i > 0 && html`<small>${after(u.created_at, at)}</small>`}</li>`)}</ol></section>
 ${cells([["Тариф", u.is_admin ? "Администратор" : PLANS[u.plan].name, left(u)], ["Оплатил всего", fmtKzt(u.paid), plural(d.payments.length, "оплата", "оплаты", "оплат")], ["Сайты", u.live, `проектов ${u.projects} из ${limits(u).projects}`], ["Claude", u.linked ? "Подключён" : "Не подключён"],
   ["Был в кабинете", ago(u.last_seen_at), `открытых входов: ${d.sessions}`], ["Регистрация", fmtDateTime(u.created_at), fmtAgo(u.created_at)], ["Пришёл из", u.source || "нет данных"], ["Устройство", u.device || "нет данных", "при регистрации"]])}
