@@ -69,7 +69,7 @@ export const config = {
   keepVersions: int("KEEP_VERSIONS", 10),
   /** Тестте жалған GitHub-қа бағытталады. */
   githubApi: process.env.GITHUB_API || "https://api.github.com",
-  metaApi: process.env.META_API || "https://graph.facebook.com/v24.0",
+  waApi: process.env.WA_API || "https://api.gupshup.io",
   githubWeb: process.env.GITHUB_WEB || "https://github.com",
   /** OAuth код тек осы хосттарға ғана қайтарылады. */
   redirectHosts: (process.env.OAUTH_REDIRECT_HOSTS || "claude.ai,claude.com,localhost,127.0.0.1").split(",").map((s) => s.trim()),

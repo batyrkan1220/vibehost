@@ -1,82 +1,131 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
 import http from "node:http";
 import { after, before, test } from "node:test";
 
 process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgres://postgres@127.0.0.1:5432/vibehost_test";
-Object.assign(process.env, { BASE_URL: "http://localhost:3987", SITES_DOMAIN: "sites.test", SECRETS_KEY: "k".repeat(40), META_API: "http://127.0.0.1:3986" });
+Object.assign(process.env, { BASE_URL: "http://localhost:3987", SITES_DOMAIN: "sites.test", SECRETS_KEY: "k".repeat(40), WA_API: "http://127.0.0.1:3986" });
 const { pool, migrate, one, q } = await import("../src/db.js");
 const { createApp } = await import("../src/app.js");
-const U = await import("../src/users.js"), W = await import("../src/waba.js"), { config } = await import("../src/config.js");
+const W = await import("../src/waba.js"), { config } = await import("../src/config.js");
 
-const SECRET = "a".repeat(32), TOKEN = "EAAtest" + "x".repeat(40), sent: any[] = [];
-let fail: { status: number; code: number } | null = null, n = 0;
-const meta = http.createServer((req, res) => {
+const APP = "947d28b8-459b-4dfe-9d4c-0ac8c6c245c9", SECRET = "secret-" + "a".repeat(30);
+let tokens = 0, valid = "", fail: { status: number; message: string } | null = null, n = 0;
+const sent: Record<string, any>[] = [];
+const tpl = (id: string, o = {}) => ({ id, elementName: id, category: "UTILITY", status: "APPROVED", languageCode: "ru", templateType: "TEXT", data: "Здравствуйте, {{1}}!", ...o });
+const list = [tpl("t_video", { templateType: "VIDEO" }), tpl("t_text"), tpl("t_date", { data: "{{1}}, до {{2}}" }), tpl("t_wait", { status: "PENDING" }), tpl("t_ad", { category: "MARKETING" }), tpl("t_three", { data: "{{1}} {{2}} {{3}}" })];
+const gup = http.createServer((req, res) => {
   let b = ""; req.on("data", (d) => (b += d)).on("end", () => {
     const say = (s: number, d: unknown) => res.writeHead(s, { "content-type": "application/json" }).end(JSON.stringify(d));
-    if (req.headers.authorization !== `Bearer ${TOKEN}`) return say(401, { error: { code: 190, message: "Invalid token" } });
-    if (req.method === "GET") return say(200, { display_phone_number: "+7 700 000 00 00", verified_name: "TapCloud" });
-    if (fail) return say(fail.status, { error: { code: fail.code, message: "boom" } });
-    sent.push(JSON.parse(b)); say(200, { messages: [{ id: `wamid.${++n}` }] });
+    if (req.url === `/wa/app/${APP}/auth/app-token`) { if (req.headers["x-customer-secret"] !== SECRET) return say(401, { status: "error", message: "Invalid secret" }); valid = `jwt${++tokens}`; return say(200, { token: valid, expiresAt: Date.now() + 86400_000 }); }
+    if (!valid || req.headers.authorization !== `Bearer ${valid}`) return say(401, { status: "error", message: "Authentication Failed" });
+    if (req.method === "GET") return say(200, { status: "success", templates: list });
+    if (fail) return say(fail.status, { status: "error", message: fail.message });
+    const f = Object.fromEntries(new URLSearchParams(b)) as Record<string, any>; for (const k of ["template", "message"]) if (f[k]) f[k] = JSON.parse(f[k]);
+    sent.push({ path: req.url, ...f }); say(202, { status: "submitted", messageId: `gs-${++n}` });
   });
 });
 const base = "http://localhost:3987"; let server: http.Server, cookie = "";
-const post = (path: string, d: Record<string, string>, c = "") => fetch(base + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: base, cookie: c }, body: new URLSearchParams(d) });
-const signup = (phone: string, wa = true) => post("/signup", { name: "Айша", email: `w${Math.random()}@mail.kz`, phone, password: "qwerty12345", terms: "1", ...(wa ? { wa: "1" } : {}) });
+const post = (path: string, d: Record<string, string>, c = cookie) => fetch(base + path, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded", origin: base, cookie: c }, body: new URLSearchParams(d) });
+const signup = (phone: string, wa = true) => post("/signup", { name: "Айша", email: `w${Math.random()}@mail.kz`, phone, password: "qwerty12345", terms: "1", ...(wa ? { wa: "1" } : {}) }, "");
+const page = async (path: string) => (await fetch(base + path, { headers: { cookie } })).text();
 const wait = async (f: () => Promise<boolean> | boolean) => { for (let i = 0; i < 60; i++) { if (await f()) return; await new Promise((r) => setTimeout(r, 50)); } assert.fail("күту уақыты бітті"); };
-const status = async (phone: string) => (await one<{ status: string }>("select status from wa_messages where phone = $1", [phone]))?.status;
-const hook = (value: unknown, secret = SECRET) => { const body = JSON.stringify({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "123456789" }, ...(value as object) } }] }] }); return fetch(base + "/waba/webhook", { method: "POST", headers: { "x-hub-signature-256": "sha256=" + createHmac("sha256", secret).update(body).digest("hex") }, body }); };
-const keys = { phone_id: "123456789", token: TOKEN, secret: SECRET, template: "tapcloud_instruction", lang: "ru", on: "1" };
+const status = async (phone: string, kind = "welcome") => (await one<{ status: string }>("select status from wa_messages where phone = $1 and kind = $2", [phone, kind]))?.status;
+const hook = async (d: unknown, key?: string) => fetch(key ? `${base}/waba/hook/${key}` : (await W.wabaView()).keys?.hook ?? `${base}/waba/hook/x`, { method: "POST", body: JSON.stringify(d) });
+const event = (type: string, id: string, payload = {}) => ({ version: 2, type: "message-event", payload: { id: "wamid.x", gsId: id, type, payload } });
+const msg = (id: string, source: string, text: string) => ({ version: 2, type: "message", payload: { id, source, type: "text", payload: { text } } });
+const keys = { app_id: APP, app: "Tapcloud", source: "+1 555 426-3831", secret: SECRET };
+/** Тест күннің кез келген сағатында өтуі керек. */
+const rules = { on: "1", from: "0", to: "24", day: "200", gap: "24", week: "3", h_no_claude: "24", h_no_site: "48", h_trial_end: "48", h_paid_end: "72", on_welcome: "1", tpl_welcome: "t_video" };
 
 before(async () => {
   await q("drop schema public cascade; create schema public"); await migrate();
-  await new Promise<void>((r) => meta.listen(3986, r)); server = createApp().listen(3987);
+  await new Promise<void>((r) => gup.listen(3986, r)); server = createApp().listen(3987);
   const r = await signup("77010000001", false); cookie = r.headers.get("set-cookie")!.split(";")[0]!;
   await q("update users set is_admin = true");
 });
-after(async () => { server.close(); server.closeAllConnections(); meta.close(); meta.closeAllConnections(); await pool.end(); });
+after(async () => { server.close(); server.closeAllConnections(); gup.close(); gup.closeAllConnections(); await pool.end(); });
 
-test("WhatsApp: кілтсіз ештеңе жіберілмейді, белгі де көрінбейді", async () => {
-  assert.doesNotMatch(await (await fetch(base + "/signup")).text(), /name="wa"/);
-  assert.equal((await signup("77010000002")).status, 303); assert.equal(await status("77010000002"), undefined);
-  assert.equal((await hook({})).status, 404); assert.equal((await fetch(base + "/waba/webhook?hub.mode=subscribe&hub.verify_token=&hub.challenge=1")).status, 403);
+test("WhatsApp: қосылмаған кезде ештеңе жіберілмейді, белгі де көрінбейді", async () => {
+  assert.doesNotMatch(await (await fetch(base + "/signup")).text(), /name="wa"/); assert.match(await page("/admin?tab=wa"), /ещё не подключён/);
+  assert.equal((await signup("77010000002", false)).status, 303); assert.equal(await status("77010000002"), undefined);
+  assert.equal((await hook({}, "x")).status, 404); assert.equal((await post("/admin/wa/rules", rules)).status, 400);
 });
-test("WhatsApp: кілттер тексеріліп, шифрланып сақталады, бетке шықпайды", async () => {
-  const plain = await signup("77010000003", false);
-  assert.equal((await post("/admin/waba", keys, plain.headers.get("set-cookie")!.split(";")[0])).status, 404);
-  assert.equal((await post("/admin/waba", { ...keys, token: "EAAwrong" + "y".repeat(40) }, cookie)).status, 400); assert.equal(W.wabaOn(), false);
-  assert.equal((await post("/admin/waba", keys, cookie)).status, 303); assert.equal(W.wabaOn(), true);
-  assert.doesNotMatch((await one<{ value: string }>("select value from settings where key = 'waba'"))!.value, /EAAtest/);
-  const html = await (await fetch(base + "/admin?tab=setup", { headers: { cookie } })).text();
-  assert.match(html, /Включена/); assert.ok(!html.includes(TOKEN) && !html.includes(SECRET));
-  assert.equal((await post("/admin/waba", { ...keys, token: "", secret: "" }, cookie)).status, 303, "бос қалса, ескі кілт сақталады");
-  const v = (await W.wabaView())!.verify;
-  assert.equal(await (await fetch(`${base}/waba/webhook?hub.mode=subscribe&hub.verify_token=${v}&hub.challenge=42`)).text(), "42");
+test("WhatsApp: кілт тексеріліп, шифрланып сақталады, бетке шықпайды", async () => {
+  const plain = (await signup("77010000003", false)).headers.get("set-cookie")!.split(";")[0]!;
+  for (const u of ["/admin/wa", "/admin/wa/rules", "/admin/wa/campaign", "/admin/wa/test"]) assert.equal((await post(u, keys, plain)).status, 404);
+  assert.equal((await post("/admin/wa", { ...keys, secret: "wrong-secret" })).status, 400); assert.equal((await W.wabaView()).keys, null);
+  assert.equal((await post("/admin/wa", keys)).status, 303); assert.equal(W.wabaOn(), false, "қосқыш басылмайынша жібермейді");
+  assert.doesNotMatch((await one<{ value: string }>("select value from settings where key = 'waba'"))!.value, /secret|jwt/);
+  const html = await page("/admin?tab=wa"); assert.match(html, /t_video/); assert.ok(!html.includes(SECRET) && !html.includes(valid));
+  assert.equal((await post("/admin/wa", { ...keys, secret: "" })).status, 303, "бос қалса, ескі кілт сақталады");
+  assert.equal(tokens, 1, "токен артық сұралмайды");
+  await W.loadWaba(); assert.equal((await W.wabaView()).keys?.source, "15554263831");
 });
-test("WhatsApp: белгі қойғанға ғана, бір нөмірге бір рет", async () => {
+test("WhatsApp: ережелер тексеріледі", async () => {
+  for (const bad of [{ tpl_welcome: "" }, { tpl_welcome: "t_wait" }, { tpl_welcome: "t_date" }, { tpl_welcome: "t_three" }, { from: "20", to: "10" }, { day: "0" }]) assert.equal((await post("/admin/wa/rules", { ...rules, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await post("/admin/wa/rules", rules)).status, 303); assert.equal(W.wabaOn(), true); await W.loadWaba(); assert.equal(W.wabaOn(), true);
+});
+test("WhatsApp: нұсқаулық келіскенге ғана, бір нөмірге бір рет", async () => {
   assert.match(await (await fetch(base + "/signup")).text(), /name="wa"/);
   await signup("77011111111", false); await signup("8 701 222 22 22"); await wait(async () => (await status("77012222222")) === "sent");
   assert.equal(await status("77011111111"), undefined); assert.equal(sent.length, 1);
-  assert.equal(sent[0].to, "77012222222"); assert.equal(sent[0].template.components[1].parameters[0].text, "Айша"); assert.match(sent[0].template.components[0].parameters[0].video.link, /instruction-ru\.mp4$/);
-  assert.equal((await fetch(base + "/assets/video/instruction-ru.mp4")).status, 200);
+  assert.equal(sent[0]!.destination, "77012222222"); assert.equal(sent[0]!["src.name"], "Tapcloud"); assert.deepEqual(sent[0]!.template, { id: "t_video", params: ["Айша"] }); assert.match(sent[0]!.message.video.link, /instruction-ru\.mp4$/);
   await signup("77012222222"); await new Promise((r) => setTimeout(r, 200)); assert.equal(sent.length, 1);
 });
-test("WhatsApp: Meta қатесінде тіркелу бұзылмайды, қайта жібереді не себебін жазады", async () => {
-  fail = { status: 500, code: 131000 }; assert.equal((await signup("77013333333")).status, 303);
-  await wait(async () => (await one<{ error: string }>("select error from wa_messages where phone = '77013333333'"))?.error !== ""); assert.equal(await status("77013333333"), "queued");
-  fail = null; await q("update wa_messages set send_at = now() where status = 'queued'"); await W.flushWaba(); assert.equal(await status("77013333333"), "sent");
-  fail = { status: 400, code: 132001 }; await signup("77014444444"); await wait(async () => (await status("77014444444")) === "failed"); fail = null;
-  assert.match(await (await fetch(base + "/admin?tab=setup", { headers: { cookie } })).text(), /132001 boom/);
+test("WhatsApp: қатеде тіркелу бұзылмайды, токен ескірсе жаңарады", async () => {
+  fail = { status: 500, message: "boom" }; assert.equal((await signup("77013333333")).status, 303);
+  await wait(async () => (await one<{ error: string }>("select error from wa_messages where phone = '77013333333'"))?.error === "boom"); assert.equal(await status("77013333333"), "queued");
+  fail = null; valid = "ескірді"; await q("update wa_messages set send_at = now() where status = 'queued'"); await W.flushWaba(); assert.equal(await status("77013333333"), "sent"); assert.equal(tokens, 2);
+  fail = { status: 400, message: "Invalid Destination" }; await signup("77014444444"); await wait(async () => (await status("77014444444")) === "failed"); fail = null;
+  assert.match(await page("/admin?tab=wa"), /Invalid Destination/);
 });
-test("WhatsApp: күй, жауап, «Стоп», жалған қолтаңба", async () => {
+test("WhatsApp: күй, жауап, «Стоп» пен «Старт», бөтен адрес", async () => {
   const id = (await one<{ wamid: string }>("select wamid from wa_messages where phone = '77012222222'"))!.wamid;
-  assert.equal((await hook({ statuses: [{ id, status: "read" }] }, "b".repeat(32))).status, 401); assert.equal(await status("77012222222"), "sent");
-  await hook({ statuses: [{ id, status: "read" }] }); await hook({ statuses: [{ id, status: "delivered" }] }); assert.equal(await status("77012222222"), "read", "кеш келген күй кері қайтармайды");
+  assert.equal((await hook(event("read", id), "a".repeat(32))).status, 404); assert.equal(await status("77012222222"), "sent");
+  await hook(event("read", id)); await hook(event("delivered", id)); assert.equal(await status("77012222222"), "read", "кеш келген күй кері қайтармайды");
+  const other = (await one<{ wamid: string }>("select wamid from wa_messages where phone = '77013333333'"))!.wamid;
+  await hook({ entry: [{ changes: [{ value: { statuses: [{ id: "wamid.y", gs_id: other, status: "delivered" }] } }] }] }); assert.equal(await status("77013333333"), "delivered", "Meta пішімі");
+  assert.equal((await hook({ type: "platform-event", payload: { type: "connectivity-check" } })).status, 200); assert.equal((await hook([])).status, 200); assert.equal((await hook(null)).status, 200);
   config.whatsapp = "77770000000"; sent.length = 0;
-  const m = { messages: [{ id: "in1", from: "77012222222", type: "text", text: { body: "Көмек керек <b>" } }] };
-  assert.equal((await hook(m)).status, 200); await hook(m); assert.equal(sent.length, 1); assert.match(sent[0].text.body, /wa\.me\/77770000000/);
-  assert.ok(await one("select 1 from audit where action = 'написал в WhatsApp' and detail like 'Көмек керек%'"));
-  await hook({ messages: [{ id: "in2", from: "77015555555", type: "text", text: { body: "Стоп" } }] });
-  await signup("77015555555"); assert.equal(await status("77015555555"), undefined, "бас тартқанға жазбаймыз");
-  assert.equal((await post("/admin/waba/off", {}, cookie)).status, 303); assert.equal(W.wabaOn(), false);
+  await hook(msg("in1", "77012222222", "Көмек керек <b>")); await hook(msg("in1", "77012222222", "Көмек керек <b>")); await wait(() => sent.length === 1); assert.match(sent[0]!.message.text, /wa\.me\/77770000000/); assert.equal(sent[0]!.path, "/wa/api/v1/msg");
+  assert.match(await page("/admin?tab=wa"), /Көмек керек &(lt|#60);b/);
+  await hook(msg("in2", "77015555555", "Стоп")); await signup("77015555555"); assert.equal(await status("77015555555"), undefined, "бас тартқанға жазбаймыз");
+  assert.equal((await W.preview("all", "t_text")).names.length, (await W.preview("all", "t_text")).people);
+  await hook(msg("in3", "77015555555", "Старт")); assert.equal(await one("select 1 from wa_stops"), undefined);
+});
+test("WhatsApp: автоматты ережелер кімге, қашан, қанша рет", async () => {
+  await q("delete from wa_messages"); await q("delete from users where not is_admin and not system"); sent.length = 0;
+  const add = async (phone: string, o: { h?: number; ok?: boolean; claude?: number; trial?: number } = {}) => (await one<{ id: string }>(`insert into users (email, name, phone, password_hash, trial_ends_at, created_at, wa_ok_at) values ($1, 'Нұр', $1, 'x', now() + make_interval(hours => $2::int), now() - make_interval(hours => $3::int), $4) returning id`, [phone, o.trial ?? 140, o.h ?? 0, o.ok === false ? null : new Date()]))!.id;
+  await add("77020000001", { h: 30 }); await q("insert into users (email, name, phone, password_hash, trial_ends_at, created_at, wa_ok_at) select '2', name, phone, 'x', trial_ends_at, created_at, wa_ok_at from users where phone = '77020000001'"); await add("77020000002", { h: 30, ok: false }); await add("77020000003", { h: 5 }); await add("77020000004", { h: 500 });
+  const c = await add("77020000005", { h: 90 }); await q("insert into audit (user_id, action, created_at) values ($1, 'Claude подключён', now() - interval '50 hours')", [c]);
+  await add("77020000006", { h: 10, trial: 20 });
+  await post("/admin/wa/rules", { ...rules, on_no_claude: "1", tpl_no_claude: "t_text", on_no_site: "1", tpl_no_site: "t_text", on_trial_end: "1", tpl_trial_end: "t_date" });
+  const all = async () => (await q<{ x: string }>("select phone || ' ' || kind as x from wa_messages order by 1")).map((r) => r.x);
+  await W.applyRules(); await W.applyRules();
+  assert.deepEqual(await all(), ["77020000001 no_claude", "77020000005 no_site", "77020000006 trial_end"]);
+  await W.flushWaba(); assert.equal(sent.length, 3); assert.match(sent.find((x) => x.destination === "77020000006")!.template.params[1], /^\d\d\.\d\d\.\d{4}$/);
+  // Екінші себеп пайда болса да, үзіліс бітпейінше жазбаймыз.
+  await q("update users set trial_ends_at = now() + interval '10 hours' where phone = '77020000001'"); await W.applyRules(); assert.equal((await all()).length, 3);
+  await q("update wa_messages set created_at = now() - interval '25 hours'"); await W.applyRules(); assert.equal((await all()).length, 4);
+});
+test("WhatsApp: түнде рассылка күтеді, нұсқаулық кетеді; тәуліктік шек", async () => {
+  const h = (new Date().getUTCHours() + 5) % 24, from = h < 12 ? h + 2 : 0; sent.length = 0;
+  await post("/admin/wa/rules", { ...rules, from: String(from), to: String(from + 1) });
+  await W.flushWaba(); assert.equal(sent.length, 0); await signup("77030000001"); await wait(() => sent.length === 1);
+  await post("/admin/wa/rules", { ...rules, day: "1" }); await signup("77030000002"); await new Promise((r) => setTimeout(r, 200)); assert.equal(await status("77030000002"), "queued");
+  await post("/admin/wa/rules", rules); await W.flushWaba(); assert.equal(await status("77030000002"), "sent");
+});
+test("WhatsApp: қолмен рассылка", async () => {
+  await q("delete from wa_messages"); sent.length = 0;
+  const p = await W.preview("all", "t_ad"); assert.ok(p.people > 3 && p.cost > p.people * 0.06);
+  assert.match(await page("/admin?tab=wa&to=all&tpl=t_ad"), new RegExp(`Получат ${p.people} `)); assert.match(await page("/admin?tab=wa&to=__proto__&tpl=t_ad"), /Выберите, кому отправить/);
+  const [a, b] = await Promise.all([post("/admin/wa/campaign", { to: "all", tpl: "t_ad" }), post("/admin/wa/campaign", { to: "all", tpl: "t_ad" })]);
+  assert.deepEqual([a.status, b.status].sort(), [303, 400], "екі рет басу екі рассылка емес"); await wait(() => sent.length === p.people);
+  assert.equal((await W.preview("all", "t_ad")).people, 0); assert.equal((await post("/admin/wa/campaign", { to: "all", tpl: "t_ad" })).status, 400);
+  assert.equal(new Set(sent.map((x) => x.destination)).size, p.people); assert.equal((await W.wabaView()).camps.length, 1);
+});
+test("WhatsApp: келісімді кабинеттен өзгертеді, ажыратқанда бәрі тоқтайды", async () => {
+  const me = (await signup("77040000001", false)).headers.get("set-cookie")!.split(";")[0]!, ok = async () => (await one<{ ok: boolean }>("select wa_ok_at is not null ok from users where phone = '77040000001'"))!.ok;
+  assert.equal(await ok(), false); assert.equal((await post("/account/whatsapp", { on: "1" }, me)).status, 303); assert.equal(await ok(), true); await post("/account/whatsapp", {}, me); assert.equal(await ok(), false);
+  assert.equal((await post("/admin/wa/off", {})).status, 303); assert.equal(W.wabaOn(), false); assert.equal((await W.wabaView()).keys, null);
 });

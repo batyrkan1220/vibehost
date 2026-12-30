@@ -21,6 +21,7 @@ import * as N from "./start-views.js";
 import * as T from "./templates.js";
 import { setWhatsapp } from "./settings.js";
 import * as WA from "./waba.js";
+import { waPage } from "./wa-views.js";
 import * as D from "./admin.js";
 import * as I from "./pages.js";
 import { PRODUCTS } from "./products.js";
@@ -81,10 +82,10 @@ const OK: Record<string, string> = {
   file: "Файл сохранён. На сайте он появится после публикации.", file_del: "Файл удалён. На сайте он останется до следующей публикации.",
   gh_on: "GitHub подключён. Выберите репозиторий.", gh_off: "GitHub отключён.", gh_link: "Репозиторий связан с проектом.", gh_unlink: "Репозиторий отвязан. Файлы остались на месте.", gh_auto: "Сохранено.",
   gh_pull: "Файлы забраны из GitHub. Проверьте и опубликуйте.", gh_live: "Файлы забраны из GitHub, сайт обновлён.", gh_push: "Изменения отправлены в GitHub.", gh_same: "Отправлять нечего: в GitHub те же файлы.", gh_app: "Приложение GitHub создано. Теперь клиенты могут подключать репозитории.",
-  note: "Заметка сохранена.", asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
+  note: "Заметка сохранена.", wa: "Сохранено.", asked: "Заявка отправлена.", trimmed: "Старые версии удалены.",
   saved_name: "Название сохранено.", paused: "Сайт временно закрыт. Посетители видят ваше сообщение.", resumed: "Сайт снова открыт.",
   deleted: "Проект удалён.", domain: "Домен добавлен. Теперь внесите записи DNS и нажмите «Проверить».", verified: "Домен подтверждён. Если запись A указана верно, сайт откроется по этому адресу.",
-  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Серверный код подхватит их за несколько секунд.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", testing: "Проверка началась. Обновите страницу через пару минут.", cancelled: "Запуск отменён.", ran: "Код выполнен, результат ниже.", bye: "Аккаунт и все данные удалены.",
+  removed: "Домен отключён.", revoked: "Claude отключён.", report: "Спасибо, жалоба получена. Мы её проверим.", paid: "Оплата отмечена.", service: "Сервис создан.", env: "Переменные сохранены. Серверный код подхватит их за несколько секунд.", env_same: "Изменений не было.", saved: "Сохранено. Сервис перезапускается.", building: "Публикация началась. Обновите страницу через минуту.", started: "Запуск поставлен в очередь.", done: "Готово.", wa_test: "Сообщение принято. Проверьте WhatsApp на своём телефоне.", wa_go: "Рассылка поставлена в очередь.", testing: "Проверка началась. Обновите страницу через пару минут.", cancelled: "Запуск отменён.", ran: "Код выполнен, результат ниже.", bye: "Аккаунт и все данные удалены.",
 };
 /** Claude-тан алғаш келген адамға бірден тіркелу беті ашылады. */
 const authed = (req: Request, res: Response, next: NextFunction) => (req.user ? next() : res.redirect(303, `/${(req.path === "/connect/approve" || /^\/(start$|new\/)/.test(req.path)) && !U.isKnown(req) ? "signup" : "login"}?next=${encodeURIComponent(req.method === "GET" ? req.originalUrl : "/dashboard")}`));
@@ -429,7 +430,8 @@ web.get("/plan", authed, async (req, res) => { await flushVisits(); page(req, re
 web.post("/plan/extra", authed, limit(60, 20), form, async (req, res) => { await U.requestExtra(uid(req), s(req.body?.kind)); res.redirect(303, "/plan?ok=asked"); });
 web.post("/projects/:slug/trim", authed, async (req, res) => { await P.trimVersions(uid(req), slugOf(req)); res.redirect(303, "/plan?ok=trimmed"); });
 web.post("/plan", authed, limit(60, 20), form, async (req, res) => { await U.requestPlan(uid(req), s(req.body?.plan), Number(req.body?.months)); res.redirect(303, "/plan?ok=asked"); });
-web.get("/account", authed, (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!)));
+web.get("/account", authed, async (req, res) => page(req, res, "Аккаунт", V.accountPage(req.user!, WA.wabaOn() ? { ...(await WA.consentOf(req.user!))!, number: WA.sender() } : null)));
+web.post("/account/whatsapp", authed, limit(15, 20), form, async (req, res) => { await WA.consent(uid(req), req.body?.on === "1"); res.redirect(303, "/account?ok=wa"); });
 const needPassword = async (req: Request, value: unknown) => { if (!(await U.checkPassword(s(value).slice(0, 200), req.user!.password_hash))) throw new UserError("Неверный пароль"); };
 web.post("/account/password", authed, limit(15, 10), form, async (req, res) => {
   await needPassword(req, req.body?.current);
@@ -454,7 +456,7 @@ web.get("/admin", admin, async (req, res) => {
   const sections: Record<string, () => Promise<ReturnType<typeof V.landing>>> = {
     "": async () => {
       const [mrr, h, runner, done, p, signups, deploys, funnel, sources, fresh, events] = await Promise.all([D.mrr(), D.host(), D.runnerState(), lastDone(), D.parts(), D.signups(), D.deploys(), D.funnel(), D.sources(), D.clients("", "", "new", thisMonth(), 0, 8), D.journal("", "", 0)]);
-      return A.overview({ k, mrr, host: h, todo: A.todos(k, h, runner, done, !!p.backup && Date.now() - p.backup.at.getTime() > 2 * 86400_000), signups, deploys, funnel: funnel!, sources, fresh: fresh.filter((u) => !u.is_admin), events: events.slice(0, 10) });
+      return A.overview({ k, mrr, host: h, todo: A.todos(k, h, runner, done, !!p.backup && Date.now() - p.backup.at.getTime() > 2 * 86400_000, WA.secretDays()), signups, deploys, funnel: funnel!, sources, fresh: fresh.filter((u) => !u.is_admin), events: events.slice(0, 10) });
     },
     clients: async () => {
       const seg = own(D.SEGMENTS, v("seg"), ""), sort = own(D.SORTS, v("sort"), "new");
@@ -473,7 +475,12 @@ web.get("/admin", admin, async (req, res) => {
     services: async () => A.allServices(await D.services(), await D.runnerState(), v("only") === "failed" || Object.hasOwn(S.TYPES, v("only")) ? v("only") : ""),
     sites: async () => { const only = ["top", "blocked"].includes(v("only")) ? v("only") : ""; return A.sites(await D.sites(search, only), await q("select * from reports where not resolved order by id desc limit 50"), { search, only }); },
     log: async () => { const kind = own(D.JOURNAL, v("kind"), ""); return A.journal(await D.journal(kind, search, no), { kind, search, page: no }); },
-    setup: async () => A.setup(V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest()), await WA.wabaView(), WA.VIDEO),
+    setup: async () => A.setup(V.githubAdmin(await G.getApp(), config.envEnabled ? G.makeState(uid(req), "app") : "", G.manifest())),
+    wa: async () => {
+      let pre: WA.Preview | null = null, error = "";
+      if (v("tpl")) try { pre = await WA.preview(v("to"), v("tpl")); } catch (e) { if (!(e instanceof UserError)) throw e; error = e.message; }
+      return waPage(await WA.wabaView(), { pre, error, group: v("to"), tpl: v("tpl") });
+    },
   };
   const body = await sections[tab]!();
   csp(res, `'self' ${config.githubWeb}`);
@@ -513,9 +520,15 @@ web.post("/admin/selftest", admin, limit(10, 5), async (req, res) => {
   res.redirect(303, "/admin?tab=server&ok=testing#checks");
 });
 web.post("/admin/whatsapp", admin, form, async (req, res) => { await setWhatsapp(s(req.body?.phone)); await audit(uid(req), "номер поддержки изменён", config.whatsapp); res.redirect(303, "/admin?tab=setup&ok=done"); });
-web.post("/admin/waba", admin, form, async (req, res) => { await WA.saveWaba(req.body ?? {}); await audit(uid(req), "настроена отправка в WhatsApp", WA.wabaOn() ? "включена" : "выключена"); res.redirect(303, "/admin?tab=setup&ok=done#waba"); });
-web.post("/admin/waba/test", admin, limit(10, 10), async (req, res) => { await WA.testWaba(req.user!); res.redirect(303, "/admin?tab=setup&ok=done#waba"); });
-web.post("/admin/waba/off", admin, async (req, res) => { await WA.dropWaba(); await audit(uid(req), "настроена отправка в WhatsApp", "ключи удалены"); res.redirect(303, "/admin?tab=setup&ok=done#waba"); });
+/* WhatsApp: қосылу, ережелер, рассылка. */
+const wa = (res: Response, at: string, ok = "done") => res.redirect(303, `/admin?tab=wa&ok=${ok}#${at}`);
+web.post("/admin/wa", admin, limit(10, 20), form, async (req, res) => { await WA.saveWaba(req.body ?? {}); await audit(uid(req), "подключён Gupshup для WhatsApp"); wa(res, "rules"); });
+web.post("/admin/wa/off", admin, async (req, res) => { await WA.dropWaba(); await audit(uid(req), "отключён Gupshup"); wa(res, "keys"); });
+web.post("/admin/wa/rules", admin, form, async (req, res) => { await WA.saveRules(req.body ?? {}); await audit(uid(req), "изменены правила WhatsApp", WA.wabaOn() ? "отправка включена" : "отправка выключена"); wa(res, "rules"); });
+web.post("/admin/wa/sync", admin, limit(10, 20), async (_req, res) => { await WA.syncTemplates().catch(() => {}); wa(res, "tpl"); });
+web.post("/admin/wa/test", admin, limit(10, 10), form, async (req, res) => { await WA.testWaba(req.user!, s(req.body?.tpl)); wa(res, "tpl", "wa_test"); });
+web.post("/admin/wa/campaign", admin, limit(10, 10), form, async (req, res) => { const n = await WA.campaign(uid(req), s(req.body?.to), s(req.body?.tpl)); await audit(uid(req), "запущена рассылка в WhatsApp", `получателей: ${n}`); wa(res, "send", "wa_go"); });
+web.post("/admin/wa/campaign/:id/stop", admin, async (req, res) => { const n = await WA.stopCampaign(idParam(req.params.id)); await audit(uid(req), "остановлена рассылка в WhatsApp", `не отправлено: ${n.length}`); wa(res, "send"); });
 web.get("/admin/github/created", admin, async (req, res) => {
   if (G.readState(uid(req), s(req.query.state)) !== "app") throw new UserError("Ссылка устарела");
   await G.createApp(s(req.query.code), uid(req));

@@ -1,5 +1,4 @@
 /** Админ панелінің беттері. */
-import type { WabaView } from "./waba.js";
 import * as D from "./admin.js";
 import { config } from "./config.js";
 import { limits, memoryOf, monthly, PAID, PLANS, trafficText, type PlanId } from "./plans.js";
@@ -12,7 +11,7 @@ import { fmtAgo, fmtDate, fmtDateTime, fmtKzt, fmtSize, fmtWhen, plural } from "
 import { COMPUTE, field, html, icon, statusTag } from "./views.js";
 
 type H = ReturnType<typeof html>;
-export const ADMIN_TABS = new Map([["", "Обзор"], ["clients", "Клиенты"], ["money", "Оплаты"], ["server", "Сервер"], ["services", "Сервисы"], ["sites", "Сайты"], ["log", "Журнал"], ["setup", "Подключения"]]);
+export const ADMIN_TABS = new Map([["", "Обзор"], ["clients", "Клиенты"], ["money", "Оплаты"], ["server", "Сервер"], ["services", "Сервисы"], ["sites", "Сайты"], ["wa", "WhatsApp"], ["log", "Журнал"], ["setup", "Подключения"]]);
 /** todo: мәзірдегі сан белгісі, назар аударатын іс саны. */
 export const adminFrame = (tab: string, body: H, todo: Record<string, number> = {}) => html`<h1 class="sr">Администратор</h1><nav class="sub" aria-label="Разделы администратора">${[...ADMIN_TABS].map(([t, name]) => html`<a href="/admin${t && `?tab=${t}`}"${t === tab ? html` aria-current="page"` : ""}>${name}${todo[t] ? html`<i class="n">${todo[t]}</i>` : ""}</a>`)}</nav>${body}`;
 
@@ -57,21 +56,11 @@ const regStep = (u: D.Client) => html`<b class="at">${fmtWhen(u.created_at)}</b>
 /** Кім не істеді және қашан: тіркелу, Claude, алғашқы сайт. */
 const clientTable = (list: D.Client[], full: boolean) => html`<div class="scroll"><table class="grid cl"><thead><tr><th>Клиент</th><th>Зарегистрировался</th><th>Подключил Claude</th><th>Опубликовал сайт</th><th>Статус</th>${full && html`<th>Оплатил</th><th>Был в кабинете</th>`}</tr></thead><tbody>${list.map((u) => html`<tr><td>${who(u.id, u.name, html`${u.email}<br>+${u.phone}`)}</td><td data-l="Зарегистрировался">${regStep(u)}</td><td data-l="Подключил Claude">${claudeStep(u)}</td><td data-l="Опубликовал сайт">${siteStep(u)}</td><td data-l="Статус">${term(u)}<small>${left(u)}</small>${wish(u)}${!u.is_admin && u.traffic > limits(u).trafficGb * GB * 0.8 && html`<span class="tag bad">Трафик почти исчерпан</span>`}</td>${full && html`<td data-l="Оплатил">${u.paid ? fmtKzt(u.paid) : "0 ₸"}</td><td data-l="Был в кабинете">${u.last_seen_at ? fmtWhen(u.last_seen_at) : "нет данных"}</td>`}</tr>`)}</tbody></table></div>`;
 
-export const setup = (github: H, w: WabaView | null, video: string) => html`<section class="block" id="whatsapp"><h2>WhatsApp для помощи клиентам</h2><p>По этому номеру клиенты пишут с сайта и из кабинета. ${config.whatsapp ? "" : "Пока номера нет, кнопки помощи скрыты."}</p><form method="post" action="/admin/whatsapp" class="inline narrow">${field("Номер", "phone", html`type="tel" inputmode="tel" placeholder="+7 701 123 45 67" value="${config.whatsapp && `+${config.whatsapp}`}"`)}<button class="btn">Сохранить</button></form></section>${waba(w, video)}${github}`;
-const WA_ST: Record<string, string> = { queued: "в очереди", sending: "отправляется", sent: "отправлено", delivered: "доставлено", read: "прочитано", failed: "не дошло" };
-const TEXT = `Здравствуйте, {{1}}! Ваш аккаунт ${config.brand} создан.\n\nВ видео показано, как подключить к нему Claude. Удобнее делать это с компьютера.`;
-const waba = (w: WabaView | null, video: string) => html`<section class="block" id="waba"><h2>Инструкция в WhatsApp после регистрации</h2>
-<p>${w ? html`${w.on ? html`<span class="live">Включена</span>` : html`<span class="tag">Выключена</span>`} ${w.number}. ${w.stats.length ? html`За 30 дней: ${w.stats.map((x, i) => html`${i ? ", " : ""}${WA_ST[x.status] ?? x.status} ${x.n}`)}.` : "Пока ничего не отправляли."}` : "Не настроена. Новый клиент сам отмечает при регистрации, что хочет получить видео, и сообщение уходит сразу."}</p>
-${w && w.errors.length > 0 && html`<ul>${w.errors.map((e) => html`<li>${fmtWhen(e.at)}, +${e.phone}: ${e.error}</li>`)}</ul>`}
-<form method="post" action="/admin/waba" class="narrow">${field("Phone number ID", "phone_id", html`required inputmode="numeric" autocomplete="off" value="${w?.phoneId ?? ""}"`)}${field("Постоянный токен", "token", html`type="password" autocomplete="off"${w ? "" : html` required`} placeholder="${w ? "Сохранён" : ""}"`)}${field("App Secret", "secret", html`type="password" autocomplete="off"${w ? "" : html` required`} placeholder="${w ? "Сохранён" : ""}"`)}${field("Имя шаблона", "template", html`required value="${w?.template ?? "tapcloud_instruction"}"`)}${field("Язык шаблона", "lang", html`required maxlength="5" value="${w?.lang ?? "ru"}"`)}
-<label class="check"><input type="checkbox" name="on" value="1"${w?.on ? html` checked` : ""}><span>Отправлять новым клиентам</span></label><button class="btn">Сохранить</button></form>
-${w && html`<form method="post" action="/admin/waba/test"><button class="btn line">Отправить мне для проверки</button></form><p>Webhook для Meta: <button type="button" class="link" data-copy="${config.origin}/waba/webhook">${config.origin}/waba/webhook</button><br>Verify token: <button type="button" class="link" data-copy="${w.verify}">скопировать</button><br>Поле подписки: messages</p>`}
-<details><summary>Текст шаблона для Meta</summary><p>Заголовок: видео, <a href="/assets/${video}" download>скачать файл</a>. Кнопка со ссылкой: «Подключить Claude», ${config.origin}/connect</p><p>${TEXT.split("\n\n").map((x, i) => html`${i ? html`<br><br>` : ""}${x}`)}</p><button type="button" class="btn line" data-copy="${TEXT}">Скопировать текст</button></details>
-${w && html`<form method="post" action="/admin/waba/off" data-confirm="Удалить ключи WhatsApp?"><button class="link">Удалить ключи</button></form>`}</section>`;
+export const setup = (github: H) => html`<section class="block" id="whatsapp"><h2>WhatsApp для помощи клиентам</h2><p>По этому номеру клиенты пишут с сайта и из кабинета. ${config.whatsapp ? "" : "Пока номера нет, кнопки помощи скрыты."}</p><form method="post" action="/admin/whatsapp" class="inline narrow">${field("Номер", "phone", html`type="tel" inputmode="tel" placeholder="+7 701 123 45 67" value="${config.whatsapp && `+${config.whatsapp}`}"`)}<button class="btn">Сохранить</button></form></section>${github}`;
 
 /* ---------- Шолу ---------- */
 export interface Todo { title: string; text: string; href: string; bad: boolean }
-export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | null, lateBackup = false): Todo[] {
+export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | null, lateBackup = false, waDays: number | null = null): Todo[] {
   const out: Todo[] = [], add = (bad: boolean, title: string, text: string, href: string) => void out.push({ title, text, href, bad });
   const alive = r && Date.now() - Date.parse(r.at) < 120_000, broken = done ? CHECKS.filter((id) => done.checks[id] && !done.checks[id]!.ok) : [];
   if (config.appsEnabled && !alive) add(true, "Исполнитель сервисов не отвечает", "Серверный код клиентов работает, но новые публикации и задачи стоят. На сервере: docker compose logs runner", "/admin?tab=server");
@@ -80,6 +69,7 @@ export function todos(k: any, h: D.Host, r: D.Runner | null, done: SelfTest | nu
   if (broken.length) add(true, `Проверка не прошла: ${broken.map((id) => product(id).en).join(", ")}`, "Причина указана в таблице проверки.", "/admin?tab=server#checks");
   if (lateBackup) add(true, "Нет свежей копии базы", "Последняя копия старше двух суток. На сервере: docker compose logs backup", "/admin?tab=server");
   if (!config.whatsapp) add(true, "Не указан WhatsApp для помощи", "Клиенты не могут вам написать: кнопки помощи на сайте скрыты.", "/admin?tab=setup");
+  if (waDays !== null && waDays <= 10) add(true, waDays ? `Customer Secret закончится через ${plural(waDays, "день", "дня", "дней")}` : "Customer Secret пора заменить", "Без него сообщения в WhatsApp остановятся. Создайте новый в Gupshup и вставьте в «Подключение».", "/admin?tab=wa#keys");
   if (k.asks) add(false, `Заявки клиентов: ${k.asks}`, "Свяжитесь и отметьте оплату.", "/admin?tab=clients&seg=asks");
   if (k.reports) add(true, `Новые жалобы: ${k.reports}`, "Проверьте сайты.", "/admin?tab=sites");
   if (k.waiting) add(true, `Ждут серверную память: ${k.waiting}`, "Клиенты оплатили тариф, но на сервере нет места. Увеличьте сервер, память выдастся сама.", "/admin?tab=clients&seg=paying");

@@ -355,6 +355,12 @@ const migrations: string[] = [
    create table wa_inbox (wamid text primary key, phone text not null, body text not null, answered boolean not null default false, at timestamptz not null default now());
    create index on wa_inbox (phone, at);
    create table wa_stops (phone text primary key, at timestamptz not null default now());`,
+  // WhatsApp ережелері мен рассылка: кімнің келіскені, қай үлгі, қолмен жіберілгендер.
+  `alter table users add wa_ok_at timestamptz;
+   alter table wa_messages add template text not null default '', add info text not null default '';
+   create index on wa_messages (created_at);
+   create index on wa_messages (kind);
+   create table wa_campaigns (id bigint generated always as identity primary key, template text not null, title text not null, target text not null, created_by bigint references users on delete set null, created_at timestamptz not null default now());`,
 ];
 
 export async function migrate(): Promise<void> {

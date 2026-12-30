@@ -3,7 +3,7 @@ import { catchUp } from "./github.js";
 import { flushVisits } from "./stats.js";
 import { grantWaiting } from "./users.js";
 import { sample } from "./admin.js";
-import { flushWaba } from "./waba.js";
+import { tickWaba } from "./waba.js";
 
 export async function cleanup(): Promise<void> {
   await q("delete from sessions where expires_at < now()");
@@ -30,7 +30,7 @@ export function startJobs(): NodeJS.Timeout {
   setTimeout(grant, 10_000).unref();
   setInterval(grant, 600_000).unref();
   const measure = () => void sample().catch((e) => console.error("Сервер өлшемі", e.message));
-  setInterval(() => void flushWaba().catch((e) => console.error("WhatsApp:", e.message)), 60_000).unref();
+  setInterval(() => void tickWaba().catch((e) => console.error("WhatsApp:", e.message)), 60_000).unref();
   measure();
   setInterval(measure, 60_000).unref();
   const git = () => void catchUp().catch((e) => console.error("GitHub тексеру қатесі", e.message));

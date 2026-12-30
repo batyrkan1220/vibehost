@@ -1,4 +1,4 @@
-import { hookWaba, verifyHook } from "./waba.js";
+import { hookWaba } from "./waba.js";
 import express from "express";
 import { rateLimit } from "express-rate-limit";
 import { fileURLToPath } from "node:url";
@@ -51,9 +51,8 @@ export function createApp() {
     res.status(r.status).end();
     await r.done;
   });
-  platform.get("/waba/webhook", (req, res) => { const c = verifyHook(req.query as Record<string, unknown>); if (c === null) res.status(403).end(); else res.type("text").send(c); });
-  platform.post("/waba/webhook", rateLimit({ windowMs: 60_000, limit: 1200, legacyHeaders: false }), express.raw({ type: () => true, limit: "3mb" }), async (req, res) => {
-    res.status(await hookWaba(String(req.headers["x-hub-signature-256"] ?? ""), Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0))).end();
+  platform.post("/waba/hook/:key", rateLimit({ windowMs: 60_000, limit: 1200, legacyHeaders: false }), express.raw({ type: () => true, limit: "3mb" }), async (req, res) => {
+    res.status(await hookWaba(String(req.params.key), Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0))).end();
   });
   platform.get("/favicon.ico", (_q, res) => res.sendFile(fileURLToPath(new URL("../public/favicon.ico", import.meta.url)), { maxAge: "1d" }));
   // Мазмұнының таңбасы бар сілтеме өзгермейді, браузер оны қайта сұрамайды. Таңба сәйкес келмесе (жаңарту сәті), ұзақ сақтатпаймыз.
